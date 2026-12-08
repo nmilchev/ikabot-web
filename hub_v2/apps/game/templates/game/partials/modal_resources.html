@@ -36,10 +36,38 @@
       </div>
     </div>
 
+    {# N-307: each resource — its pace, the day, the balance in the period and what is about to happen #}
+    <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+      <template x-for="rate in resourceRates()" :key="'res-rate-'+rate.key">
+        <div class="gm-card rounded-lg p-3" role="button" tabindex="0" title="Mostrar no histórico"
+             @click.stop="pickResourceChart(rate.key)" @keydown.enter.prevent="pickResourceChart(rate.key)"
+             :style="'position: relative; cursor: pointer; transition: opacity .15s, background .15s; border-left: 4px solid ' + rate.color + ';'
+                     + (resourceChartPicked(rate.key) ? ' border-top-color: ' + rate.color + '; border-right-color: ' + rate.color + '; border-bottom-color: ' + rate.color + '; background: ' + rate.color + '10;' : '')
+                     + (resourceChartKeys.length && !resourceChartPicked(rate.key) ? ' opacity: .45; filter: grayscale(.6);' : '')">
+          <span x-show="resourceChartPicked(rate.key)" x-cloak
+                class="inline-flex items-center justify-center"
+                :style="'position: absolute; top: 7px; right: 7px; width: 18px; height: 18px; border-radius: 999px; color: #fff; font-size: 11px; background: ' + rate.color">
+            <i class="bi bi-check-lg"></i>
+          </span>
+          <div class="flex items-center gap-2">
+            <img :src="rate.icon" :alt="rate.label" style="width: 20px; height: 20px; object-fit: contain;">
+            <span class="gm-card-label" x-text="rate.label"></span>
+          </div>
+          <div class="font-mono font-bold mt-1" style="font-size: 15px;" :class="rate.net >= 0 ? 'gm-text-positive' : 'gm-text-negative'" x-text="signedFmt(rate.net) + '/h'"></div>
+          <div class="text-[10px] gm-text-label" x-text="signedFmt(rate.net * 24) + ' por dia'"></div>
+          <div class="text-[10px]" style="margin-top: 3px;" x-show="historyState(rate.key).available">
+            <span class="gm-text-label">saldo no período</span>
+            <span class="font-mono font-bold" :class="historyState(rate.key).delta >= 0 ? 'gm-text-positive' : 'gm-text-negative'" x-text="signedFmt(historyState(rate.key).delta)"></span>
+          </div>
+          <div class="text-[10px] font-bold" style="margin-top: 2px; min-height: 13px;" :class="resourceNote(rate).cls" x-text="resourceNote(rate).text"></div>
+        </div>
+      </template>
+    </div>
+
     {# ── History chart ── #}
     <div class="gm-section rounded-lg p-3">
       <div class="flex items-center justify-between mb-2">
-        <h4 class="gm-section-title">Histórico de recursos <span class="gm-section-hint" style="margin-left: .4rem; text-transform: none; letter-spacing: 0;">por tipo, empilhado</span></h4>
+        <h4 class="gm-section-title">Histórico de recursos</h4>
         {% include "game/partials/kpi_history_period.html" %}
         <span class="gm-section-hint" x-text="historyState('resources').scopeLabel"></span>
       </div>
@@ -49,24 +77,35 @@
             <canvas id="resources-history-chart"></canvas>
           </div>
           <div class="gm-chart-footer mt-2 flex items-center justify-between text-[11px]">
-            <span class="gm-text-label" x-text="'Inicio: ' + fmt(historyState('resources').first)"></span>
-            <span :class="historyState('resources').delta>=0?'gm-text-positive':'gm-text-negative'" x-text="'Delta: ' + signedFmt(historyState('resources').delta)"></span>
-            <span class="gm-text-label" x-text="'Atual: ' + fmt(historyState('resources').last)"></span>
+            <span class="gm-text-label" x-text="'Inicio: ' + fmt(resourceChartFooter().first)"></span>
+            <span :class="resourceChartFooter().delta>=0?'gm-text-positive':'gm-text-negative'" x-text="'Delta: ' + signedFmt(resourceChartFooter().delta)"></span>
+            <span class="gm-text-label" x-text="'Atual: ' + fmt(resourceChartFooter().last)"></span>
           </div>
-          {# N-155: the balance of each resource in the chosen period (what came in minus what went out) #}
-          <div class="mt-3 grid grid-cols-2 sm:grid-cols-5 gap-2">
-            <template x-for="res in [['wood','Madeira','{% static 'game/resources/icon_wood.png' %}'],['wine','Vinho','{% static 'game/resources/icon_wine.png' %}'],['marble','Mármore','{% static 'game/resources/icon_marble.png' %}'],['crystal','Cristal','{% static 'game/resources/icon_glass.png' %}'],['sulfur','Enxofre','{% static 'game/resources/icon_sulfur.png' %}']]" :key="'res-period-'+res[0]">
-              <div class="gm-card rounded-lg px-3 py-2 flex items-center gap-2">
-                <img :src="res[2]" :alt="res[1]" style="width: 22px; height: 22px; object-fit: contain;">
-                <div class="min-w-0">
-                  <div class="gm-card-label" style="font-size: 10px;" x-text="res[1]"></div>
-                  <div class="font-mono font-bold text-sm" :class="historyState(res[0]).delta >= 0 ? 'gm-text-positive' : 'gm-text-negative'"
-                       x-text="historyState(res[0]).available ? signedFmt(historyState(res[0]).delta) : '—'"></div>
-                </div>
-              </div>
-            </template>
+          {# N-307: the period — what the current pace would make, what came in, what went out — and ahead of now #}
+          <div class="mt-3 gm-table overflow-x-auto rounded-lg" style="min-width: 0;">
+            <table class="w-full text-xs border-collapse">
+              <thead>
+                <tr>
+                  <th class="text-left py-2 px-3">Recurso</th>
+                  <th class="text-right py-2 px-2">Produção no período</th>
+                  <th class="text-right py-2 px-2">Entrou</th>
+                  <th class="text-right py-2 px-2" title="Produção do período menos o que entrou: construção, treino, envios, mercado">Saiu</th>
+                  <th class="text-right py-2 px-3" x-text="'Em ' + projectionHorizonLabel()"></th>
+                </tr>
+              </thead>
+              <tbody>
+                <template x-for="rate in resourceFlows()" :key="'res-flow-'+rate.key">
+                  <tr>
+                    <td class="py-2 px-3"><span class="inline-flex items-center gap-2"><img :src="rate.icon" style="width: 16px; height: 16px; object-fit: contain;"><span class="font-semibold gm-text-player" x-text="rate.label"></span></span></td>
+                    <td class="py-2 px-2 text-right font-mono" x-text="rate.flow ? signedFmt(rate.flow.expected) : '—'"></td>
+                    <td class="py-2 px-2 text-right font-mono font-bold" :class="rate.flow && rate.flow.entered >= 0 ? 'gm-text-positive' : 'gm-text-negative'" x-text="rate.flow ? signedFmt(rate.flow.entered) : '—'"></td>
+                    <td class="py-2 px-2 text-right font-mono gm-text-negative" x-text="rate.flow ? fmt(rate.flow.spent) : '—'"></td>
+                    <td class="py-2 px-3 text-right font-mono gm-text-title" x-text="fmt(projectResource(rate.key, (projectionFrame(historyState('resources')) || {span: 24}).span))"></td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
           </div>
-          <div class="mt-1 text-[10px] gm-text-label">Saldo de cada recurso no período escolhido: o que entrou menos o que saiu (construção, treino, envios).</div>
         </div>
       </template>
       <template x-if="!historyState('resources').available">
@@ -157,6 +196,12 @@
               </div>
               <div class="mt-2 flex items-center justify-between text-[10px]">
                 <span :class="Number(city.cap_pct || 0) >= 95 ? 'gm-text-negative' : 'gm-text-warning'" x-text="'Armazém ' + city.cap_pct + '%'"></span>
+                {# N-307: which resource fills it and when #}
+                <span x-show="city.fill_hours !== null && city.fill_hours !== undefined" class="inline-flex items-center gap-1 font-bold"
+                      :class="Number(city.fill_hours) <= 3 ? 'gm-text-negative' : 'gm-text-warning'">
+                  <img x-show="city.capIcon" :src="city.capIcon" :alt="city.capLabel" style="width: 13px; height: 13px; object-fit: contain;">
+                  <span x-text="Number(city.fill_hours) <= 0 ? 'cheio' : 'enche em ' + fmtHours(city.fill_hours)"></span>
+                </span>
                 <span :class="city.wine_hours !== null && city.wine_hours !== undefined && Number(city.wine_hours) < 24 ? 'gm-text-negative' : 'gm-text-label'" x-text="city.wine_hours !== null && city.wine_hours !== undefined ? 'Vinho ' + fmtHours(city.wine_hours) : 'Sem risco de vinho'"></span>
               </div>
             </div>

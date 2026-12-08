@@ -524,11 +524,17 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                             "resource_total": _si(city.get("resource_total")),
                             "cap_pct": _si(city.get("cap_pct")),
                             "fill_hours": city.get("fill_hours"),
+                            "cap_key": (city.get("cap_resource") or {}).get("key", ""),
                             "wine_hours": city.get("wine_hours"),
                             "wine": _si(city.get("wine")),
                             "produced_tradegood": _si(city.get("produced_tradegood") or city.get("tradegood")),
                             "x": _si(city.get("x"), default=0),
                             "y": _si(city.get("y"), default=0),
+                            # N-307: per resource [key, stock, warehouse limit, net per hour, hours to fill] for the
+                            # production, the projection and the "fills in" of the KPI windows
+                            "res": [[res.get("key"), _si(res.get("current")), _si(res.get("capacity")),
+                                     res.get("net_hour") or 0, res.get("fill_hours")]
+                                    for res in (city.get("resource_projections") or [])],
                         }
                         for city in enriched_cities
                     ],

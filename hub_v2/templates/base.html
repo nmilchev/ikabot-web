@@ -68,9 +68,9 @@
   <!-- N-101: os componentes do Painel do Jogo ficam no layout. A navegacao pelo menu troca so o
        miolo da pagina, e o Alpine inicia o conteudo novo antes de um script externo vindo junto
        terminar de carregar ("gameDashboard is not defined" ate um F5). Aqui eles ja existem. -->
-  <script src="{% static 'js/game-dashboard-modals.js' %}"></script>
-  <script src="{% static 'js/game-dashboard-charts.js' %}"></script>
-  <script src="{% static 'js/game-dashboard-core.js' %}"></script>
+  <script src="{% static 'js/game-dashboard-modals.js' %}?v={{ HUB_VERSION }}"></script>
+  <script src="{% static 'js/game-dashboard-charts.js' %}?v={{ HUB_VERSION }}"></script>
+  <script src="{% static 'js/game-dashboard-core.js' %}?v={{ HUB_VERSION }}"></script>
   <script src="{% static 'js/game-card-style.js' %}"></script>
   {# N-280: same reason for the Partilha de IP component (ipSharingPanel) #}
   <script src="{% static 'js/ip-sharing.js' %}?v={{ HUB_VERSION }}"></script>

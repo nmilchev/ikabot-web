@@ -103,7 +103,130 @@ function gameDashboardCharts() {
         last: values[values.length - 1],
         delta: values[values.length - 1] - values[0],
         labels: points.map((point) => point.label),
+        times: points.map((point) => point.ts),
         values,
+      };
+    },
+
+    // N-307: the instants ahead of now, as many and as far apart as the history's (at most 90 days ahead)
+    projectionFrame(state) {
+      const times = state.times || [];
+      if (times.length < 2) return null;
+      const step = (times[times.length - 1] - times[0]) / (times.length - 1);
+      if (!(step > 0)) return null;
+      const count = Math.min(times.length - 1, Math.floor((90 * 24 * 3600000) / step));
+      const now = times[times.length - 1];
+      const hours = [];
+      const labels = [];
+      for (let index = 1; index <= count; index += 1) {
+        hours.push((step * index) / 3600000);
+        labels.push(this.formatHistoryLabel(new Date(now + step * index)));
+      }
+      return { hours, labels, nowIndex: times.length - 1, span: (step * count) / 3600000 };
+    },
+
+    projectionHorizonLabel() {
+      const option = (this.historyPeriods || []).find((item) => item[0] === this.historyPeriod);
+      if (option && this.historyPeriod !== 'all') return option[1];
+      const frame = this.projectionFrame(this.historyState('gold'));
+      return frame ? this.fmtHours(frame.span) : '';
+    },
+
+    // the dashed line ahead of now, and a mark on "agora"
+    projectionStyle(nowIndex, color, softFill) {
+      return {
+        segment: {
+          borderDash: (context) => (context.p0DataIndex >= nowIndex ? [6, 5] : undefined),
+          backgroundColor: (context) => (context.p0DataIndex >= nowIndex ? softFill : undefined),
+        },
+      };
+    },
+
+    nowMarker(nowIndex) {
+      return {
+        id: 'nowMarker',
+        afterDatasetsDraw: (chart) => {
+          if (nowIndex === null || nowIndex === undefined) return;
+          const x = chart.scales.x.getPixelForValue(nowIndex);
+          const { top, bottom } = chart.chartArea;
+          const g = chart.ctx;
+          g.save();
+          g.strokeStyle = 'rgba(80,62,30,0.35)';
+          g.setLineDash([2, 3]);
+          g.beginPath();
+          g.moveTo(x, top);
+          g.lineTo(x, bottom);
+          g.stroke();
+          g.setLineDash([]);
+          g.fillStyle = '#7a6a4a';
+          g.font = '600 10px sans-serif';
+          g.fillText('agora', x + 4, top + 10);
+          g.restore();
+        },
+      };
+    },
+
+    // N-307: each line paints only the band down to the line right under it (or the base), so colours
+    // never pile on each other; where two lines cross, each band takes the colour of the line on top.
+    // `soft(index)` is true for the projected part, painted lighter.
+    bandFill(colors, soft) {
+      return {
+        id: 'bandFill',
+        beforeDatasetsDraw: (chart) => {
+          const metas = chart.data.datasets.map((_, index) => chart.getDatasetMeta(index)).filter((meta) => meta.visible !== false);
+          if (!metas.length) return;
+          const area = chart.chartArea;
+          const base = Math.min(chart.scales.y.getPixelForValue(0), area.bottom);
+          const count = Math.min(...metas.map((meta) => meta.data.length));
+          const g = chart.ctx;
+          g.save();
+          g.beginPath();
+          g.rect(area.left, area.top, area.right - area.left, area.bottom - area.top);
+          g.clip();
+          for (let i = 0; i + 1 < count; i += 1) {
+            const x0 = metas[0].data[i].x;
+            const x1 = metas[0].data[i + 1].x;
+            const a = metas.map((meta) => meta.data[i].y);
+            const b = metas.map((meta) => meta.data[i + 1].y);
+            const at = (k, t) => a[k] + (b[k] - a[k]) * t;
+            const cuts = [0, 1];
+            for (let m = 0; m < metas.length; m += 1) {
+              for (let n = m + 1; n < metas.length; n += 1) {
+                const d0 = a[m] - a[n];
+                const d1 = b[m] - b[n];
+                if (d0 * d1 < 0) cuts.push(d0 / (d0 - d1));
+              }
+            }
+            cuts.sort((p, q) => p - q);
+            for (let c = 0; c + 1 < cuts.length; c += 1) {
+              const t0 = cuts[c];
+              const t1 = cuts[c + 1];
+              if (t1 - t0 < 1e-6) continue;
+              const mid = (t0 + t1) / 2;
+              metas.forEach((meta, k) => {
+                // the closest line under this one in the middle of the piece, or the base
+                let under = null;
+                metas.forEach((_, j) => {
+                  if (j === k) return;
+                  const gap = at(j, mid) - at(k, mid);
+                  if (gap > 0 && (under === null || at(j, mid) < at(under, mid))) under = j;
+                });
+                const floor = (t) => (under === null ? base : at(under, t));
+                const xa = x0 + (x1 - x0) * t0;
+                const xb = x0 + (x1 - x0) * t1;
+                g.fillStyle = colors[meta.index] + (soft(i) ? '17' : '33');
+                g.beginPath();
+                g.moveTo(xa, at(k, t0));
+                g.lineTo(xb, at(k, t1));
+                g.lineTo(xb, floor(t1));
+                g.lineTo(xa, floor(t0));
+                g.closePath();
+                g.fill();
+              });
+            }
+          }
+          g.restore();
+        },
       };
     },
 
@@ -128,12 +251,24 @@ function gameDashboardCharts() {
       gradient.addColorStop(0, palette.fillTop);
       gradient.addColorStop(1, palette.fillBottom);
 
+      // N-307: gold goes on ahead of now at the current pace of each account
+      const frame = metric === 'gold' ? this.projectionFrame(state) : null;
+      let labels = state.labels;
+      let values = state.values;
+      if (frame) {
+        const start = this.projectGold(0);
+        labels = state.labels.concat(frame.labels);
+        values = state.values.concat(frame.hours.map((hours) => Math.round(state.last + this.projectGold(hours) - start)));
+      }
+
       this._charts[chartName] = new window.Chart(ctx, {
         type: 'line',
+        plugins: frame ? [this.nowMarker(frame.nowIndex)] : [],
         data: {
-          labels: state.labels,
+          labels,
           datasets: [{
-            data: state.values,
+            ...(frame ? this.projectionStyle(frame.nowIndex, palette.line, palette.fillBottom) : {}),
+            data: values,
             borderColor: palette.line,
             backgroundColor: gradient,
             borderWidth: 3,
@@ -177,7 +312,7 @@ function gameDashboardCharts() {
             y: {
               beginAtZero: false,
               // N-101: a change of a fraction of a percent must not look like a cliff
-              ...this.historyAxisRange(state.values),
+              ...this.historyAxisRange(values),
               grid: { color: palette.grid },
               ticks: {
                 color: palette.axis,
@@ -210,6 +345,26 @@ function gameDashboardCharts() {
       return { labels: total.labels, series };
     },
 
+    // N-307: the resource cards pick what the history chart shows — one, several, or none for all
+    pickResourceChart(key) {
+      const keys = this.resourceChartKeys;
+      this.resourceChartKeys = keys.includes(key) ? keys.filter((item) => item !== key) : keys.concat(key);
+      this.$nextTick(() => this.renderResourceHistoryChart('resources-history-chart'));
+    },
+
+    resourceChartPicked(key) {
+      return this.resourceChartKeys.includes(key);
+    },
+
+    // {first, delta, last} of what the chart shows: the total, or the sum of the picked resources
+    resourceChartFooter() {
+      const keys = this.resourceChartKeys.length ? this.resourceChartKeys : null;
+      if (!keys) return this.historyState('resources');
+      const states = keys.map((key) => this.historyState(key)).filter((state) => state.available);
+      const sum = (field) => states.reduce((total, state) => total + (state[field] || 0), 0);
+      return { first: sum('first'), delta: sum('delta'), last: sum('last') };
+    },
+
     renderResourceHistoryChart(canvasId) {
       const canvas = document.getElementById(canvasId);
       const chartName = `resources-${canvasId}`;
@@ -217,41 +372,59 @@ function gameDashboardCharts() {
       if (!canvas || !window.Chart) return;
       const data = this.resourceHistorySeries();
       if (!data) return;
+      // N-307: each resource goes on ahead of now, city by city, stopping where its warehouse is full
+      const frame = this.projectionFrame(this.historyState('resources'));
+      const labels = frame ? data.labels.concat(frame.labels) : data.labels;
+      const ahead = (item) => {
+        if (!frame) return item.state.values;
+        const start = this.projectResource(item.key, 0);
+        return item.state.values.concat(frame.hours.map((hours) => Math.round(item.state.last + this.projectResource(item.key, hours) - start)));
+      };
+      // N-307: lines side by side, each at its own amount (stacked areas made the top one read as the sum)
+      const lines = Object.fromEntries(data.series.map((item) => [item.key, ahead(item)]));
+      const picked = this.resourceChartKeys;
+      const shown = data.series.filter((item) => !picked.length || picked.includes(item.key));
+      const datasets = shown.map((item) => ({
+        ...(frame ? this.projectionStyle(frame.nowIndex, item.color, 'transparent') : {}),
+        label: item.label,
+        data: lines[item.key],
+        borderColor: item.color,
+        backgroundColor: item.color,
+        borderWidth: 2,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        pointHitRadius: 12,
+        tension: 0,
+        fill: false,
+      }));
+      const bands = this.bandFill(shown.map((item) => item.color), (index) => Boolean(frame) && index >= frame.nowIndex);
+      const totals = labels.map((_, index) => data.series.reduce((sum, item) => sum + (lines[item.key][index] || 0), 0));
+      const values = datasets.flatMap((dataset) => dataset.data);
       this._charts[chartName] = new window.Chart(canvas.getContext('2d'), {
         type: 'line',
-        data: {
-          labels: data.labels,
-          datasets: data.series.map((item) => ({
-            label: item.label,
-            data: item.state.values,
-            borderColor: item.color,
-            backgroundColor: item.color + 'cc',
-            borderWidth: 1.5,
-            pointRadius: 0,
-            pointHoverRadius: 4,
-            pointHitRadius: 12,
-            cubicInterpolationMode: 'monotone',
-            tension: 0,
-            fill: true,
-          })),
-        },
+        plugins: frame ? [bands, this.nowMarker(frame.nowIndex)] : [bands],
+        data: { labels, datasets },
         options: {
           responsive: true,
           maintainAspectRatio: false,
           animation: false,
           interaction: { mode: 'index', intersect: false },
           plugins: {
-            legend: { display: true, position: 'bottom', labels: { usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, boxHeight: 10, color: '#6b5a3f', font: { size: 11 } } },
+            legend: { display: false },
             tooltip: {
               callbacks: {
                 label: (context) => ` ${context.dataset.label}: ${this.fmt(context.parsed.y)}`,
-                footer: (items) => `Total: ${this.fmt(items.reduce((sum, item) => sum + item.parsed.y, 0))}`,
+                footer: (items) => (items.length ? `Total: ${this.fmt(totals[items[0].dataIndex])}` : ''),
               },
             },
           },
           scales: {
             x: { grid: { display: false }, ticks: { color: '#8a7a60', maxRotation: 0, autoSkip: true, maxTicksLimit: 7 } },
-            y: { stacked: true, beginAtZero: true, grid: { color: 'rgba(140,99,53,0.10)' }, ticks: { color: '#8a7a60', maxTicksLimit: 6, callback: (value) => this.compactFmt(value) } },
+            y: {
+              ...(picked.length ? this.historyAxisRange(values) : { beginAtZero: true }),
+              grid: { color: 'rgba(140,99,53,0.10)' },
+              ticks: { color: '#8a7a60', maxTicksLimit: 6, callback: (value) => this.compactFmt(value) },
+            },
           },
         },
       });

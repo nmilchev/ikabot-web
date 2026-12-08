@@ -17,6 +17,7 @@ function gameDashboard() {
     historyMap: {},
     historyLoaded: false,
     historyPeriod: '24h',
+    resourceChartKeys: [],   // N-307: resources picked on their cards for the history chart (none = all)
     historyPeriods: [['24h', '24 horas', '24h'], ['7d', '7 dias', '7d'], ['30d', '30 dias', '30d'], ['60d', '60 dias', '60d'], ['90d', '90 dias', '90d'], ['all', 'todo o período guardado', 'Tudo']],
     // N-101: one colour and one image per KPI, used by the top cards, the modal headers and the charts
     kpiTheme: {

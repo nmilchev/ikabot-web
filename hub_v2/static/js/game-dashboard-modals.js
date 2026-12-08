@@ -184,11 +184,15 @@ function gameDashboardModals() {
           ...city,
           player: account.player,
           serverLabel: account.server_label,
+          capIcon: (this.resourceTheme.find((resource) => resource.key === city.cap_key) || {}).icon || '',
+          capLabel: (this.resourceTheme.find((resource) => resource.key === city.cap_key) || {}).label || '',
           severity: (Number(city.cap_pct || 0) >= 95 ? 1000 : Number(city.cap_pct || 0))
+            + ((city.fill_hours !== null && city.fill_hours !== undefined && Number(city.fill_hours) <= 12) ? 300 - Number(city.fill_hours) : 0)
             + ((city.wine_hours !== null && city.wine_hours !== undefined && Number(city.wine_hours) < 24) ? 500 : 0)
             + ((city.wine_hours !== null && city.wine_hours !== undefined && Number(city.wine_hours) < 72) ? 200 : 0),
         })))
-        .filter((city) => Number(city.cap_pct || 0) >= 85 || (city.wine_hours !== null && city.wine_hours !== undefined && Number(city.wine_hours) < 72))
+        .filter((city) => Number(city.cap_pct || 0) >= 85 || (city.wine_hours !== null && city.wine_hours !== undefined && Number(city.wine_hours) < 72)
+          || (city.fill_hours !== null && city.fill_hours !== undefined && Number(city.fill_hours) <= 12))
         .sort((a, b) => b.severity - a.severity || Number(b.resource_total || 0) - Number(a.resource_total || 0))
         .slice(0, 8);
     },
@@ -426,6 +430,90 @@ function gameDashboardModals() {
         .filter((city) => city.ships > 0)
         .sort((a, b) => b.ships - a.ships)
         .slice(0, 8);
+    },
+
+    // ── Production and projection (N-307) ──
+
+    // per resource: stock, net production per hour, cities about to fill it, and (wine) when it runs out
+    resourceRates(soonHours = 12) {
+      const rates = {};
+      this.resourceTheme.forEach((resource) => { rates[resource.key] = { ...resource, stock: 0, net: 0, fillSoon: 0, full: 0, runsOut: null }; });
+      this.resourceAccounts().forEach((account) => (account.cities || []).forEach((city) => (city.res || []).forEach(([key, stock, capacity, net, fill]) => {
+        const rate = rates[key];
+        if (!rate) return;
+        rate.stock += Number(stock || 0);
+        rate.net += Number(net || 0);
+        if (fill === 0 || (capacity > 0 && stock >= capacity)) rate.full += 1;
+        else if (fill !== null && fill !== undefined && Number(fill) <= soonHours) rate.fillSoon += 1;
+      })));
+      Object.values(rates).forEach((rate) => {
+        rate.net = Math.round(rate.net);
+        if (rate.net < 0 && rate.stock > 0) rate.runsOut = rate.stock / -rate.net;
+      });
+      return this.resourceTheme.map((resource) => rates[resource.key]);
+    },
+
+    resourceRateTotal() {
+      return this.resourceRates().reduce((sum, rate) => sum + rate.net, 0);
+    },
+
+    // cities with a warehouse that is full or fills within `hours` (any resource)
+    citiesFillingSoon(hours = 12) {
+      let count = 0;
+      this.resourceAccounts().forEach((account) => (account.cities || []).forEach((city) => {
+        if ((city.res || []).some(([, stock, capacity, , fill]) => fill === 0 || (capacity > 0 && stock >= capacity)
+          || (fill !== null && fill !== undefined && Number(fill) <= hours))) count += 1;
+      }));
+      return count;
+    },
+
+    resourceNote(rate) {
+      if (rate.full) return { text: `${rate.full} ${rate.full === 1 ? 'cidade cheia' : 'cidades cheias'}`, cls: 'gm-text-negative' };
+      if (rate.fillSoon) return { text: `${rate.fillSoon} ${rate.fillSoon === 1 ? 'cidade enche' : 'cidades enchem'} < 12h`, cls: 'gm-text-warning' };
+      if (rate.runsOut !== null) return { text: `acaba em ${this.fmtHours(rate.runsOut)}`, cls: rate.runsOut < 72 ? 'gm-text-negative' : 'gm-text-warning' };
+      return { text: '', cls: '' };
+    },
+
+    // stock of one resource `hours` from now: each city at its own pace, never past its warehouse nor below zero
+    projectResource(key, hours) {
+      let total = 0;
+      this.resourceAccounts().forEach((account) => (account.cities || []).forEach((city) => (city.res || []).forEach(([resKey, stock, capacity, net]) => {
+        if (resKey !== key) return;
+        let value = Number(stock || 0) + Number(net || 0) * hours;
+        if (capacity > 0) value = Math.min(value, Math.max(capacity, Number(stock || 0)));
+        total += Math.max(value, 0);
+      })));
+      return total;
+    },
+
+    projectGold(hours) {
+      return this.kpiCards().reduce((sum, card) => sum + Math.max(card.gold + card.income * hours, 0), 0);
+    },
+
+    // the hours the loaded history covers (the "period")
+    historyHours() {
+      const card = this.kpiCards().find((item) => (this.historyMap[String(item.gameAccountId)] || []).length > 1);
+      if (!card) return 0;
+      const points = this.historyMap[String(card.gameAccountId)];
+      return (Date.parse(points[points.length - 1].captured_at) - Date.parse(points[0].captured_at)) / 3600000;
+    },
+
+    // what the current pace would have made in the period, what really came in, and the difference (what was spent)
+    flowOf(metric, perHour) {
+      const state = this.historyState(metric);
+      const hours = this.historyHours();
+      if (!state.available || hours <= 0) return null;
+      const expected = Math.round(perHour * hours);
+      const entered = state.delta;
+      return { expected, entered, spent: Math.max(expected - entered, 0), hours };
+    },
+
+    resourceFlows() {
+      return this.resourceRates().map((rate) => ({ ...rate, flow: this.flowOf(rate.key, rate.net) }));
+    },
+
+    goldFlow() {
+      return this.flowOf('gold', this.kpi.income);
     },
 
     // ── Score Modal (N-306) ──

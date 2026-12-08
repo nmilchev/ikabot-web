@@ -21,8 +21,9 @@
         <div class="gm-card-value gm-text-gold mt-1" x-text="fmt(kpi.gold)"></div>
       </div>
       <div class="gm-card rounded-lg p-3">
-        <div class="gm-card-label">Saldo em 24h</div>
-        <div class="gm-card-value mt-1" :class="goldInsights().delta24>=0?'gm-text-positive':'gm-text-negative'" x-text="signedFmt(goldInsights().delta24)"></div>
+        <div class="gm-card-label">Ritmo</div>
+        <div class="gm-card-value mt-1" :class="kpi.income>=0?'gm-text-positive':'gm-text-negative'" x-text="signedFmt(kpi.income) + '/h'"></div>
+        <div class="text-[11px] font-mono mt-1 gm-text-label" x-text="signedFmt(goldInsights().delta24) + ' por dia'"></div>
       </div>
       <div class="gm-card rounded-lg p-3">
         <div class="gm-card-label">Contas em risco</div>
@@ -61,6 +62,31 @@
             <span class="gm-text-label" x-text="'Inicio: ' + fmt(historyState('gold').first)"></span>
             <span :class="historyState('gold').delta>=0?'gm-text-positive':'gm-text-negative'" x-text="'Delta: ' + signedFmt(historyState('gold').delta)"></span>
             <span class="gm-text-label" x-text="'Atual: ' + fmt(historyState('gold').last)"></span>
+          </div>
+          {# N-307: ahead of now, and the period: what the current pace would make, what came in, what went out #}
+          <div class="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div class="gm-card rounded-lg px-3 py-2">
+              <div class="gm-card-label" style="font-size: 10px;" x-text="'Em ' + projectionHorizonLabel()"></div>
+              <div class="font-mono font-bold text-sm gm-text-gold" x-text="fmt(projectGold((projectionFrame(historyState('gold')) || {span: 24}).span))"></div>
+            </div>
+            <template x-if="goldFlow()">
+              <div class="gm-card rounded-lg px-3 py-2">
+                <div class="gm-card-label" style="font-size: 10px;">Renda no período</div>
+                <div class="font-mono font-bold text-sm gm-text-title" x-text="signedFmt(goldFlow().expected)"></div>
+              </div>
+            </template>
+            <template x-if="goldFlow()">
+              <div class="gm-card rounded-lg px-3 py-2">
+                <div class="gm-card-label" style="font-size: 10px;">Entrou</div>
+                <div class="font-mono font-bold text-sm" :class="goldFlow().entered >= 0 ? 'gm-text-positive' : 'gm-text-negative'" x-text="signedFmt(goldFlow().entered)"></div>
+              </div>
+            </template>
+            <template x-if="goldFlow()">
+              <div class="gm-card rounded-lg px-3 py-2" title="Renda do período menos o que entrou: pesquisa, mercado, unidades">
+                <div class="gm-card-label" style="font-size: 10px;">Saiu</div>
+                <div class="font-mono font-bold text-sm gm-text-negative" x-text="fmt(goldFlow().spent)"></div>
+              </div>
+            </template>
           </div>
         </div>
       </template>
