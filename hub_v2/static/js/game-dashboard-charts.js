@@ -290,6 +290,7 @@ function gameDashboardCharts() {
         cities: { metric: 'cities', canvasId: 'cities-history-chart', palette: { line: '#4f86b9', fillTop: 'rgba(79, 134, 185, 0.24)', fillBottom: 'rgba(79, 134, 185, 0.03)', axis: '#4a6d89', grid: 'rgba(79, 134, 185, 0.10)' } },
         troops: { metric: 'troops', canvasId: 'troops-history-chart', palette: { line: '#bb5143', fillTop: 'rgba(187, 81, 67, 0.24)', fillBottom: 'rgba(187, 81, 67, 0.03)', axis: '#8c4c45', grid: 'rgba(187, 81, 67, 0.10)' } },
         ships: { metric: 'ships', canvasId: 'ships-history-chart', palette: { line: '#4a7c9e', fillTop: 'rgba(74, 124, 158, 0.24)', fillBottom: 'rgba(74, 124, 158, 0.03)', axis: '#4a6d89', grid: 'rgba(74, 124, 158, 0.10)' } },
+        score: { metric: 'score', canvasId: 'score-history-chart', palette: { line: '#8e6fb0', fillTop: 'rgba(142, 111, 176, 0.26)', fillBottom: 'rgba(142, 111, 176, 0.03)', axis: '#6f5a8c', grid: 'rgba(142, 111, 176, 0.10)' } },
       };
 
       for (const [key, config] of Object.entries(chartConfigs)) {

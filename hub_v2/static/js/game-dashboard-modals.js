@@ -427,5 +427,90 @@ function gameDashboardModals() {
         .sort((a, b) => b.ships - a.ships)
         .slice(0, 8);
     },
+
+    // ── Score Modal (N-306) ──
+
+    // the parts of one card: the game's total is a little more than the three, the rest is "Outros"
+    scoreSplit(card) {
+      const total = Number(card.score || 0);
+      const building = Number(card.scoreBuilding || 0);
+      const research = Number(card.scoreResearch || 0);
+      const army = Number(card.scoreArmy || 0);
+      return { score: total, score_building: building, score_research: research, score_army: army,
+               score_other: Math.max(total - building - research - army, 0) };
+    },
+
+    scoreSummary() {
+      const cards = this.kpiCards().filter((card) => card.score > 0);
+      const sums = { score: 0, score_building: 0, score_research: 0, score_army: 0, score_other: 0 };
+      cards.forEach((card) => {
+        const split = this.scoreSplit(card);
+        Object.keys(sums).forEach((key) => { sums[key] += split[key]; });
+      });
+      const growth = this.scoreGrowth();
+      const parts = this.scoreParts.map((part) => ({
+        ...part,
+        value: sums[part.key],
+        share: sums.score > 0 ? (sums[part.key] / sums.score) * 100 : 0,
+        delta: growth[part.key],
+      }));
+      const ranked = cards.filter((card) => card.scorePlace > 0).sort((a, b) => a.scorePlace - b.scorePlace);
+      return {
+        total: sums.score,
+        accounts: cards.length,
+        missing: this.kpiCards().length - cards.length,
+        parts,
+        delta: growth.score,
+        best: ranked[0] || null,
+      };
+    },
+
+    // how much each part moved over the chosen period (first and last point of the history, the accounts in the filter)
+    scoreGrowth() {
+      const out = { score: null, score_building: null, score_research: null, score_army: null, score_other: null };
+      if (!this.historyLoaded) return out;
+      let found = false;
+      const first = { score: 0, score_building: 0, score_research: 0, score_army: 0 };
+      const last = { ...first };
+      this.kpiCards().forEach((card) => {
+        const points = (this.historyMap[String(card.gameAccountId)] || []).filter((point) => Number(point.score || 0) > 0);
+        if (!points.length) return;
+        found = true;
+        Object.keys(first).forEach((key) => {
+          first[key] += Number(points[0][key] || 0);
+          last[key] += Number(points[points.length - 1][key] || 0);
+        });
+      });
+      if (!found) return out;
+      Object.keys(first).forEach((key) => { out[key] = last[key] - first[key]; });
+      out.score_other = (last.score - last.score_building - last.score_research - last.score_army)
+        - (first.score - first.score_building - first.score_research - first.score_army);
+      return out;
+    },
+
+    scoreAccountRanking() {
+      const cards = this.kpiCards().filter((card) => card.score > 0);
+      const top = Math.max(...cards.map((card) => card.score), 1);
+      return cards
+        .map((card) => {
+          const split = this.scoreSplit(card);
+          const points = (this.historyMap[String(card.gameAccountId)] || []).filter((point) => Number(point.score || 0) > 0);
+          return {
+            uid: card.uid,
+            player: card.player,
+            server: card.serverLabel,
+            score: card.score,
+            place: card.scorePlace,
+            placeDelta: points.length && card.scorePlace && points[0].score_place ? Number(points[0].score_place) - card.scorePlace : 0,
+            delta: points.length ? card.score - Number(points[0].score || 0) : null,
+            width: Math.round((card.score / top) * 100),
+            bars: this.scoreParts.map((part) => ({
+              key: part.key, color: part.color, label: part.label, value: split[part.key],
+              width: card.score > 0 ? (split[part.key] / card.score) * 100 : 0,
+            })),
+          };
+        })
+        .sort((a, b) => b.score - a.score);
+    },
   };
 }

@@ -1,0 +1,117 @@
+{% load static %}
+{# N-306: the score of the accounts in the filter, split in the parts the game adds up #}
+<div class="grid min-h-0 h-full" style="grid-template-rows:auto minmax(0,1fr);">
+  <div class="gm-header flex items-center justify-between px-4 py-3 shrink-0" :style="'border-top: 4px solid ' + kpiTheme.score.color">
+    <div class="flex items-center gap-2">
+      <i class="bi bi-trophy-fill" :style="'color:' + kpiTheme.score.color"></i>
+      <div>
+        <span class="gm-title gm-text-title font-bold text-sm tracking-wide block">PONTUAÇÃO</span>
+        <span class="gm-subtitle gm-text-label text-[11px]" x-text="scoreSummary().accounts + (scoreSummary().accounts === 1 ? ' conta' : ' contas') + (scoreSummary().missing ? ' · ' + scoreSummary().missing + ' sem leitura' : '')"></span>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <span class="gm-header-value gm-text-title" x-text="fmt(kpi.score)"></span>
+      <button @click="kpiModal=null"><i class="bi bi-x-lg gm-close"></i></button>
+    </div>
+  </div>
+  <div class="gm-body flex-1 min-h-0 p-4 space-y-4">
+    {# -- the split: one bar and a tile per part -- #}
+    <div class="gm-section rounded-lg p-3">
+      <div class="flex items-center justify-between mb-2">
+        <h4 class="gm-section-title">Divisão</h4>
+        <span class="gm-section-hint" x-show="scoreSummary().delta !== null"
+              :style="'font-weight:700;color:' + (scoreSummary().delta > 0 ? '#2d7a2d' : (scoreSummary().delta < 0 ? '#b3402f' : '#8a7a60'))"
+              x-text="(scoreSummary().delta > 0 ? '▲ ' : (scoreSummary().delta < 0 ? '▼ ' : '')) + fmt(Math.abs(scoreSummary().delta || 0)) + ' no período'"></span>
+      </div>
+      <div style="display:flex;height:14px;border-radius:999px;overflow:hidden;background:rgba(0,0,0,0.06);">
+        <template x-for="part in scoreSummary().parts" :key="'sc-bar-' + part.key">
+          <div :style="'width:' + part.share + '%;background:' + part.color" :title="part.label + ': ' + part.share.toFixed(1) + '%'"></div>
+        </template>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.5rem;margin-top:.75rem;">
+        <template x-for="part in scoreSummary().parts" :key="'sc-part-' + part.key">
+          <div class="gm-card rounded-lg p-3" :style="'border-left:4px solid ' + part.color + ';display:flex;align-items:center;gap:.6rem;'">
+            <span :style="'width:36px;height:36px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0;background:' + part.color + '1f'">
+              <template x-if="part.icon"><img :src="part.icon" alt="" style="max-width:30px;max-height:30px;object-fit:contain;"></template>
+              <template x-if="!part.icon"><i class="bi bi-plus-circle-dotted" :style="'font-size:17px;color:' + part.color"></i></template>
+            </span>
+            <div style="min-width:0;">
+              <div class="gm-card-label" x-text="part.label" :title="part.hint"></div>
+              <div class="font-bold font-mono gm-text-title" style="font-size:15px;line-height:1.25;" x-text="fmt(part.value)"></div>
+              <div style="font-size:10px;font-weight:600;display:flex;gap:.45rem;">
+                <span class="gm-text-label" x-text="part.share.toFixed(1).replace('.', ',') + '%'"></span>
+                <span x-show="part.delta !== null && part.delta !== 0"
+                      :style="'color:' + (part.delta > 0 ? '#2d7a2d' : '#b3402f')"
+                      x-text="(part.delta > 0 ? '▲ ' : '▼ ') + compactFmt(Math.abs(part.delta || 0))"></span>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    {# -- History chart -- #}
+    <div class="gm-section rounded-lg p-3">
+      <div class="flex items-center justify-between mb-2">
+        <h4 class="gm-section-title">Histórico</h4>
+        {% include "game/partials/kpi_history_period.html" %}
+        <span class="gm-section-hint" x-text="historyState('score').scopeLabel"></span>
+      </div>
+      <template x-if="historyState('score').available">
+        <div>
+          <div class="h-48 rounded-lg p-2" style="background: rgba(142,111,176,0.06);">
+            <canvas id="score-history-chart"></canvas>
+          </div>
+          <div class="gm-chart-footer mt-2 flex items-center justify-between text-[11px]">
+            <span class="gm-text-label" x-text="'Início: ' + fmt(historyState('score').first)"></span>
+            <span :class="historyState('score').delta>=0?'gm-text-positive':'gm-text-negative'" x-text="'Delta: ' + signedFmt(historyState('score').delta)"></span>
+            <span class="gm-text-label" x-text="'Atual: ' + fmt(historyState('score').last)"></span>
+          </div>
+        </div>
+      </template>
+      <template x-if="!historyState('score').available">
+        <div class="gm-empty" x-text="historyState('score').reason"></div>
+      </template>
+    </div>
+
+    {# -- Accounts -- #}
+    <div class="gm-section rounded-lg p-3">
+      <div class="flex items-center justify-between mb-2">
+        <h4 class="gm-section-title">Contas</h4>
+        <span class="inline-flex items-center gap-3 text-[10px] gm-text-label">
+          <template x-for="part in scoreParts" :key="'sc-legend-' + part.key">
+            <span class="inline-flex items-center gap-1"><span :style="'width:8px;height:8px;border-radius:2px;background:' + part.color"></span><span x-text="part.label"></span></span>
+          </template>
+        </span>
+      </div>
+      <div class="space-y-2">
+        <template x-for="account in scoreAccountRanking()" :key="'sc-acc-' + account.uid">
+          <div class="gm-item rounded-lg p-2.5">
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span class="truncate">
+                <span class="font-semibold gm-text-player ik-pv" x-text="account.player"></span>
+                <span class="gm-text-label text-[10px]" x-text="account.server"></span>
+              </span>
+              <span class="inline-flex items-center gap-2 shrink-0">
+                <span x-show="account.place" class="font-mono text-[10px] gm-text-label" x-text="'#' + fmt(account.place)"></span>
+                <span x-show="account.placeDelta" class="text-[10px] font-bold"
+                      :style="'color:' + (account.placeDelta > 0 ? '#2d7a2d' : '#b3402f')"
+                      :title="account.placeDelta > 0 ? 'Subiu no ranking no período' : 'Caiu no ranking no período'"
+                      x-text="(account.placeDelta > 0 ? '▲' : '▼') + fmt(Math.abs(account.placeDelta))"></span>
+                <span class="font-mono font-bold" :style="'color:' + kpiTheme.score.color" x-text="fmt(account.score)"></span>
+                <span x-show="account.delta" class="text-[10px] font-bold" :style="'color:' + (account.delta > 0 ? '#2d7a2d' : '#b3402f')"
+                      x-text="(account.delta > 0 ? '+' : '−') + compactFmt(Math.abs(account.delta || 0))"></span>
+              </span>
+            </div>
+            <div class="mt-1.5" :style="'width:' + Math.max(account.width, 3) + '%;display:flex;height:8px;border-radius:999px;overflow:hidden;background:rgba(0,0,0,0.06);'">
+              <template x-for="bar in account.bars" :key="account.uid + bar.key">
+                <div :style="'width:' + bar.width + '%;background:' + bar.color" :title="bar.label + ': ' + fmt(bar.value)"></div>
+              </template>
+            </div>
+          </div>
+        </template>
+        <div x-show="!scoreAccountRanking().length" class="gm-empty">Nenhuma conta do filtro com pontuação lida.</div>
+      </div>
+    </div>
+  </div>
+</div>

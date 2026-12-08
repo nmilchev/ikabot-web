@@ -114,6 +114,35 @@ def repair_partial_readings(series: list[dict]) -> list[dict]:
     return series
 
 
+SCORE_KEYS = ("score", "score_building", "score_research", "score_army", "score_place")
+
+
+def score_parts(base: dict) -> dict:
+    """N-306: the account's score as the panel shows it — the game's total and the three parts it is mostly made of
+    (master builders, scientists, generals); {} while the agent has not read it yet."""
+    score = base.get("player_score") if isinstance(base, dict) else None
+    if not isinstance(score, dict) or _si(score.get("total")) <= 0:
+        return {}
+    return {"score": _si(score.get("total")), "score_building": _si(score.get("building")),
+            "score_research": _si(score.get("research")), "score_army": _si(score.get("army")),
+            "score_place": _si(score.get("place"))}
+
+
+def fill_score(series: list[dict]) -> list[dict]:
+    """N-306: a point without a score reading (before the agent read it, or an old compacted point) keeps the last
+    known one — the first known one at the start — so the line never drops to zero."""
+    known = next((point for point in series if "score" in point), None)
+    if known is None:
+        return series
+    last = {key: known.get(key, 0) for key in SCORE_KEYS}
+    for point in series:
+        if "score" in point:
+            last = {key: point.get(key, 0) for key in SCORE_KEYS}
+        else:
+            point.update(last)
+    return series
+
+
 def _metrics(row) -> dict:
     if isinstance(row, AccountHistoryMetric):
         return row.metrics
@@ -131,6 +160,7 @@ def _metrics(row) -> dict:
         "troops": _unit_total(military.get("troops")) + transit["troops"],
         "ships": _unit_total(military.get("fleet")) + transit["ships"],
         **totals,
+        **score_parts(base),
     }
 
 
@@ -181,7 +211,7 @@ def build_history_map(game_account_ids: list, period: str = DEFAULT_PERIOD, now=
             bucket.append({"captured_at": point.isoformat(), **cache[row_id]})
             early.append(is_early)
         if bucket:
-            series = repair_partial_readings(bucket)
+            series = fill_score(repair_partial_readings(bucket))
             # N-242: points before the account existed in the history copy its first value; marked, so a variation
             # is told over the time really covered ("6h ▲") and not as 24 h
             for position, is_early in enumerate(early):

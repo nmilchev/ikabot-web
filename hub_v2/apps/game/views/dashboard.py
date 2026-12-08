@@ -23,7 +23,7 @@ from apps.accounts.avatars import avatar_url, initials
 from apps.accounts.models import Account, GameAccount, Node
 from apps.game.models import AccountSnapshotHistory
 from apps.game.services.dashboard_cache import get_dashboard_cache_key
-from apps.game.services.kpi_history import build_history_map, clean_period
+from apps.game.services.kpi_history import build_history_map, clean_period, score_parts
 from apps.game.services.gold import gold_income, net_gold_income
 from apps.game.services.vacation import read_vacation_state
 from apps.game.services.transit import units_in_transit
@@ -87,6 +87,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         total_troops = 0
         total_ships = 0
         total_income = 0
+        total_score = 0
         account_cards = []
         resource_modal_data = []
         city_options: dict[str, set[str]] = {}
@@ -421,6 +422,8 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                 total_resources += acct_resources
                 total_troops += troop_total
                 total_ships += ship_total
+                acct_score = score_parts(base)          # N-306
+                total_score += acct_score.get("score", 0)
 
                 _attack_state = base.get("attack_alert_state") or {}
                 _hostile = attack_summary(_attack_state)          # N-149: a pirate raid is not an attack
@@ -442,6 +445,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                     "vacation_mandatory_over": _vacation["mandatory_over"],
                     "gold": acct_gold,
                     "player_score": base.get("player_score") or {},
+                    "score": acct_score,
                     "income": acct_income,
                     "gross_income": gross_income,
                     "city_income": gold_parts["income"],
@@ -600,6 +604,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             "resources": total_resources,
             "troops": total_troops,
             "ships": total_ships,
+            "score": total_score,
         }
 
         # Filter options for dropdowns — evaluate querysets before caching

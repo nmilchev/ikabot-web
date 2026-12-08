@@ -120,6 +120,14 @@
 
 {% endcomment %}
 {# ── KPI Modals ── #}
+{# N-306: the window sits beside the side menu, centred on the content: the page area is a layer of its own, so a #}
+{# window centred on the whole screen had its left edge under the menu on narrower screens #}
+<style>
+  @media (min-width: 1024px) {
+    .gm-overlay { left: 16rem; }
+    body.sidebar-collapsed .gm-overlay { left: 4rem; }
+  }
+</style>
 <template x-if="kpiModal">
   <div class="gm-overlay" @keydown.escape.window="kpiModal=null">
     <div class="fixed inset-0 bg-black/50" @click="kpiModal=null"></div>
@@ -132,6 +140,7 @@
       <template x-if="kpiModal==='resources'">{% include "game/partials/modal_resources.html" %}</template>
       <template x-if="kpiModal==='troops'">{% include "game/partials/modal_troops.html" %}</template>
       <template x-if="kpiModal==='ships'">{% include "game/partials/modal_ships.html" %}</template>
+      <template x-if="kpiModal==='score'">{% include "game/partials/modal_score.html" %}</template>
       </div>
     </div>
   </div>
@@ -162,6 +171,11 @@
        data-sulfur="{{ card.totals.sulfur }}"
        data-troops="{{ card.troop_total }}"
        data-ships="{{ card.ship_total }}"
+       data-score="{{ card.score.score|default:0 }}"
+       data-score-building="{{ card.score.score_building|default:0 }}"
+       data-score-research="{{ card.score.score_research|default:0 }}"
+       data-score-army="{{ card.score.score_army|default:0 }}"
+       data-score-place="{{ card.score.score_place|default:0 }}"
        data-gross-income="{{ card.gross_income }}"
        data-upkeep="{{ card.upkeep }}"
        data-barbarians="{{ card.barbarians_per_hour|default:0 }}"

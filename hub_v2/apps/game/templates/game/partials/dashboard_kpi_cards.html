@@ -1,6 +1,24 @@
 {% load static humanize %}
-{# N-101: one look for the six numbers: a colour and an image each, the value, and how it moved in 24 hours #}
-<div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 mb-6">
+{# N-101: one look for the numbers: a colour and an image each, the value, and how it moved in 24 hours #}
+{# N-306: seven cards with the score; the precompiled CSS has no 7-column grid, so the row has its own #}
+<style>
+  .kpi-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem;margin-bottom:1.5rem}
+  @media (min-width:640px){.kpi-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  @media (min-width:1024px){.kpi-row{grid-template-columns:repeat(4,minmax(0,1fr))}}
+  @media (min-width:1280px){.kpi-row{grid-template-columns:repeat(7,minmax(0,1fr))}}
+</style>
+<div class="kpi-row">
+  <div class="card !p-3 cursor-pointer transition-all hover:shadow-md" @click="kpiModal='score'" title="Abrir detalhes de Pontuação"
+       :style="'border-left: 4px solid ' + kpiTheme.score.color + '; display: flex; align-items: center; gap: .6rem;'">
+    <span :style="'background:' + kpiTheme.score.soft + '; width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;'">
+      <i class="bi bi-trophy-fill" :style="'font-size: 19px; color:' + kpiTheme.score.color"></i>
+    </span>
+    <div style="min-width: 0;">
+      <p class="text-[10px] font-semibold uppercase tracking-wider text-muted">Pontuação</p>
+      <p class="text-base font-bold ik-pv" style="color: var(--ik-ink);" x-text="fmt(kpi.score)">{{ kpi.score|intcomma }}</p>
+      <p :style="'font-size: 10px; font-weight: 600; line-height: 1.2; min-height: 12px; color:' + kpiTrend('score').color" :title="kpiTrend('score').title" x-text="kpiTrend('score').text"></p>
+    </div>
+  </div>
   <div class="card !p-3 cursor-pointer transition-all hover:shadow-md" @click="kpiModal='gold'" title="Abrir detalhes de Ouro"
        :style="'border-left: 4px solid ' + kpiTheme.gold.color + '; display: flex; align-items: center; gap: .6rem;'">
     <span :style="'background:' + kpiTheme.gold.soft + '; width: 38px; height: 38px; border-radius: 12px; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;'">

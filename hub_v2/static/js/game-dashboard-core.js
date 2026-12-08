@@ -26,7 +26,15 @@ function gameDashboard() {
       resources: { label: 'Recursos', color: '#8c6335', soft: 'rgba(140,99,53,0.13)', icon: '/static/game/resources/icon_wood.png' },
       troops: { label: 'Tropas', color: '#bb5143', soft: 'rgba(187,81,67,0.12)', icon: '/static/game/units/hoplita.png' },
       ships: { label: 'Navios', color: '#3f7397', soft: 'rgba(63,115,151,0.13)', icon: '/static/game/units/trieme.png' },
+      score: { label: 'Pontuação', color: '#8e6fb0', soft: 'rgba(142,111,176,0.14)', icon: '' },
     },
+    // N-306: the parts of the score, with the building of the game that stands for each
+    scoreParts: [
+      { key: 'score_building', label: 'Construção', hint: 'Mestres construtores', color: '#8c6335', icon: '/static/game/buildings/architectsoffice.png' },
+      { key: 'score_research', label: 'Pesquisa', hint: 'Cientistas', color: '#3e84a8', icon: '/static/game/buildings/academy.png' },
+      { key: 'score_army', label: 'Generais', hint: 'Exército e frota', color: '#bb5143', icon: '/static/game/buildings/barracks.png' },
+      { key: 'score_other', label: 'Outros', hint: 'O que o jogo soma além das três', color: '#9a8f7c', icon: '' },
+    ],
     resourceTheme: [
       { key: 'wood', label: 'Madeira', color: '#8c6335', icon: '/static/game/resources/icon_wood.png' },
       { key: 'wine', label: 'Vinho', color: '#8f3c44', icon: '/static/game/resources/icon_wine.png' },
@@ -39,7 +47,7 @@ function gameDashboard() {
     _historyPromise: null,
     resourceModalData: [],
     accountDetailData: [],
-    kpi: { gold: 0, income: 0, cities: 0, resources: 0, troops: 0, ships: 0, wood: 0, wine: 0, marble: 0, crystal: 0, sulfur: 0 },
+    kpi: { gold: 0, income: 0, cities: 0, resources: 0, troops: 0, ships: 0, wood: 0, wine: 0, marble: 0, crystal: 0, sulfur: 0, score: 0 },
     _projectionRAF: null,
     _lastProjectionUpdate: 0,
     _charts: {},
@@ -269,6 +277,11 @@ function gameDashboard() {
         sulfur: parseInt(d.sulfur || 0, 10),
         troops: parseInt(d.troops || 0, 10),
         ships: parseInt(d.ships || 0, 10),
+        score: parseInt(d.score || 0, 10),
+        scoreBuilding: parseInt(d.scoreBuilding || 0, 10),
+        scoreResearch: parseInt(d.scoreResearch || 0, 10),
+        scoreArmy: parseInt(d.scoreArmy || 0, 10),
+        scorePlace: parseInt(d.scorePlace || 0, 10),
         grossIncome: parseInt(d.grossIncome || 0, 10),
         upkeep: parseInt(d.upkeep || 0, 10),
         barbarians: parseInt(d.barbarians || 0, 10),
@@ -398,6 +411,7 @@ function gameDashboard() {
       let marble = 0;
       let crystal = 0;
       let sulfur = 0;
+      let score = 0;
 
       const wantedCity = this.normalize(this.filterCity);
       this.kpiCards().forEach((card) => {
@@ -406,6 +420,7 @@ function gameDashboard() {
           const el = this.visibleCardElements().find((node) => (node.dataset.gameAccount || '') === String(card.gameAccountId || ''));
           gold += card.gold;
           income += card.income;
+          score += card.score;                  // the score is the player's, not a city's
           (el ? Array.from(el.querySelectorAll('tr[data-city-troops]')) : []).forEach((row) => {
             if (row.dataset.cityOut === '1') return;
             const values = Array.from(row.querySelectorAll('.js-projected-resource')).map((node) => parseInt(node.dataset.base || '0', 10) || 0);
@@ -427,6 +442,7 @@ function gameDashboard() {
         resources += card.resources;
         troops += card.troops;
         ships += card.ships;
+        score += card.score;
         wood += card.wood;
         wine += card.wine;
         marble += card.marble;
@@ -434,7 +450,7 @@ function gameDashboard() {
         sulfur += card.sulfur;
       });
 
-      this.kpi = { gold, income, cities, resources, troops, ships, wood, wine, marble, crystal, sulfur };
+      this.kpi = { gold, income, cities, resources, troops, ships, wood, wine, marble, crystal, sulfur, score };
       this.renderKpiCharts();
     },
 

@@ -402,7 +402,8 @@ class DashboardPlayerScoreTests(TestCase):
 
         html = self._render().content.decode()
 
-        self.assertNotIn("bi-trophy-fill", html)
+        # the account card has no score badge (N-306: the Pontuação KPI card has its own trophy)
+        self.assertNotIn('<i class="bi bi-trophy-fill" style="color: var(--ik-gold);"></i>', html)
 
 
 class ReorderBuildingsTests(TestCase):

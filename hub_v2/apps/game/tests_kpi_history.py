@@ -147,4 +147,4 @@ class KpiHistoryTests(TestCase):
             self.assertEqual(len(answer["history"][str(self.accounts[0].pk)]), points)
         html = page.content.decode()
         self.assertIn("setHistoryPeriod(option[0])", html)               # the period switch is in the modals
-        self.assertEqual(html.count("setHistoryPeriod(option[0])"), 6)
+        self.assertEqual(html.count("setHistoryPeriod(option[0])"), 7)        # N-306: the score window too
