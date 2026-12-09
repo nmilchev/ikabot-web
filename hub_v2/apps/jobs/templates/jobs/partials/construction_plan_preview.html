@@ -64,11 +64,11 @@
   </div>
 
   {% if plan_preview.external and plan_preview.external.rows %}
-  {# N-308: where the "+ (...)" comes from — free = stock − what this plan uses there − other jobs' reservations − the account minimum #}
+  {# N-308: where the "+ (...)" comes from — free = stock − what this plan uses there − other jobs' reservations − the origin reserve #}
   <div class="rounded-lg border p-3 mb-3" style="border-color: var(--ik-line); background: rgba(255,255,255,0.75);">
     <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
       <div class="text-[10px] uppercase tracking-[0.12em] text-muted">Outras cidades da conta</div>
-      <div class="text-[10px] text-muted">estoque − o que o plano usa − reservado em outros jobs − mínimo da conta ({{ plan_preview.external.min_stock|intcomma }}) · vinho guarda 12h da taverna</div>
+      <div class="text-[10px] text-muted">estoque − o que o plano usa − reservado em outros jobs − reserva na origem ({{ plan_preview.external.min_stock|intcomma }}, {{ plan_preview.external.min_source }}) · vinho guarda 12h da taverna</div>
     </div>
     <div class="overflow-x-auto max-h-72 overflow-y-auto">
       <table class="w-full">

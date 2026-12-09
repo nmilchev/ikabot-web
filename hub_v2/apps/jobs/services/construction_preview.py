@@ -747,6 +747,29 @@ def build_construction_plan_preview(
 # ── N-308: what the other cities of the account can send, and what is really missing ──
 
 WINE_GUARD_HOURS = 12           # the tavern keeps this many hours of wine in each city
+DISTRIBUTE_ACTION = 3           # "Distribuir Recursos": its "Reserva mínima na origem" is what a giving city keeps
+ORIGIN_RESERVE_DEFAULT = 50_000
+
+
+def _origin_reserve(game_account) -> tuple[int, str]:
+    """What each giving city keeps: the origin reserve of the account's own resource distribution, else its default.
+
+    (The internal market's minimum stock is about selling to others; many accounts keep it very high, which
+    would leave nothing to bring between their own cities.)
+    """
+    from apps.jobs.models import Job
+
+    job = (Job.objects.filter(game_account=game_account, action_code=DISTRIBUTE_ACTION,
+                              status__in=["queued", "scheduled", "running"])
+           .order_by("-created_at").only("inputs_json").first())
+    if job:
+        try:
+            value = json.loads(job.inputs_json or "{}").get("origin_reserve_stock")
+            if value not in (None, ""):
+                return max(int(value), 0), "da distribuição de recursos"
+        except (TypeError, ValueError, AttributeError):
+            pass
+    return ORIGIN_RESERVE_DEFAULT, "padrão"
 TRADEGOOD_KEY = {1: "wine", 2: "marble", 3: "glas", 4: "sulfur"}
 
 
@@ -778,7 +801,7 @@ def build_external_supply(game_account, plan_preview: ConstructionPlanPreview, e
     what is left after its own steps), what other construction jobs have reserved there, the account's
     minimum stock per city (the same one the internal market keeps), and, for wine, the tavern's next hours.
     """
-    min_stock = int(getattr(game_account, "market_min_stock", 0) or 0)
+    min_stock, min_source = _origin_reserve(game_account)
     reserved = _active_construction_reservations(game_account, exclude_job=exclude_job)
     plan_use: dict[str, dict[str, int]] = {}
     for step in plan_preview.steps:
@@ -828,4 +851,5 @@ def build_external_supply(game_account, plan_preview: ConstructionPlanPreview, e
         rate = rate_total[key]
         when.append({"key": key, "duration": _format_duration(int(real[key] / rate * 3600)) if rate > 0 else ""})
     rows.sort(key=lambda row: (not row["gives"], row["in_plan"], row["city_name"].lower()))
-    return {"free": free_total, "covered": covered, "real": real, "rows": rows, "when": when, "min_stock": min_stock}
+    return {"free": free_total, "covered": covered, "real": real, "rows": rows, "when": when,
+            "min_stock": min_stock, "min_source": min_source}
