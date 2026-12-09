@@ -964,3 +964,41 @@ def window_reservations(steps: list[dict[str, Any]], cities: list[dict[str, Any]
         if bucket:
             out[city_id] = bucket
     return out
+
+
+ACTIVE_TRANSPORT_STATUSES = ("queued", "scheduled", "running")
+
+
+def plan_support_in_transit(root_ids) -> dict[str, dict[str, dict[str, int]]]:
+    """N-313: {root_id: {city_id: {resource: amount}}} the construction plans sent and that hasn't arrived yet —
+    the plan's own transports (ac=2 in its tree), sent or about to be. Crystal as "glas"."""
+    from apps.jobs.models import Job
+
+    out: dict[str, dict[str, dict[str, int]]] = {}
+    roots = [r for r in root_ids if r]
+    if not roots:
+        return out
+    for root_id, raw in (Job.objects.filter(root_job_id__in=roots, action_code=2, status__in=ACTIVE_TRANSPORT_STATUSES)
+                         .values_list("root_job_id", "inputs_json")):
+        try:
+            inputs = json.loads(raw or "{}") if isinstance(raw, str) else (raw or {})
+        except ValueError:
+            continue
+        mode = str(inputs.get("monitor_mode") or "").strip()
+        if mode and mode != "arrival_check":
+            continue
+        source = inputs.get("sent_resources") if mode == "arrival_check" else inputs
+        source = source if isinstance(source, dict) else {}
+        city_id = str(inputs.get("to_city") or "").strip()
+        if not city_id:
+            continue
+        bucket = out.setdefault(str(root_id), {}).setdefault(city_id, {})
+        for key in ("wood", "wine", "marble", "crystal", "sulfur"):
+            try:
+                amount = int(source.get(key) or (source.get("glas") if key == "crystal" else 0) or 0)
+            except (TypeError, ValueError):
+                amount = 0
+            if amount > 0:
+                store = "glas" if key == "crystal" else key
+                bucket[store] = bucket.get(store, 0) + amount
+    return out

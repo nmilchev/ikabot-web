@@ -30,7 +30,7 @@ from apps.game.services.vacation import read_vacation_state
 from apps.game.services.transit import units_in_transit
 from apps.game.services.movements import account_movements, add_job_sends, decorate, link_hostile_players, merge_routes, movement_routes
 from apps.jobs.models import ConstructionResourceReservation, Job
-from apps.jobs.services.construction_preview import construction_window, window_label
+from apps.jobs.services.construction_preview import construction_window, plan_support_in_transit, window_label
 
 logger = logging.getLogger(__name__)
 
@@ -85,10 +85,12 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         # N-309: the active construction plan of each account — which work the reservation is for and what
         # the plan still costs until the end (information only, not held)
         plan_steps_by_ga: dict[str, list] = {}
+        plan_root_by_ga: dict[str, str] = {}
         if game_account_ids:
-            for ga_id, raw_inputs in (Job.objects.filter(game_account_id__in=game_account_ids, action_code=1002,
-                                                         status__in=["queued", "scheduled", "running"])
-                                      .order_by("-created_at").values_list("game_account_id", "inputs_json")):
+            for ga_id, raw_inputs, plan_pk, plan_root in (
+                    Job.objects.filter(game_account_id__in=game_account_ids, action_code=1002,
+                                       status__in=["queued", "scheduled", "running"])
+                    .order_by("-created_at").values_list("game_account_id", "inputs_json", "pk", "root_job_id")):
                 if str(ga_id) in plan_steps_by_ga:
                     continue
                 try:
@@ -97,6 +99,13 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                     steps = None
                 if isinstance(steps, list) and steps:
                     plan_steps_by_ga[str(ga_id)] = steps
+                    plan_root_by_ga[str(ga_id)] = str(plan_root or plan_pk)
+        # N-313: what each plan sent and hasn't arrived yet, per city
+        try:
+            plan_transit = plan_support_in_transit(list(plan_root_by_ga.values()))
+        except Exception:
+            logger.exception("construction plan transit failed")
+            plan_transit = {}
 
         total_gold = 0
         total_cities = 0
@@ -200,6 +209,8 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                         "construction_end_at": city_construction_end_at,
                         "construction_reserved": ga_reservations.get(str(city.get("id") or ""), {}),
                         "construction_plan": ga_plan.get(str(city.get("id") or ""), {}),
+                        "construction_transit": (plan_transit.get(plan_root_by_ga.get(str(ga.pk), ""), {})
+                                                 .get(str(city.get("id") or ""), {})),
                         "quick_build": _quick_build_options(city),
                     })
                     city_name = str(city.get("name") or "").strip()
@@ -248,16 +259,23 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                         store_key = "glas" if res.get("key") == "crystal" else str(res.get("key") or "")
                         reservation = reserved_map.get(store_key) if isinstance(reserved_map, dict) else None
                         reservation = reservation if isinstance(reservation, dict) else {}
+                        held = _si(reservation.get("reserved_local"))
+                        missing = _si(reservation.get("shortfall"))
+                        window_cost = _si((city_plan.get("cost") or {}).get(store_key))
+                        en_route = _si((ec.get("construction_transit") or {}).get(store_key))
+                        if window_cost > 0:
+                            # N-313: read now, so it adds up with "No armazém" and the routes: held = what the city
+                            # has, up to the two levels; on its way = the plan's transports; missing = the rest
+                            stock = max(0, _si(res.get("current")))
+                            held = min(window_cost, stock)
+                            missing = max(0, window_cost - stock - en_route)
                         resources_with_reservations.append({
                             **res,
-                            "construction_reserved_local": _si(reservation.get("reserved_local")),
-                            "construction_reserved_shortfall": _si(reservation.get("shortfall")),
-                            "construction_label": plan_label if (reservation or (city_plan.get("cost") or {}).get(store_key)) else "",
+                            "construction_reserved_local": held,
+                            "construction_reserved_shortfall": missing,
+                            "construction_label": plan_label if (reservation or window_cost) else "",
                             "construction_plan_remaining": _si((city_plan.get("remaining") or {}).get(store_key)),
-                            # N-313: what is on its way for the two levels = their cost − held in the city − still missing
-                            "construction_en_route": max(0, _si((city_plan.get("cost") or {}).get(store_key))
-                                                         - _si(reservation.get("reserved_local")) - _si(reservation.get("shortfall")))
-                                                     if reservation else 0,
+                            "construction_en_route": en_route if (reservation or window_cost) else 0,
                         })
                     city_projection["resources"] = resources_with_reservations
                     ec["resource_projections"] = city_projection.get("resources", [])

@@ -56,8 +56,29 @@ class ArrivalTests(TestCase):
         self._arrive(sulfur=5_000)
         self.assertFalse(ConstructionResourceReservation.objects.filter(resource="sulfur").exists())
 
-    def test_the_panel_shows_what_is_on_its_way(self):
+    def _transport(self, **inputs):
+        return Job.objects.create(account=self.account, game_account=self.ga, node=self.plan.node, action_code=2,
+                                  status="scheduled", root_job_id=self.plan.pk, source_job_id=self.plan.pk,
+                                  inputs_json=json.dumps({"to_city": "1", **inputs}), timeout_sec=600)
+
+    def test_the_panel_shows_the_plans_transports_on_their_way(self):
+        # one already sailing (its arrival check holds what was loaded) and one about to leave
+        self._transport(monitor_mode="arrival_check", sent_resources={"wood": 10_000, "crystal": 100})
+        self._transport(wood=2_000)
+        self._transport(wood=99_999, to_city="2")                      # another city
         self.client.force_login(self.user)
         html = self.client.get("/game/").content.decode()
-        self.assertIn("construction_en_route: 15000,", html)        # 45.000 − 30.000 held − 0 missing
+        self.assertIn("construction_en_route: 12000,", html)
         self.assertIn("A caminho p/ obra:", html)
+        # wood: the two levels cost 45.000, the city has 30.000, 12.000 on the way -> 3.000 still missing
+        self.assertIn("construction_reserved_local: 30000,", html)
+        self.assertIn("construction_reserved_shortfall: 3000,", html)
+        # crystal: cost 225, 50 in the city, 100 on the way -> 75 missing
+        self.assertIn("construction_reserved_shortfall: 75,", html)
+
+    def test_held_follows_what_the_city_has_now(self):
+        self.row.reserved_local_amount = 10_000          # last written by the plan, before more wood arrived
+        self.row.save()
+        self.client.force_login(self.user)
+        html = self.client.get("/game/").content.decode()
+        self.assertIn("construction_reserved_local: 30000,", html)
