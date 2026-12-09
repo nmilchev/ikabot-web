@@ -111,6 +111,24 @@ class NodeEditForm(_NodeFormBase):
 
 # ── Account (Lobby) Forms ──
 
+GF_TOKEN_COOKIE = "gf-token-production="
+
+
+def normalize_gf_token(raw: str) -> str:
+    """N-318: the lobby token as pasted — only the value, the "gf-token-production=value" cookie, or the whole cookie
+    line of the page — becomes just the value. Raises ValidationError when there is no token in it."""
+    text = (raw or "").strip().strip("'\"`").strip()
+    if not text:
+        return ""
+    if GF_TOKEN_COOKIE in text:
+        text = text.split(GF_TOKEN_COOKIE, 1)[1].split(";", 1)[0]
+    elif ";" in text or "=" in text:
+        raise forms.ValidationError("Não achei o gf-token-production no que foi colado. Use o botão Copiar comando.")
+    text = text.strip().strip("'\"`").strip()
+    if len(text) < 16 or any(ch.isspace() for ch in text):
+        raise forms.ValidationError("Esse texto não parece um token do lobby. Use o botão Copiar comando.")
+    return text
+
 class AccountCreateForm(forms.ModelForm):
     password = forms.CharField(
         widget=forms.PasswordInput(attrs={"class": "form-input", "autocomplete": "new-password"}),
@@ -149,6 +167,9 @@ class AccountCreateForm(forms.ModelForm):
         self.fields["gf_token"].help_text = ""
         self.fields["gf_token"].widget.attrs["placeholder"] = "cole aqui o gf-token-production"
         self.fields["label"].widget.attrs["placeholder"] = "ex.: Principal"
+
+    def clean_gf_token(self):
+        return normalize_gf_token(self.cleaned_data.get("gf_token", ""))
 
     def save(self, commit=True):
         instance = super().save(commit=False)
@@ -190,6 +211,9 @@ class AccountEditForm(forms.ModelForm):
         if self.instance.platform_agent:
             self.fields['node'].disabled = True
             self.fields['node'].help_text = 'Desative o agente da plataforma antes de trocar o no.'
+
+    def clean_gf_token(self):
+        return normalize_gf_token(self.cleaned_data.get("gf_token", ""))
 
     def save(self, commit=True):
         instance = super().save(commit=False)

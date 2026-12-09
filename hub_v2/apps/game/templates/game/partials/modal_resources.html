@@ -81,15 +81,15 @@
             <span :class="resourceChartFooter().delta>=0?'gm-text-positive':'gm-text-negative'" x-text="'Delta: ' + signedFmt(resourceChartFooter().delta)"></span>
             <span class="gm-text-label" x-text="'Atual: ' + fmt(resourceChartFooter().last)"></span>
           </div>
-          {# N-307: the period — what the current pace would make, what came in, what went out — and ahead of now #}
+          {# N-307/N-318: the period — what the current pace made, what was spent, the balance — and ahead of now #}
           <div class="mt-3 gm-table overflow-x-auto rounded-lg" style="min-width: 0;">
             <table class="w-full text-xs border-collapse">
               <thead>
                 <tr>
                   <th class="text-left py-2 px-3">Recurso</th>
-                  <th class="text-right py-2 px-2">Produção no período</th>
-                  <th class="text-right py-2 px-2">Entrou</th>
-                  <th class="text-right py-2 px-2" title="Produção do período menos o que entrou: construção, treino, envios, mercado">Saiu</th>
+                  <th class="text-right py-2 px-2" title="O que o ritmo de produção atual daria no período">Produziu</th>
+                  <th class="text-right py-2 px-2" title="Produção menos o saldo: construção, treino, envios (carga em viagem conta aqui até chegar), mercado">Gastou</th>
+                  <th class="text-right py-2 px-2" title="Quanto o estoque mudou do começo ao fim do período">Saldo</th>
                   <th class="text-right py-2 px-3" x-text="'Em ' + projectionHorizonLabel()"></th>
                 </tr>
               </thead>
@@ -98,8 +98,8 @@
                   <tr>
                     <td class="py-2 px-3"><span class="inline-flex items-center gap-2"><img :src="rate.icon" style="width: 16px; height: 16px; object-fit: contain;"><span class="font-semibold gm-text-player" x-text="rate.label"></span></span></td>
                     <td class="py-2 px-2 text-right font-mono" x-text="rate.flow ? signedFmt(rate.flow.expected) : '—'"></td>
+                    <td class="py-2 px-2 text-right font-mono gm-text-negative" x-text="rate.flow ? (rate.flow.spent ? '−' + fmt(rate.flow.spent) : '0') : '—'"></td>
                     <td class="py-2 px-2 text-right font-mono font-bold" :class="rate.flow && rate.flow.entered >= 0 ? 'gm-text-positive' : 'gm-text-negative'" x-text="rate.flow ? signedFmt(rate.flow.entered) : '—'"></td>
-                    <td class="py-2 px-2 text-right font-mono gm-text-negative" x-text="rate.flow ? fmt(rate.flow.spent) : '—'"></td>
                     <td class="py-2 px-3 text-right font-mono gm-text-title" x-text="fmt(projectResource(rate.key, (projectionFrame(historyState('resources')) || {span: 24}).span))"></td>
                   </tr>
                 </template>

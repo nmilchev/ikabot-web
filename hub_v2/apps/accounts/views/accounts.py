@@ -119,7 +119,7 @@ class AccountCreateView(LoginRequiredMixin, CreateView):
 
         ctx = super().get_context_data(**kwargs)
         nodes = list(ctx["form"].fields["node"].queryset)
-        ctx["platform_offer"] = platform_agent.offer(getattr(self.request, "organization", None))
+        ctx["platform_offer"] = platform_agent.offer_for(self.request.user, getattr(self.request, "organization", None))
         ctx["has_nodes"] = bool(nodes)
         ctx["platform_node_ids"] = [str(n.pk) for n in nodes if platform_agent.is_waiting(n)]
         return ctx

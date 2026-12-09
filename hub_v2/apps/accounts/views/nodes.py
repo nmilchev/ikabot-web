@@ -107,12 +107,9 @@ class PlatformNodeCreateView(LoginRequiredMixin, View):
 
     def post(self, request):
         from apps.accounts import platform_agent
-        from apps.orgs.models import Membership
-        from apps.orgs.services import role_of
 
         organization = getattr(request, "organization", None)
-        role = role_of(request.user, organization) if organization is not None else None
-        if role not in (Membership.OWNER, Membership.OPERATOR):
+        if not platform_agent.can_request(request.user, organization):
             raise Http404()
         offer = platform_agent.offer(organization)
         if not offer["offered"]:
@@ -142,7 +139,7 @@ class NodeListView(FilterSortListView):
         ctx["ip_conflicts"] = _get_ip_conflicts()
         from apps.accounts import platform_agent
 
-        ctx["platform_offer"] = platform_agent.offer(getattr(self.request, "organization", None))
+        ctx["platform_offer"] = platform_agent.offer_for(self.request.user, getattr(self.request, "organization", None))
         expected_agent_version = getattr(settings, "EXPECTED_AGENT_VERSION", "").strip()
         for node in ctx["object_list"]:
             node.agent_version_state = classify_agent_version(

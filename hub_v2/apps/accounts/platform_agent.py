@@ -87,6 +87,27 @@ def offer(organization) -> dict:
     return {"offered": True, "free": free, "reason": reason}
 
 
+def can_request(user, organization) -> bool:
+    """N-318: who may ask for the platform's agent for an organization: its owner or operator, or the platform admin
+    working in it (who can already register the account there)."""
+    if organization is None or not getattr(user, "is_authenticated", False):
+        return False
+    if user.is_superuser:
+        return True
+    from apps.orgs.models import Membership
+    from apps.orgs.services import role_of
+
+    return role_of(user, organization) in (Membership.OWNER, Membership.OPERATOR)
+
+
+def offer_for(user, organization) -> dict:
+    """N-318: the offer as the page shows it: not offered to someone who can't ask for it (the button gave 404)."""
+    result = dict(offer(organization))
+    if result["offered"] and not can_request(user, organization):
+        result["offered"] = False
+    return result
+
+
 def is_waiting(node) -> bool:
     """N-207: a platform node made before its account — no machine yet, the agent comes when the account arrives."""
     return bool(node is not None and node.platform_managed and node.docker_host_id is None)
