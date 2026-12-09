@@ -198,8 +198,15 @@ def public_market_overview(*, resource_idx=None, kind="sell", hide_internal=Fals
     the link that opens the buy/sell action already filled in; `trade_options` is the same
     list ordered by account for the picker, with the nearest one flagged.
     """
-    scans = PublicMarketScan.objects.select_related("game_account").order_by("game_account__name", "city_name")
-    offers = PublicMarketOffer.objects.select_related("scan", "scan__game_account").filter(kind=kind)
+    from apps.jobs.services.eligibility import enabled_game_accounts
+
+    # N-304: only accounts that can still trade -- a disabled one keeps its old readings (months old)
+    # and they were listed as offers, account filters and "Comprar com" options
+    usable = GameAccount.objects.filter(enabled_game_accounts())
+    scans = (PublicMarketScan.objects.select_related("game_account").filter(game_account__in=usable)
+             .order_by("game_account__name", "city_name"))
+    offers = PublicMarketOffer.objects.select_related("scan", "scan__game_account").filter(
+        kind=kind, scan__game_account__in=usable)
     if game_account_id:
         offers = offers.filter(scan__game_account_id=game_account_id)
     if hide_internal:

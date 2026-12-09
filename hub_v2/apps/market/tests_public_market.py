@@ -334,3 +334,21 @@ class PublicMarketTests(TestCase):
         response = self.client.get(reverse("jobs:job-form"), {"ga": str(self.ga.pk), "action": "810"})
         self.assertEqual(response.status_code, 200)
         self.assertIn("Varrer Mercado", response.content.decode())
+
+    # ── N-304: a disabled account keeps its old readings; they must not show ──
+
+    def test_a_disabled_account_drops_out_of_the_page(self):
+        from apps.market.public_market import save_public_market_scans
+
+        save_public_market_scans(self.ga, [_scan(501, [_offer(900, 21)])])
+        old = self._other_account("Desligada", cities=[self._market_city(601)])
+        save_public_market_scans(old, [_scan(601, [_offer(950, 19)], name="Antiga")])
+        page = self._page()
+        self.assertEqual({o.city_id for o in page.context["offers"]}, {900, 950})
+
+        GameAccount.objects.filter(pk=old.pk).update(active=False)
+        page = self._page()
+        self.assertEqual({o.city_id for o in page.context["offers"]}, {900})
+        self.assertNotIn("Desligada", [f["label"] for f in page.context["account_filters"]])
+        trades = [t["account"] for o in page.context["offers"] for t in o.trades]
+        self.assertNotIn("Desligada", trades)

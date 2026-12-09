@@ -201,7 +201,8 @@ class PublicMarketView(LoginRequiredMixin, TemplateView):
         kind = "buy" if params.get("kind") == "buy" else "sell"
         hide_internal = params.get("hide_internal") == "1"
         scan_accounts = list(
-            GameAccount.objects.filter(public_market_scans__isnull=False).distinct().order_by("name")
+            GameAccount.objects.filter(enabled_game_accounts(), public_market_scans__isnull=False)  # N-304
+            .distinct().order_by("name")
         )
         account = next((ga for ga in scan_accounts if str(ga.pk) == params.get("account")), None)
         overview = public_market_overview(
