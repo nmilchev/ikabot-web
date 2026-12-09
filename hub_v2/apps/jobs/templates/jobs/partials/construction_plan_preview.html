@@ -30,7 +30,7 @@
     </div>
 
     <div class="rounded-lg border p-3" style="border-color: var(--ik-line); background: rgba(255,255,255,0.75);">
-      <div class="text-[10px] uppercase tracking-[0.12em] text-muted mb-1">Reserva Local</div>
+      <div class="text-[10px] uppercase tracking-[0.12em] text-muted mb-1">Reserva Local{% if plan_preview.external %} <span class="text-[var(--ik-good)]" style="text-transform: none; letter-spacing: 0;">+ (outras cidades)</span>{% endif %}</div>
       <div class="space-y-1.5">
         {% for key, amount in plan_preview.reserved_local.items %}
           <div class="flex items-center justify-between gap-2">
@@ -38,14 +38,14 @@
               <img src="{% static resource_icons|get_item:key %}" alt="{{ resource_labels|get_item:key }}" class="h-4 w-4">
               <span class="text-xs text-ink">{{ resource_labels|get_item:key }}</span>
             </div>
-            <span class="text-xs font-medium text-[var(--ik-sea)]">{{ amount|intcomma }}</span>
+            <span class="text-xs font-medium text-[var(--ik-sea)]">{{ amount|intcomma }}{% if plan_preview.external %} <span class="text-[var(--ik-good)]">+ ({{ plan_preview.external.free|get_item:key|intcomma }})</span>{% endif %}</span>
           </div>
         {% endfor %}
       </div>
     </div>
 
     <div class="rounded-lg border p-3" style="border-color: var(--ik-line); background: rgba(255,255,255,0.75);">
-      <div class="text-[10px] uppercase tracking-[0.12em] text-muted mb-1">Falta Externa</div>
+      <div class="text-[10px] uppercase tracking-[0.12em] text-muted mb-1">{% if plan_preview.external %}Falta trazer <span style="text-transform: none; letter-spacing: 0;">+ (falta real)</span>{% else %}Falta Externa{% endif %}</div>
       <div class="space-y-1.5">
         {% for key, amount in plan_preview.missing.items %}
           <div class="flex items-center justify-between gap-2">
@@ -54,13 +54,64 @@
               <span class="text-xs text-ink">{{ resource_labels|get_item:key }}</span>
             </div>
             <span class="text-xs {% if amount > 0 %}text-[var(--ik-bad)] font-semibold{% else %}text-[var(--ik-good)] font-medium{% endif %}">
-              {{ amount|intcomma }}
+              {{ amount|intcomma }}{% if plan_preview.external and amount > 0 %}{% with real=plan_preview.external.real|get_item:key %}
+              <span class="{% if real > 0 %}text-[var(--ik-bad)]{% else %}text-[var(--ik-good)]{% endif %}" style="font-weight: 700;">({{ real|intcomma }})</span>{% endwith %}{% endif %}
             </span>
           </div>
         {% endfor %}
       </div>
     </div>
   </div>
+
+  {% if plan_preview.external and plan_preview.external.rows %}
+  {# N-308: where the "+ (...)" comes from — free = stock − what this plan uses there − other jobs' reservations − the account minimum #}
+  <div class="rounded-lg border p-3 mb-3" style="border-color: var(--ik-line); background: rgba(255,255,255,0.75);">
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+      <div class="text-[10px] uppercase tracking-[0.12em] text-muted">Outras cidades da conta</div>
+      <div class="text-[10px] text-muted">estoque − o que o plano usa − reservado em outros jobs − mínimo da conta ({{ plan_preview.external.min_stock|intcomma }}) · vinho guarda 12h da taverna</div>
+    </div>
+    <div class="overflow-x-auto max-h-72 overflow-y-auto">
+      <table class="w-full">
+        <thead>
+          <tr class="text-[10px] text-muted uppercase">
+            <th class="text-left py-1.5 px-2">Cidade</th>
+            {% for key in plan_preview.totals %}<th class="text-right py-1.5 px-2"><img src="{% static resource_icons|get_item:key %}" alt="{{ resource_labels|get_item:key }}" title="{{ resource_labels|get_item:key }}" class="h-4 w-4 inline"></th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in plan_preview.external.rows %}
+            <tr style="border-top: 1px solid rgba(219,201,167,0.6);{% if not row.gives %} opacity: .55;{% endif %}">
+              <td class="py-1.5 px-2">
+                <div class="text-xs font-semibold text-ink flex items-center gap-1">
+                  {% if row.tradegood %}<img src="{% static resource_icons|get_item:row.tradegood %}" alt="" class="h-3 w-3">{% endif %}{{ row.city_name }}
+                </div>
+                {% if row.in_plan %}<div class="text-[10px] text-muted"><i class="bi bi-hammer"></i> {% if row.gives %}no plano · só a sobra depois das etapas dela{% else %}no plano · usa tudo nas etapas dela{% endif %}</div>{% endif %}
+                {% for key, amount in row.held.items %}<div class="text-[10px]" style="color: #a0702a;"><i class="bi bi-lock"></i> {{ amount|intcomma }} {{ resource_labels|get_item:key|lower }} reservados em outro job</div>{% endfor %}
+              </td>
+              {% for key in plan_preview.totals %}{% with amount=row.free|get_item:key %}
+                <td class="text-right px-2 text-xs {% if amount %}font-medium text-ink{% else %}text-muted{% endif %}">{{ amount|intcomma }}</td>
+              {% endwith %}{% endfor %}
+            </tr>
+          {% endfor %}
+          <tr style="border-top: 2px solid var(--ik-line);">
+            <td class="py-1.5 px-2 text-xs font-semibold text-ink">Total livre</td>
+            {% for key in plan_preview.totals %}<td class="text-right px-2 text-xs font-semibold text-[var(--ik-good)]">{{ plan_preview.external.free|get_item:key|intcomma }}</td>{% endfor %}
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    {% if plan_preview.external.when %}
+      <div class="mt-2 pt-2 flex flex-wrap items-center gap-1 text-[10px] text-muted" style="border-top: 1px dashed var(--ik-line);">
+        <span class="mr-1"><i class="bi bi-hourglass-split"></i> Falta real coberta pela produção das cidades em</span>
+        {% for item in plan_preview.external.when %}
+          <span class="inline-flex items-center gap-1 rounded-full px-2 py-1" style="background: rgba(111,107,99,0.08);">
+            <img src="{% static resource_icons|get_item:item.key %}" alt="{{ resource_labels|get_item:item.key }}" class="h-3 w-3"> {{ item.duration|default:"sem produção" }}
+          </span>
+        {% endfor %}
+      </div>
+    {% endif %}
+  </div>
+  {% endif %}
 
   <div class="rounded-lg border p-3" style="border-color: var(--ik-line); background: rgba(255,255,255,0.75);">
     <div class="text-[10px] uppercase tracking-[0.12em] text-muted mb-2">Etapas do Plano</div>

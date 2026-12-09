@@ -121,6 +121,7 @@ class ConstructionPlanPreview:
     base_seconds: int
     adjusted_seconds: int
     notes: list[str]
+    external: dict[str, Any] | None = None   # N-308: filled by build_external_supply for the form preview
 
 
 def _parse_int(raw: Any, default: int = 0) -> int:
@@ -741,3 +742,90 @@ def build_construction_plan_preview(
         adjusted_seconds=adjusted_seconds,
         notes=notes,
     )
+
+
+# ── N-308: what the other cities of the account can send, and what is really missing ──
+
+WINE_GUARD_HOURS = 12           # the tavern keeps this many hours of wine in each city
+TRADEGOOD_KEY = {1: "wine", 2: "marble", 3: "glas", 4: "sulfur"}
+
+
+def _snapshot_cities(game_account) -> list[dict[str, Any]]:
+    snapshot = AccountSnapshot.objects.filter(game_account=game_account).first()
+    cities = snapshot.cities if snapshot else []
+    if isinstance(cities, dict):
+        cities = cities.get("cities", [])
+    return [city for city in (cities or []) if isinstance(city, dict) and city.get("id") is not None]
+
+
+def _active_construction_reservations(game_account, exclude_job=None) -> dict[tuple[str, str], int]:
+    from apps.jobs.models import ConstructionResourceReservation
+
+    rows = ConstructionResourceReservation.objects.filter(game_account=game_account, status="active")
+    if exclude_job is not None:
+        rows = rows.exclude(job=exclude_job)
+    reserved: dict[tuple[str, str], int] = {}
+    for city_id, resource, amount in rows.values_list("city_id", "resource", "reserved_local_amount"):
+        key = "glas" if resource == "crystal" else resource
+        reserved[(str(city_id), key)] = reserved.get((str(city_id), key), 0) + max(int(amount or 0), 0)
+    return reserved
+
+
+def build_external_supply(game_account, plan_preview: ConstructionPlanPreview, exclude_job=None) -> dict[str, Any]:
+    """Per resource, how much the account's cities can send to the plan right now, and what is left missing.
+
+    A city may give what it has beyond: what this plan already takes from it (a city of the plan gives only
+    what is left after its own steps), what other construction jobs have reserved there, the account's
+    minimum stock per city (the same one the internal market keeps), and, for wine, the tavern's next hours.
+    """
+    min_stock = int(getattr(game_account, "market_min_stock", 0) or 0)
+    reserved = _active_construction_reservations(game_account, exclude_job=exclude_job)
+    plan_use: dict[str, dict[str, int]] = {}
+    for step in plan_preview.steps:
+        used = plan_use.setdefault(str(step.get("city_id")), {key: 0 for key in RESOURCE_KEYS})
+        for key in RESOURCE_KEYS:
+            used[key] += int((step.get("reserved_local") or {}).get(key, 0) or 0)
+
+    free_total = {key: 0 for key in RESOURCE_KEYS}
+    rate_total = {key: 0.0 for key in RESOURCE_KEYS}
+    rows: list[dict[str, Any]] = []
+    for city in _snapshot_cities(game_account):
+        city_id = str(city.get("id"))
+        stock = _city_resource_stock(city)
+        used = plan_use.get(city_id, {})
+        wine_hour = max(_parse_int(city.get("wine_consumption")), 0)
+        free: dict[str, int] = {}
+        held: dict[str, int] = {}
+        for key in RESOURCE_KEYS:
+            other_jobs = reserved.get((city_id, key), 0)
+            guard = wine_hour * WINE_GUARD_HOURS if key == "wine" else 0
+            free[key] = max(stock[key] - int(used.get(key, 0)) - other_jobs - min_stock - guard, 0)
+            held[key] = other_jobs
+            free_total[key] += free[key]
+        tradegood = _parse_int(city.get("produced_tradegood") or city.get("tradegood"), -1)
+        rate_total["wood"] += float(city.get("resource_production_per_hour") or 0)
+        lux_key = TRADEGOOD_KEY.get(tradegood)
+        if lux_key:
+            rate_total[lux_key] += float(city.get("tradegood_production_per_hour") or 0)
+        rate_total["wine"] -= wine_hour
+        rows.append({
+            "city_id": city_id,
+            "city_name": str(city.get("name") or city_id),
+            "tradegood": lux_key or "",
+            "in_plan": city_id in plan_use,
+            "free": free,
+            "held": {key: amount for key, amount in held.items() if amount > 0},
+            "wine_guard": wine_hour * WINE_GUARD_HOURS,
+            "gives": any(free.values()),
+        })
+
+    real = {key: max(int(plan_preview.missing.get(key, 0)) - free_total[key], 0) for key in RESOURCE_KEYS}
+    covered = {key: min(free_total[key], int(plan_preview.missing.get(key, 0))) for key in RESOURCE_KEYS}
+    when = []
+    for key in RESOURCE_KEYS:
+        if real[key] <= 0:
+            continue
+        rate = rate_total[key]
+        when.append({"key": key, "duration": _format_duration(int(real[key] / rate * 3600)) if rate > 0 else ""})
+    rows.sort(key=lambda row: (not row["gives"], row["in_plan"], row["city_name"].lower()))
+    return {"free": free_total, "covered": covered, "real": real, "rows": rows, "when": when, "min_stock": min_stock}

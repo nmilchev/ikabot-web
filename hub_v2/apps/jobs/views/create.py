@@ -37,6 +37,7 @@ from ..services.construction_preview import (
     RESOURCE_LABELS,
     build_construction_plan_preview,
     build_construction_preview,
+    build_external_supply,
 )
 
 logger = logging.getLogger(__name__)
@@ -3133,6 +3134,11 @@ class ConstructionPlanPreviewView(LoginRequiredMixin, View):
                         build_time_reduction=resolved_build_time,
                         government_time_reduction=resolved_government,
                     )
+                    try:
+                        # N-308: what the other cities can send, and what is really missing
+                        plan_preview.external = build_external_supply(ga, plan_preview)
+                    except Exception as exc:
+                        logger.warning("Construction external supply failed: %s", exc)
             elif city_id and target_level and (building_position or building_type):
                 preview = build_construction_preview(
                     game_account=ga,
