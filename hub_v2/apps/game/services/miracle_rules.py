@@ -7,7 +7,8 @@ cidades"), so any of the account's temples will do:
   Forja de Hefesto (+armour, +damage), when available.
 - colossus_when_losing: a combat in one of our cities where we defend and have lost more units than the attacker
   so far -> Colosso (scatters part of the enemy troops).
-- speed_on_shipments: a shipment using at least `ship_share`% of the account's cargo ships -> Templo de Poseidon or
+- speed_on_shipments: a shipment using at least `ship_share`% of the account's cargo ships (freighters: their own
+  `freighter_share`% and `min_freighters`) -> Templo de Poseidon or
   Templo de Hermes (applied by the agent, which knows the ships of each shipment).
 A miracle is activated through the usual Ativar Milagre job (ac=11), never twice within the same hour.
 """
@@ -22,7 +23,7 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 DEFAULTS = {"defense_on_attack": True, "colossus_when_losing": True, "speed_on_shipments": True, "ship_share": 50,
-            "min_ships": 10}
+            "min_ships": 10, "freighter_share": 50, "min_freighters": 1}   # N-312: freighters have a rule of their own
 DEFENSE_MIRACLES = ("Templo de Atena", "Forja de Hefesto")
 COLOSSUS = ("Colosso",)
 SPEED_MIRACLES = ("Templo de Poseidon", "Templo de Hermes")
@@ -52,7 +53,17 @@ def save_rules(organization, data) -> dict:
         min_ships = max(1, min(500, int(data.get("min_ships") or DEFAULTS["min_ships"])))
     except (TypeError, ValueError):
         min_ships = DEFAULTS["min_ships"]
+    try:
+        freighter_share = max(10, min(100, int(data.get("freighter_share") or DEFAULTS["freighter_share"])))
+    except (TypeError, ValueError):
+        freighter_share = DEFAULTS["freighter_share"]
+    try:
+        min_freighters = max(1, min(100, int(data.get("min_freighters") or DEFAULTS["min_freighters"])))
+    except (TypeError, ValueError):
+        min_freighters = DEFAULTS["min_freighters"]
     rules = {
+        "freighter_share": freighter_share,
+        "min_freighters": min_freighters,
         "min_ships": min_ships,
         "defense_on_attack": bool(data.get("defense_on_attack")),
         "colossus_when_losing": bool(data.get("colossus_when_losing")),
@@ -181,4 +192,5 @@ def agent_rules(organization) -> dict:
     """What the agent needs to apply the shipment rule itself."""
     rules = rules_for(organization)
     return {"speed_on_shipments": bool(rules["speed_on_shipments"]), "ship_share": int(rules["ship_share"]),
-            "min_ships": int(rules["min_ships"]), "speed_miracles": list(SPEED_MIRACLES)}
+            "min_ships": int(rules["min_ships"]), "freighter_share": int(rules["freighter_share"]),
+            "min_freighters": int(rules["min_freighters"]), "speed_miracles": list(SPEED_MIRACLES)}

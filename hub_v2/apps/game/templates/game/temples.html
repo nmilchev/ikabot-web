@@ -90,10 +90,18 @@
         </div>
         {% if rule.key == "ships" %}
         <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted" @click.stop>
+          <img src="{% static 'game/units/barco_mercante.png' %}" alt="" style="width: 18px; height: 18px; object-fit: contain;">
           a partir de
           <input type="number" name="ship_share" min="10" max="100" value="{{ rules.ship_share }}" class="form-input text-center" style="width: 3.4rem; padding: 1px 2px;" @input="dirty = true" {% if not can_change_rules %}disabled{% endif %}>% da frota
           e
           <input type="number" name="min_ships" min="1" max="500" value="{{ rules.min_ships }}" class="form-input text-center" style="width: 3.4rem; padding: 1px 2px;" @input="dirty = true" {% if not can_change_rules %}disabled{% endif %}> navios
+        </div>
+        <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted" @click.stop>
+          <img src="{% static 'game/units/cargueiro.png' %}" alt="" style="width: 18px; height: 18px; object-fit: contain;">
+          a partir de
+          <input type="number" name="freighter_share" min="10" max="100" value="{{ rules.freighter_share }}" class="form-input text-center" style="width: 3.4rem; padding: 1px 2px;" @input="dirty = true" {% if not can_change_rules %}disabled{% endif %}>% dos cargueiros
+          e
+          <input type="number" name="min_freighters" min="1" max="100" value="{{ rules.min_freighters }}" class="form-input text-center" style="width: 3.4rem; padding: 1px 2px;" @input="dirty = true" {% if not can_change_rules %}disabled{% endif %}> cargueiro(s)
         </div>
         {% else %}
         <div class="mt-2 text-[11px] text-muted">{{ rule.when }}</div>

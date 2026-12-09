@@ -83,9 +83,10 @@ class WindowTransportTests(unittest.TestCase):
         self.runner.log = lambda *args, **kwargs: None
         self.incoming = None
         module = CITY_MODULE
-        self._original = module.estimate_incoming_transport_wait_seconds
-        module.estimate_incoming_transport_wait_seconds = lambda client, city_id: self.incoming
-        self.addCleanup(setattr, module, "estimate_incoming_transport_wait_seconds", self._original)
+        self._original = module.incoming_cargo_to_city
+        # a ship arriving soon with wood, when self.incoming is set
+        module.incoming_cargo_to_city = lambda client, city_id: [(self.incoming, {"wood": 5_000})] if self.incoming else []
+        self.addCleanup(setattr, module, "incoming_cargo_to_city", self._original)
 
     def _run(self, cities, inputs=None, support=None):
         job = {"job_id": "j1", "game_account_id": "", "inputs": {"auto_transport": True, **(inputs or {})}}

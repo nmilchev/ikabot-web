@@ -28,16 +28,19 @@ def speed_miracle_city(snapshot: dict[str, Any] | None, names: list[str]) -> tup
     return None
 
 
-def ship_share_reached(rules: dict[str, Any], ships_used: int, max_ships: int) -> bool:
+def ship_share_reached(rules: dict[str, Any], ships_used: int, max_ships: int, *, freighters: bool = False) -> bool:
+    """N-312: freighters have their own rule (an account has only a few of them, so the merchant ships' minimum
+    never let a freighter shipment ask for a miracle)."""
     if not rules.get("speed_on_shipments") or ships_used <= 0 or max_ships <= 0:
         return False
+    min_key, share_key, min_default = ("min_freighters", "freighter_share", 1) if freighters else ("min_ships", "ship_share", 10)
     try:
-        if ships_used < max(1, int(rules.get("min_ships") or 10)):     # N-148: a miracle is not spent on a few ships
+        if ships_used < max(1, int(rules.get(min_key) or min_default)):     # N-148: a miracle is not spent on a few ships
             return False
     except (TypeError, ValueError):
         return False
     try:
-        share = max(1, min(100, int(rules.get("ship_share") or 50)))
+        share = max(1, min(100, int(rules.get(share_key) or 50)))
     except (TypeError, ValueError):
         share = 50
     return ships_used * 100 >= share * max_ships
@@ -56,7 +59,7 @@ def maybe_ask_speed_miracle(runner, job: dict[str, Any], snapshot: dict[str, Any
         max_ships = int(base.get("max_freighters" if freighters else "max_transporters") or 0)
     except (TypeError, ValueError):
         max_ships = 0
-    if not ship_share_reached(rules, ships_used, max_ships):
+    if not ship_share_reached(rules, ships_used, max_ships, freighters=freighters):
         return False
     if time.time() - _asked_at.get(ga_id, 0) < ASK_AGAIN_SECONDS:
         return False

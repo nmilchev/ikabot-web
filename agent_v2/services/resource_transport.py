@@ -744,6 +744,41 @@ def estimate_incoming_transport_wait_seconds(client, destination_city_id: int | 
     return max(TRANSPORT_CONFIRM_MARGIN_SECONDS, min(waits))
 
 
+_CARGO_KEYS = {"wood": "wood", "wine": "wine", "marble": "marble", "glass": "glas", "crystal": "glas", "sulfur": "sulfur"}
+
+
+def incoming_cargo_to_city(client, destination_city_id: int | str) -> list[tuple[int, dict[str, int]]]:
+    """N-312: [(seconds until it arrives, {resource: amount})] for each transport on its way to the city, read from the
+    military advisor (the same list the game shows). Crystal as "glas". Returning fleets don't land there."""
+    destination_city_id = str(destination_city_id)
+    time_now, movements = _fetch_military_movements(client)
+    if time_now <= 0:
+        return []
+    out: list[tuple[int, dict[str, int]]] = []
+    for movement in movements:
+        target = movement.get("target") or {}
+        if str(target.get("cityId") or "") != destination_city_id:
+            continue
+        event = movement.get("event") or {}
+        if event.get("isFleetReturning") or event.get("isReturning"):
+            continue
+        if "transport" not in str(event.get("missionText") or "").lower():
+            continue
+        event_time = _num(movement.get("eventTime"), default=0)
+        if event_time <= 0:
+            continue
+        cargo: dict[str, int] = {}
+        for item in movement.get("resources") or []:
+            if not isinstance(item, dict):
+                continue
+            classes = str(item.get("cssClass") or "").split()
+            key = _CARGO_KEYS.get(classes[-1] if classes else "")
+            if key:
+                cargo[key] = cargo.get(key, 0) + max(0, _num(item.get("amount"), default=0))
+        out.append((max(0, int(event_time - time_now)), cargo))
+    return out
+
+
 def estimate_next_ship_availability(client, *, use_freighters: bool | None = None) -> dict[str, Any]:
     time_now, movements = _fetch_military_movements(client)
     if time_now <= 0:

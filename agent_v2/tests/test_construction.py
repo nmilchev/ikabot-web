@@ -50,6 +50,7 @@ def _load_city_runner_module():
     services_pkg = types.ModuleType("services")
     resource_transport = types.ModuleType("services.resource_transport")
     resource_transport.estimate_incoming_transport_wait_seconds = lambda *_args, **_kwargs: 0
+    resource_transport.incoming_cargo_to_city = lambda *_args, **_kwargs: []
     resource_transport.change_current_city = lambda *_args, **_kwargs: None
     resource_transport.split_shipment = lambda cargo_by_resource, threshold, free_freighters: [(cargo_by_resource, False)]
     island_donation = types.ModuleType("services.island_donation")
