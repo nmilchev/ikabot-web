@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
+from django.core.exceptions import PermissionDenied
 from django.db.models import Q
 from django.shortcuts import redirect
 from django.shortcuts import get_object_or_404
@@ -227,13 +228,30 @@ class ChangeLogListView(LoginRequiredMixin, ListView):
         hub_release = get_registry_release("hub")
         agent_release = get_registry_release("agent")
         hub_version = str(settings.VERSION or "").strip()
-        nodes = list(Node.objects.filter(active=True).select_related("docker_host").order_by("name"))
+        from apps.access_control.policy import allowed
+        from apps.accounts.models import AgentUpdateRequest
+        from apps.accounts.rollout import eligible
+        from apps.orgs.services import DEFAULT_SLUG
+        from django.db.models import OuterRef, Subquery
+
+        global_view = allowed(self.request.user, "platform.releases.view")
+        can_rollout = allowed(self.request.user, "platform.releases.manage")
+        queryset = Node._base_manager if global_view else Node.objects
+        last_request = AgentUpdateRequest._base_manager.filter(node_id=OuterRef("pk")).order_by("-created_at", "-pk")
+        nodes = list(queryset.filter(active=True).select_related("docker_host", "organization")
+                     .annotate(latest_update_id=Subquery(last_request.values("pk")[:1]))
+                     .order_by("organization__name", "name"))
+        latest = AgentUpdateRequest._base_manager.in_bulk(n.latest_update_id for n in nodes if n.latest_update_id)
         for node in nodes:
             node.release_state = classify_agent_version(
                 node.agent_version,
                 agent_release.version,
             )
-            node.latest_update = node.update_requests.order_by("-created_at").first()
+            node.latest_update = latest.get(node.latest_update_id)
+            node.central_update = bool(node.platform_managed or (node.organization and node.organization.slug == DEFAULT_SLUG))
+            node.can_queue_update = can_rollout and node.central_update and eligible(node, agent_release) and (
+                node.latest_update is None or node.latest_update.status not in {"queued", "running"}
+            )
             if node.latest_update is not None and node.latest_update.status == "queued":
                 from apps.accounts.node_drain import busy_jobs
 
@@ -249,6 +267,9 @@ class ChangeLogListView(LoginRequiredMixin, ListView):
                 ),
                 "agent_release": agent_release,
                 "agent_nodes": nodes,
+                "global_rollout_view": global_view,
+                "can_manage_rollout": can_rollout,
+                "eligible_update_count": sum(node.can_queue_update for node in nodes),
                 "agent_current_count": sum(
                     node.release_state.code == "current" for node in nodes
                 ),
@@ -266,3 +287,35 @@ class ChangeLogListView(LoginRequiredMixin, ListView):
             }
         )
         return ctx
+
+
+class GlobalAgentUpdateView(LoginRequiredMixin, View):
+    def post(self, request, pk=None):
+        from apps.access_control.policy import allowed
+        from apps.accounts.rollout import centrally_managed_nodes, enqueue
+        from apps.accounts.models import AgentUpdateRequest
+
+        if not allowed(request.user, "platform.releases.manage"):
+            raise PermissionDenied
+        nodes = centrally_managed_nodes().filter(active=True)
+        if pk:
+            node = get_object_or_404(nodes, pk=pk)
+            if request.POST.get("cancel") == "1":
+                cancelled = AgentUpdateRequest._base_manager.filter(node=node, status="queued").update(
+                    status="cancelled", finished_at=timezone.now(), updated_at=timezone.now(),
+                    status_message="Cancelada antes de ser aplicada.",
+                )
+                if cancelled:
+                    messages.success(request, "Atualização cancelada.")
+                return redirect("notes:changelog")
+            nodes = nodes.filter(pk=pk)
+        release = get_registry_release("agent")
+        if not release.version or request.POST.get("version") != release.version or release.error:
+            messages.warning(request, "A versão disponível mudou ou está indisponível. Confira antes de atualizar.")
+        else:
+            count = enqueue(nodes, release, request.user)
+            if count:
+                messages.success(request, f"Solicitações na fila: {count}. Os jobs em execução podem terminar.")
+            else:
+                messages.info(request, "Nenhum agente elegível para uma nova solicitação.")
+        return redirect("notes:changelog")

@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     ChangeLogListView,
+    GlobalAgentUpdateView,
     NoteCreateView,
     NoteDetailView,
     NoteDoneView,
@@ -24,4 +25,6 @@ urlpatterns = [
     path("<uuid:pk>/aprovar/", NoteApproveView.as_view(), name="approve"),
     path("<uuid:pk>/historico/", NoteEventCreateView.as_view(), name="event-create"),
     path("atualizacoes/", ChangeLogListView.as_view(), name="changelog"),
+    path("atualizacoes/agentes/atualizar/", GlobalAgentUpdateView.as_view(), name="agents-update-all"),
+    path("atualizacoes/agentes/<uuid:pk>/", GlobalAgentUpdateView.as_view(), name="agent-update"),
 ]

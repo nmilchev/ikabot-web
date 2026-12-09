@@ -52,7 +52,7 @@ class NotesViewsTests(TestCase):
     def test_updates_page_tracks_installed_and_published_versions(self, registry_release):
         registry_release.side_effect = [
             RegistryRelease("hub", "blackoneal/ikabot-web-hub", "0.2.76"),
-            RegistryRelease("agent", "blackoneal/ikabot-web-agent", "0.1.55"),
+            RegistryRelease("agent", "blackoneal/ikabot-web-agent", "0.1.55", digest="sha256:" + "a" * 64),
         ]
         host = DockerHost.objects.create(
             name="docker-test",

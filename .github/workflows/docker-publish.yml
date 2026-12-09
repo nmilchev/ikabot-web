@@ -153,6 +153,7 @@ jobs:
       - name: Test agent update confirmation
         shell: bash
         run: |
+          python hub_v2/manage.py test apps.notes.tests_rollout apps.jobs.tests_n261_update_queue --settings=config.settings.test --noinput
           npm install --prefix "$RUNNER_TEMP/browser-tests" --no-save playwright@1.58.2
           export NODE_PATH="$RUNNER_TEMP/browser-tests/node_modules"
           node "$NODE_PATH/playwright/cli.js" install --with-deps chromium

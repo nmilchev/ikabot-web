@@ -1,0 +1,17 @@
+<div x-data="{ key: '{{ notice_key|escapejs }}',
+                openNotice() {
+                  try { if (localStorage.getItem(this.key)) return; } catch {}
+                  if (!$refs.notice.open) $refs.notice.showModal();
+                },
+                dismiss() { try { localStorage.setItem(this.key, '1'); } catch {} } }"
+     x-init="$nextTick(() => openNotice())">
+  <dialog x-ref="notice" @close="dismiss()" aria-labelledby="agent-release-notice-title" aria-describedby="agent-release-notice-body"
+          class="rounded-lg shadow-xl p-6 text-ink" style="background:var(--ik-paper); border:1px solid var(--ik-line); width:min(28rem, calc(100% - 2rem)); max-height:85vh; margin:auto;">
+    <h2 id="agent-release-notice-title" class="text-lg font-semibold"><i class="bi bi-info-circle text-sea" aria-hidden="true"></i> Nova versão do seu agente</h2>
+    <p id="agent-release-notice-body" class="mt-3 text-sm text-muted">A versão <strong>v{{ version }}</strong> já está disponível. Atualize seus agentes no computador onde estão instalados, quando puder.</p>
+    <ul class="mt-3 text-sm">
+      {% for name, installed in outdated %}<li>{{ name }} <span class="text-muted">· v{{ installed }}</span></li>{% endfor %}
+    </ul>
+    <form method="dialog" class="mt-5 flex justify-end" hx-boost="false"><button class="btn btn-primary" autofocus>Entendi</button></form>
+  </dialog>
+</div>

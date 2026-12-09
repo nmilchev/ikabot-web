@@ -99,17 +99,29 @@
     <div class="flex flex-wrap items-center justify-between gap-3 p-4" style="border-bottom:1px solid var(--ik-line);">
       <div>
         <h2 class="font-semibold text-ink">Atualização dos agentes</h2>
-        <p class="mt-0.5 text-xs text-muted">Atualize um nó pelo Hub. Cada host precisa instalar o supervisor uma única vez.</p>
+        <p class="mt-0.5 text-xs text-muted">{% if global_rollout_view %}Todas as organizações · {% endif %}As atualizações aguardam os jobs em execução terminarem.</p>
       </div>
-      <a href="{% url 'accounts:node-list' %}" class="btn btn-secondary btn-sm">Gerenciar nós</a>
+      {% if can_manage_rollout %}
+        <form method="post" action="{% url 'notes:agents-update-all' %}" hx-boost="false"
+              @submit.prevent.stop="$dispatch('confirm', {
+                title: 'Atualizar {{ eligible_update_count }} agente{{ eligible_update_count|pluralize }}?',
+                message: 'Os agentes elegíveis entrarão na fila para a versão v{{ agent_release.version|escapejs }}. Cada agente atualiza depois dos jobs em execução. Pedidos já na fila e agentes de atualização própria ficam fora do lote.',
+                confirmLabel: 'Colocar na fila',
+                onConfirm: () => $el.submit()
+              })">
+          {% csrf_token %}<input type="hidden" name="version" value="{{ agent_release.version }}">
+          <button type="submit" class="btn btn-primary btn-sm" {% if not eligible_update_count %}disabled{% endif %}><i class="bi bi-cloud-download"></i> Atualizar todos ({{ eligible_update_count }})</button>
+        </form>
+      {% endif %}
     </div>
     <div class="overflow-x-auto">
       <table class="data-table">
-        <thead><tr><th>Nó</th><th>Instalada</th><th>Destino</th><th>Estado</th><th>Supervisor</th><th class="text-right">Ação</th></tr></thead>
+        <thead><tr><th>Nó</th><th>Organização</th><th>Instalada</th><th>Destino</th><th>Estado</th><th>Supervisor</th><th class="text-right">Ação</th></tr></thead>
         <tbody>
           {% for node in agent_nodes %}
             <tr>
-              <td><a class="font-medium link-sea" href="{% url 'accounts:node-detail' node.pk %}">{{ node.name }}</a></td>
+              <td><span class="font-medium text-ink">{{ node.name }}</span></td>
+              <td>{{ node.organization.name|default:"—" }}</td>
               <td class="font-mono text-xs">{% if node.agent_version %}v{{ node.agent_version }}{% else %}—{% endif %}</td>
               <td class="font-mono text-xs">{% if agent_release.version %}v{{ agent_release.version }}{% else %}—{% endif %}</td>
               <td><span class="badge {{ node.release_state.badge_class }}">{{ node.release_state.label }}</span></td>
@@ -119,9 +131,9 @@
                 {% elif node.latest_update %}<div class="mt-1 text-[11px] text-muted">Última: {{ node.latest_update.get_status_display }}</div>{% endif %}
               </td>
               <td class="text-right">
-                {% if node.release_state.code == 'outdated' and node.is_online and node.supervisor_is_online and node.latest_update.status != 'queued' %}
+                {% if node.can_queue_update %}
                   <form method="post"
-                        action="{% url 'accounts:node-request-update' node.pk %}"
+                        action="{% url 'notes:agent-update' node.pk %}"
                         class="inline"
                         hx-boost="false"
                         @submit.prevent.stop="$dispatch('confirm', {
@@ -131,22 +143,24 @@
                           style: 'primary',
                           onConfirm: () => $el.submit()
                         })">
-                    {% csrf_token %}
+                    {% csrf_token %}<input type="hidden" name="version" value="{{ agent_release.version }}">
                     <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-cloud-download"></i> Atualizar pelo Hub</button>
                   </form>
-                {% elif node.latest_update.status == 'queued' %}
+                {% elif can_manage_rollout and node.central_update and node.latest_update.status == 'queued' %}
                   {# N-261: a queued update can be given up; the node goes back to taking jobs #}
-                  <form method="post" action="{% url 'accounts:node-cancel-update' node.pk %}" class="inline" hx-boost="false">
-                    {% csrf_token %}
+                  <form method="post" action="{% url 'notes:agent-update' node.pk %}" class="inline" hx-boost="false">
+                    {% csrf_token %}<input type="hidden" name="cancel" value="1">
                     <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-x-circle"></i> Cancelar</button>
                   </form>
-                {% else %}
-                  <a href="{% url 'accounts:node-deploy' node.pk %}" class="btn btn-secondary btn-sm"><i class="bi bi-shield-check"></i> {% if node.supervisor_is_online %}Detalhes{% else %}Instalar supervisor{% endif %}</a>
+                {% elif not node.central_update %}
+                  <span class="text-xs text-muted">Atualização pelo cliente</span>
+                {% elif node.latest_update.status == 'running' %}
+                  <span class="text-xs text-muted">Atualizando</span>
                 {% endif %}
               </td>
             </tr>
           {% empty %}
-            <tr><td colspan="6" class="py-8 text-center text-muted">Nenhum nó ativo cadastrado.</td></tr>
+            <tr><td colspan="7" class="py-8 text-center text-muted">Nenhum nó ativo cadastrado.</td></tr>
           {% endfor %}
         </tbody>
       </table>

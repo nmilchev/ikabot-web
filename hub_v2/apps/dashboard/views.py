@@ -8,8 +8,9 @@ The data comes from apps.dashboard.services.overview; the page refreshes itself 
 
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.http import HttpResponse
+from django.shortcuts import render
 from django.urls import reverse
-from django.views.generic import TemplateView
+from django.views.generic import TemplateView, View
 
 from .services.overview import dashboard_data
 
@@ -39,3 +40,29 @@ class DashboardLiveView(DashboardView):
     def handle_no_permission(self):
         # the session ended with the page open: send the browser to the login, not the login into a block
         return HttpResponse(status=204, headers={"HX-Redirect": reverse("login")})
+
+
+class AgentReleaseNoticeView(LoginRequiredMixin, View):
+    def get(self, request):
+        from apps.access_control.policy import allowed
+        from apps.accounts.models import Node
+        from apps.accounts.services.agent_versions import classify_agent_version
+        from apps.notes.services import get_registry_release
+        from apps.orgs.services import DEFAULT_SLUG
+
+        org = getattr(request, "organization", None)
+        if not org or org.slug == DEFAULT_SLUG or not allowed(request.user, "organization.nodes.manage", org):
+            return HttpResponse(status=204)
+        own = list(Node.objects.filter(organization=org, active=True, platform_managed=False)
+                   .exclude(agent_version="").values_list("name", "agent_version"))
+        if not own:
+            return HttpResponse(status=204)
+        release = get_registry_release("agent")
+        outdated = [(name, version) for name, version in own
+                    if classify_agent_version(version, release.version).code == "outdated"]
+        if release.error or not outdated:
+            return HttpResponse(status=204)
+        return render(request, "dashboard/partials/agent_release_notice.html", {
+            "outdated": outdated, "version": release.version,
+            "notice_key": f"agent-release:{request.user.pk}:{org.pk}:{release.version}",
+        })

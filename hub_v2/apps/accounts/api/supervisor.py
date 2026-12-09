@@ -79,7 +79,7 @@ class SupervisorUpdateNextView(APIView):
         host.save(update_fields=["last_seen_at", "updated_at"])
         with transaction.atomic():
             candidates = list(
-                AgentUpdateRequest.objects.select_for_update()
+                AgentUpdateRequest._base_manager.select_for_update()
                 .select_related("node")
                 .filter(node__docker_host=host, node__active=True, status="queued")
                 .order_by("created_at")[:10]
@@ -117,7 +117,7 @@ class SupervisorUpdateStatusView(APIView):
         if next_status not in {"running", "succeeded", "failed"}:
             return Response({"error": "Invalid status."}, status=status.HTTP_400_BAD_REQUEST)
         try:
-            update = AgentUpdateRequest.objects.get(pk=update_id, node__docker_host=host)
+            update = AgentUpdateRequest._base_manager.get(pk=update_id, node__docker_host=host)
         except AgentUpdateRequest.DoesNotExist:
             return Response({"error": "Update request not found."}, status=status.HTTP_404_NOT_FOUND)
         allowed = {"queued": {"running", "failed"}, "running": {"running", "succeeded", "failed"}}

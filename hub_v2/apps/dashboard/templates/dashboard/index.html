@@ -9,6 +9,7 @@
 {% endblock %}
 
 {% block content %}
+<div hx-get="{% url 'dashboard:agent-release' %}" hx-trigger="load" hx-swap="innerHTML"></div>
 {# N-102: the hub CSS is precompiled, so the layout of this page lives here #}
 <style>
   .dash-block { margin-bottom: 1.5rem; }

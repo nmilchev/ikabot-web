@@ -8,7 +8,8 @@ const { chromium } = require('playwright');
 const root = path.resolve(__dirname, '../..');
 const read = file => fs.readFileSync(path.join(root, 'hub_v2', file), 'utf8');
 const fixtures = [
-  { file: 'apps/notes/templates/notes/changelog.html', name: 'agent update', button: 'Atualizar pelo Hub', confirm: 'Atualizar agente' },
+  { file: 'apps/notes/templates/notes/changelog.html', name: 'agent batch update', button: 'Atualizar todos (2)', confirm: 'Colocar na fila' },
+  { file: 'apps/notes/templates/notes/changelog.html', name: 'agent update', formIndex: 1, button: 'Atualizar pelo Hub', confirm: 'Atualizar agente' },
   { file: 'apps/settings_app/templates/settings_app/retention_run.html', name: 'retention', button: 'Confirmar e executar em lotes', confirm: 'Executar retenção', backup: true },
 ];
 const modal = read('templates/components/confirm_dialog.html')
@@ -17,7 +18,9 @@ const modal = read('templates/components/confirm_dialog.html')
 for (const fixture of fixtures) {
 const template = read(fixture.file);
 let form = template.match(/<form method="post"[\s\S]*?<\/form>/g)[fixture.formIndex || 0]
-  .replace(/{% url 'accounts:node-request-update' node.pk %}/g, '/update')
+  .replace(/{% url 'notes:(?:agent-update' node.pk|agents-update-all') %}/g, '/update')
+  .replace(/{% if not eligible_update_count %}disabled{% endif %}/g, '')
+  .replace(/{{ eligible_update_count(?:\|pluralize)? }}/g, '2')
   .replace(/{% csrf_token %}/g, '<input type="hidden" name="csrfmiddlewaretoken" value="test-token">')
   .replace(/{{ node.name\|escapejs }}/g, 'blackshadow-test')
   .replace(/{{ node.agent_version\|escapejs }}/g, '0.1.1')
