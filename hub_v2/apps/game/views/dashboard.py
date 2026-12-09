@@ -5,6 +5,7 @@ Shows real game data from AccountSnapshot: cities, resources, buildings,
 production rates, gold, transporters, military, and resource projections.
 """
 
+import json
 import logging
 from datetime import datetime
 from typing import Any
@@ -28,7 +29,8 @@ from apps.game.services.gold import gold_income, net_gold_income
 from apps.game.services.vacation import read_vacation_state
 from apps.game.services.transit import units_in_transit
 from apps.game.services.movements import account_movements, add_job_sends, decorate, link_hostile_players, merge_routes, movement_routes
-from apps.jobs.models import ConstructionResourceReservation
+from apps.jobs.models import ConstructionResourceReservation, Job
+from apps.jobs.services.construction_preview import construction_window, window_label
 
 logger = logging.getLogger(__name__)
 
@@ -80,6 +82,21 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                 )
                 resource_bucket["reserved_local"] += _si(reservation.reserved_local_amount)
                 resource_bucket["shortfall"] += _si(reservation.shortfall_amount)
+        # N-309: the active construction plan of each account — which work the reservation is for and what
+        # the plan still costs until the end (information only, not held)
+        plan_steps_by_ga: dict[str, list] = {}
+        if game_account_ids:
+            for ga_id, raw_inputs in (Job.objects.filter(game_account_id__in=game_account_ids, action_code=1002,
+                                                         status__in=["queued", "scheduled", "running"])
+                                      .order_by("-created_at").values_list("game_account_id", "inputs_json")):
+                if str(ga_id) in plan_steps_by_ga:
+                    continue
+                try:
+                    steps = json.loads(raw_inputs or "{}").get("construction_plan_steps")
+                except (TypeError, ValueError, AttributeError):
+                    steps = None
+                if isinstance(steps, list) and steps:
+                    plan_steps_by_ga[str(ga_id)] = steps
 
         total_gold = 0
         total_cities = 0
@@ -107,6 +124,11 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                     city_list = raw_cities
                 else:
                     city_list = []
+                try:
+                    ga_plan = construction_window(plan_steps_by_ga.get(str(ga.pk)) or [], city_list)
+                except Exception:   # a malformed plan must not take the panel down
+                    logger.exception("construction window failed for %s", ga.pk)
+                    ga_plan = {}
 
                 # --- Cities ---
                 enriched_cities = []
@@ -177,6 +199,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                         "population": _si(city.get("population")),
                         "construction_end_at": city_construction_end_at,
                         "construction_reserved": ga_reservations.get(str(city.get("id") or ""), {}),
+                        "construction_plan": ga_plan.get(str(city.get("id") or ""), {}),
                         "quick_build": _quick_build_options(city),
                     })
                     city_name = str(city.get("name") or "").strip()
@@ -217,14 +240,20 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                 for ec in enriched_cities:
                     city_projection = resource_projections.get(_si(ec.get("id"), default=-1), {})
                     reserved_map = ec.get("construction_reserved") if isinstance(ec.get("construction_reserved"), dict) else {}
+                    city_plan = ec.get("construction_plan") if isinstance(ec.get("construction_plan"), dict) else {}
+                    plan_label = window_label(city_plan.get("parts") or [])
                     resources_with_reservations = []
                     for res in city_projection.get("resources", []):
-                        reservation = reserved_map.get(str(res.get("key") or "")) if isinstance(reserved_map, dict) else None
+                        # reservations and plans keep crystal as "glas"
+                        store_key = "glas" if res.get("key") == "crystal" else str(res.get("key") or "")
+                        reservation = reserved_map.get(store_key) if isinstance(reserved_map, dict) else None
                         reservation = reservation if isinstance(reservation, dict) else {}
                         resources_with_reservations.append({
                             **res,
                             "construction_reserved_local": _si(reservation.get("reserved_local")),
                             "construction_reserved_shortfall": _si(reservation.get("shortfall")),
+                            "construction_label": plan_label if (reservation or (city_plan.get("cost") or {}).get(store_key)) else "",
+                            "construction_plan_remaining": _si((city_plan.get("remaining") or {}).get(store_key)),
                         })
                     city_projection["resources"] = resources_with_reservations
                     ec["resource_projections"] = city_projection.get("resources", [])

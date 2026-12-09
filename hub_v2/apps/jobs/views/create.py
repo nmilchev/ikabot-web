@@ -3656,7 +3656,7 @@ class JobSubmitView(LoginRequiredMixin, View):
             account=ga.account, game_account=ga, node=ga.account.node,
             action_code=1002, inputs=inputs, status="queued",
         )
-        self._create_construction_reservations(job, preview)
+        self._create_construction_reservations(job, preview, steps=preview_steps)
         self._deactivate_stale_construction_reservations(job)
 
         resp = HttpResponse(
@@ -3813,7 +3813,7 @@ class JobSubmitView(LoginRequiredMixin, View):
             inputs=inputs,
             status="queued",
         )
-        self._create_construction_reservations(job, plan_preview)
+        self._create_construction_reservations(job, plan_preview, steps=_reordered_preview)
         self._deactivate_stale_construction_reservations(job)
 
         trigger_data = json.dumps({
@@ -3887,7 +3887,7 @@ class JobSubmitView(LoginRequiredMixin, View):
         plan_job.construction_reservations.all().delete()
         if plan_job.pk != existing_job.pk:
             existing_job.construction_reservations.all().delete()
-        self._create_construction_reservations(plan_job, plan_preview)
+        self._create_construction_reservations(plan_job, plan_preview, steps=_merged_preview)
         self._deactivate_stale_construction_reservations(plan_job)
 
         n = len(new_steps)
@@ -3904,24 +3904,34 @@ class JobSubmitView(LoginRequiredMixin, View):
         return resp
 
     @staticmethod
-    def _create_construction_reservations(job, plan_preview):
+    def _create_construction_reservations(job, plan_preview, steps=None):
+        """N-309: the plan holds, in each city, the next two levels it will build (the window the agent
+        keeps up to date and brings resources for) — no longer the whole plan at once."""
+        from ..services.construction_preview import _snapshot_cities, construction_window, window_reservations
+
+        if steps is None:
+            try:
+                steps = json.loads(job.inputs_json or "{}").get("construction_plan_steps")
+            except (TypeError, ValueError):
+                steps = None
+        steps = steps if isinstance(steps, list) and steps else list(plan_preview.steps)
+        cities = _snapshot_cities(job.game_account)
+        names = {city_id: window["city_name"] for city_id, window in construction_window(steps, cities).items()}
         reservations = []
-        for step in plan_preview.steps:
-            for resource in ("wood", "wine", "marble", "glas", "sulfur"):
-                reserved_local = int(step["reserved_local"].get(resource, 0))
-                shortfall = int(step["missing"].get(resource, 0))
-                if reserved_local <= 0 and shortfall <= 0:
+        for city_id, resources in window_reservations(steps, cities).items():
+            for resource, amounts in resources.items():
+                if amounts["reserved_local"] <= 0 and amounts["shortfall"] <= 0:
                     continue
                 reservations.append(
                     ConstructionResourceReservation(
                         job=job,
                         account=job.account,
                         game_account=job.game_account,
-                        city_id=str(step["city_id"]),
-                        city_name=str(step["city_name"]),
+                        city_id=str(city_id),
+                        city_name=names.get(city_id, str(city_id)),
                         resource=resource,
-                        reserved_local_amount=reserved_local,
-                        shortfall_amount=shortfall,
+                        reserved_local_amount=amounts["reserved_local"],
+                        shortfall_amount=amounts["shortfall"],
                     )
                 )
         if reservations:

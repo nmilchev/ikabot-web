@@ -853,3 +853,114 @@ def build_external_supply(game_account, plan_preview: ConstructionPlanPreview, e
     rows.sort(key=lambda row: (not row["gives"], row["in_plan"], row["city_name"].lower()))
     return {"free": free_total, "covered": covered, "real": real, "rows": rows, "when": when,
             "min_stock": min_stock, "min_source": min_source}
+
+
+# ── N-309: what a construction plan holds in each city — the next two levels it will build ──
+
+RESERVATION_WINDOW_LEVELS = 2   # the same two levels the agent already brings resources for
+
+
+def _plan_building_entry(city: dict[str, Any], step: dict[str, Any]) -> dict[str, Any] | None:
+    """The building of the step in the city snapshot (by its slot, or by type when the step has none)."""
+    position = step.get("preferred_position") if str(step.get("mode") or "upgrade") == "new" else step.get("building_position")
+    wanted_ids = _building_ids_to_match(_canonical_building_id(str(step.get("building_id") or "")))
+    for item in city.get("buildings") or []:
+        raw = str(item.get("building") or "").strip()
+        if raw not in wanted_ids and _canonical_building_id(raw) not in wanted_ids:
+            continue
+        if position not in (None, "") and _parse_int(item.get("position"), -2) != _parse_int(position, -1):
+            continue
+        return item
+    return None
+
+
+def _ordered_city_steps(steps: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    """Each city's steps in the order the plan builds them: the prioritized ones first, then the plan order."""
+    by_city: dict[str, list[dict[str, Any]]] = {}
+    for step in steps or []:
+        if not isinstance(step, dict) or step.get("done"):
+            continue
+        city_id = str(step.get("city_id") or "").strip()
+        if city_id:
+            by_city.setdefault(city_id, []).append(step)
+    for city_steps in by_city.values():
+        city_steps.sort(key=lambda step: (0 if _parse_int(step.get("priority_order")) > 0 else 1,
+                                          _parse_int(step.get("priority_order")), _parse_int(step.get("index"))))
+    return by_city
+
+
+def construction_window(steps: list[dict[str, Any]], cities: list[dict[str, Any]],
+                        levels: int = RESERVATION_WINDOW_LEVELS) -> dict[str, dict[str, Any]]:
+    """{city_id: {"cost", "remaining", "parts", "city_name"}} for the plan steps against the cities' snapshot.
+
+    `cost`: the next `levels` levels the plan will build in the city (a level being built now is already
+    paid, so it starts after it; it may run into the next step). `remaining`: every level still to pay
+    until the end of the plan. `parts`: [(building name, first level, last level)] of the window.
+    """
+    city_by_id = {str(city.get("id")): city for city in cities or [] if isinstance(city, dict)}
+    out: dict[str, dict[str, Any]] = {}
+    for city_id, city_steps in _ordered_city_steps(steps).items():
+        city = city_by_id.get(city_id) or {}
+        cost = {key: 0 for key in RESOURCE_KEYS}
+        remaining = {key: 0 for key in RESOURCE_KEYS}
+        parts: list[list[Any]] = []
+        taken = 0
+        for step in city_steps:
+            entry = _plan_building_entry(city, step) if city else None
+            current = _parse_int(entry.get("level")) if entry else _parse_int(step.get("from_level"))
+            upgrading = bool(entry and (entry.get("is_upgrading") or entry.get("isBusy")))
+            first = current + (2 if upgrading else 1)
+            target = _parse_int(step.get("target_level"))
+            rows = {_parse_int(row.get("level")): row for row in step.get("level_rows") or [] if isinstance(row, dict)}
+            for level in range(first, target + 1):
+                row = rows.get(level)
+                if row is None:
+                    continue
+                costs = row.get("costs") or {}
+                for key in RESOURCE_KEYS:
+                    amount = max(_parse_int(costs.get(key)), 0)
+                    remaining[key] += amount
+                    if taken < levels:
+                        cost[key] += amount
+                if taken < levels:
+                    taken += 1
+                    name = str(step.get("building_name") or step.get("building_id") or "")
+                    if parts and parts[-1][0] == name and parts[-1][2] == level - 1:
+                        parts[-1][2] = level
+                    else:
+                        parts.append([name, level, level])
+        if any(cost.values()) or any(remaining.values()):
+            out[city_id] = {"cost": cost, "remaining": remaining, "parts": parts,
+                            "city_name": str(city.get("name") or city_steps[0].get("city_name") or city_id)}
+    return out
+
+
+def window_label(parts: list[list[Any]]) -> str:
+    """"Santuário 22→23" (levels being paid for), "Santuário 30 · Armazém 12" across steps."""
+    bits = []
+    for name, first, last in parts or []:
+        bits.append(f"{name} {first}" if first == last else f"{name} {first}→{last}")
+    return " · ".join(bits)
+
+
+def window_reservations(steps: list[dict[str, Any]], cities: list[dict[str, Any]],
+                        support_by_city: dict[str, dict[str, int]] | None = None) -> dict[str, dict[str, dict[str, int]]]:
+    """{city_id: {resource: {"reserved_local", "shortfall"}}}: the window against what the city has
+    (counted once per city), less what is already on its way."""
+    city_by_id = {str(city.get("id")): city for city in cities or [] if isinstance(city, dict)}
+    support_by_city = support_by_city or {}
+    out: dict[str, dict[str, dict[str, int]]] = {}
+    for city_id, window in construction_window(steps, cities).items():
+        stock = _city_resource_stock(city_by_id.get(city_id) or {})
+        support = support_by_city.get(city_id) or {}
+        bucket = {}
+        for key in RESOURCE_KEYS:
+            need = window["cost"][key]
+            if need <= 0:
+                continue
+            local = min(need, max(stock.get(key, 0), 0))
+            bucket[key] = {"reserved_local": local,
+                           "shortfall": max(need - local - max(_parse_int(support.get(key)), 0), 0)}
+        if bucket:
+            out[city_id] = bucket
+    return out

@@ -52,6 +52,8 @@ MIN_RECHECK_SECONDS = 5 * 60
 TRANSPORT_RECHECK_SECONDS = 30 * 60
 UNCONFIRMED_MAX_WAIT_SECONDS = 6 * 60 * 60  # N-220: longest pause after the game ignores a build
 FINISH_BUFFER_SECONDS = 2 * 60
+# N-309: a plan holds, in each city, the next two levels it will build — the same two it brings resources for
+RESERVATION_WINDOW_LEVELS = 2
 DONOR_RESERVE_DEFAULT = 5_000
 INTERNAL_MARKET_MIN_BATCH = 5_000
 
@@ -1030,6 +1032,8 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         skipped_step_indices: list[int] = list(inputs.get("skipped_step_indices") or [])
         blocked_step_indices: list[int] = list(inputs.get("blocked_step_indices") or [])
         ignored_step_indices = sorted(set(skipped_step_indices + blocked_step_indices))
+        # N-309: the reservation window follows the same order the plan builds in
+        self._reservation_queue = (str(inputs.get("queue_strategy") or "fifo"), list(ignored_step_indices))
         pending_steps = self._pick_pending_steps(
             cities,
             plan_steps,
@@ -3456,6 +3460,56 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                 bucket[key] += _to_int(raw_reserved.get(key), 0)
         return reserved
 
+    def _construction_window_levels(
+        self,
+        *,
+        cities: list[dict[str, Any]],
+        city: dict[str, Any],
+        city_id: str,
+        plan_steps: list[dict[str, Any]],
+        cost_overrides: dict[tuple[str, int], dict[str, int]],
+    ) -> list[tuple[dict[str, Any], int, dict[str, int]]]:
+        """N-309: [(step, level, costs)] of the next RESERVATION_WINDOW_LEVELS levels the plan will build in the
+        city, in the order it builds them. A level being built right now is already paid, so the window starts
+        after it, and it runs into the next step when this one ends."""
+        strategy, ignored = getattr(self, "_reservation_queue", ("fifo", []))
+        ignored_set = {_to_int(value, 0) for value in ignored or []}
+        city_steps = [
+            step for step in plan_steps
+            if str(step.get("city_id") or "").strip() == city_id and _to_int(step.get("index"), 0) not in ignored_set
+        ]
+        city_steps.sort(key=lambda step: (
+            0 if _to_int(step.get("priority_order"), 0) > 0 else 1,
+            _to_int(step.get("priority_order"), 0),
+            _to_int(step.get("index"), 0),
+        ))
+        first = self._pick_pending_step_for_city(cities, plan_steps, city_id, strategy, sorted(ignored_set))
+        if first is not None:
+            first_index = _to_int(first.get("index"), 0)
+            city_steps.sort(key=lambda step: 0 if _to_int(step.get("index"), 0) == first_index else 1)
+
+        window: list[tuple[dict[str, Any], int, dict[str, int]]] = []
+        for step in city_steps:
+            current_level, _, current_entry = self._resolve_step_state(city, step)
+            target_level = _to_int(step.get("target_level"), 0) or current_level + 1
+            if current_level >= target_level:
+                continue
+            upgrading = bool(current_entry and current_entry.get("is_upgrading"))
+            first_level = current_level + (2 if upgrading else 1)
+            for level in range(max(1, first_level), target_level + 1):
+                if len(window) >= RESERVATION_WINDOW_LEVELS:
+                    return window
+                override = cost_overrides.get((city_id, _to_int(step.get("index"), 0)))
+                if override and level == current_level + 1:
+                    costs = self._normalize_costs(override)
+                else:
+                    level_row = self._find_level_row(step, level)
+                    if level_row is None:
+                        continue
+                    costs = self._normalize_costs(level_row.get("costs") or {})
+                window.append((step, level, costs))
+        return window
+
     def _build_live_construction_reservations(
         self,
         *,
@@ -3464,43 +3518,47 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         support_by_city: dict[str, dict[str, int]] | None = None,
         cost_overrides: dict[tuple[str, int], dict[str, int]] | None = None,
     ) -> dict[str, dict[str, dict[str, int]]]:
+        """{city_id: {resource: {"reserved_local", "shortfall"}}} for the next two levels the plan builds in each
+        city (N-309). Before, only each step's next level counted, and nothing while the building was upgrading,
+        so a city in the middle of a plan showed no reservation at all."""
         support_by_city = support_by_city or {}
         cost_overrides = cost_overrides or {}
         reservations: dict[str, dict[str, dict[str, int]]] = {}
 
+        city_ids: list[str] = []
         for step in plan_steps:
             city_id = str(step.get("city_id") or "").strip()
-            if not city_id:
-                continue
+            if city_id and city_id not in city_ids:
+                city_ids.append(city_id)
+
+        for city_id in city_ids:
             city = _find_city(cities, city_id)
             if city is None:
                 continue
-            current_level, _, current_entry = self._resolve_step_state(city, step)
-            target_level = _to_int(step.get("target_level"), 0)
-            if target_level > 0 and current_level >= target_level:
+            window = self._construction_window_levels(
+                cities=cities, city=city, city_id=city_id, plan_steps=plan_steps, cost_overrides=cost_overrides,
+            )
+            if not window:
                 continue
-            if current_entry and bool(current_entry.get("is_upgrading")):
-                continue
-
-            next_level = max(1, current_level + 1)
-            level_row = self._find_level_row(step, next_level) or ((step.get("level_rows") or [None])[0])
-            if level_row is None:
-                continue
-            costs = cost_overrides.get((city_id, _to_int(step.get("index"), 0))) or self._normalize_costs(level_row.get("costs") or {})
+            need = {key: 0 for key in RESOURCE_KEYS}
+            for _step, _level, costs in window:
+                for key in RESOURCE_KEYS:
+                    need[key] += max(0, int(costs.get(key, 0) or 0))
             stock = _city_stock(city)
             support = support_by_city.get(city_id) or _empty_resource_map()
-            city_bucket = reservations.setdefault(city_id, {})
-
+            city_bucket: dict[str, dict[str, int]] = {}
             for key in RESOURCE_KEYS:
-                cost = max(0, int(costs.get(key, 0) or 0))
+                cost = need[key]
                 if cost <= 0:
                     continue
+                have = max(0, int(stock.get(key, 0) or 0))
                 support_open = max(0, int(support.get(SNAPSHOT_RESOURCE_TO_INPUT[key], 0) or 0))
-                reserved_local = min(cost, max(0, int(stock.get(key, 0) or 0)))
-                shortfall = max(0, cost - max(0, int(stock.get(key, 0) or 0)) - support_open)
-                bucket = city_bucket.setdefault(key, {"reserved_local": 0, "shortfall": 0})
-                bucket["reserved_local"] += reserved_local
-                bucket["shortfall"] += shortfall
+                city_bucket[key] = {
+                    "reserved_local": min(cost, have),
+                    "shortfall": max(0, cost - have - support_open),
+                }
+            if city_bucket:
+                reservations[city_id] = city_bucket
 
         return reservations
 
