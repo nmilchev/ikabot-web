@@ -2,7 +2,7 @@
 building is being upgraded, and across steps when one ends."""
 import unittest
 
-from tests.test_construction import ConstructionPlanRunner
+from tests.test_construction import CITY_MODULE, ConstructionPlanRunner
 
 
 def _rows(first, last, wood=1000):
@@ -58,6 +58,70 @@ class ReservationWindowTests(unittest.TestCase):
             cities=[_city(20, wood=10_000)], plan_steps=_plan(),
             support_by_city={"1": {"wood": 20_000, "wine": 0, "marble": 0, "crystal": 0, "sulfur": 0}})
         self.assertEqual(reserved["1"]["wood"], {"reserved_local": 10_000, "shortfall": 21_000 + 22_000 - 10_000 - 20_000})
+
+
+
+class _Hub:
+    def __init__(self):
+        self.spawned = []
+
+    def spawn_job(self, job_id, action_code, inputs):
+        self.spawned.append((action_code, inputs))
+
+
+def _donor(wood=400_000, glas=0):
+    return {"id": "2", "name": "Winston", "wood": wood, "wine": 0, "marble": 0, "crystal": glas, "sulfur": 0, "buildings": []}
+
+
+class WindowTransportTests(unittest.TestCase):
+    """N-310: what a city lacks for its next two levels is asked for at the end of the cycle, not only when a
+    level can't be started."""
+
+    def setUp(self):
+        self.runner = ConstructionPlanRunner.__new__(ConstructionPlanRunner)
+        self.runner.hub = _Hub()
+        self.runner.log = lambda *args, **kwargs: None
+        self.incoming = None
+        module = CITY_MODULE
+        self._original = module.estimate_incoming_transport_wait_seconds
+        module.estimate_incoming_transport_wait_seconds = lambda client, city_id: self.incoming
+        self.addCleanup(setattr, module, "estimate_incoming_transport_wait_seconds", self._original)
+
+    def _run(self, cities, inputs=None, support=None):
+        job = {"job_id": "j1", "game_account_id": "", "inputs": {"auto_transport": True, **(inputs or {})}}
+        support = support if support is not None else {}
+        sent = self.runner._prefetch_window_transport(job=job, client=object(), cities=cities, plan_steps=_plan(),
+                                                      support_by_city=support, cost_overrides={})
+        return sent, [inputs for code, inputs in self.runner.hub.spawned if code == 2]
+
+    def test_a_building_in_progress_gets_the_next_two_levels_sent_now(self):
+        sent, shipments = self._run([_city(20, upgrading=True, wood=30_000), _donor()])
+        self.assertTrue(sent)
+        self.assertEqual(len(shipments), 1)
+        self.assertEqual((shipments[0]["from_city"], shipments[0]["to_city"]), ("2", "1"))
+        self.assertEqual(shipments[0]["wood"], 22_000 + 23_000 - 30_000)
+
+    def test_what_is_already_on_its_way_is_not_asked_again(self):
+        sent, shipments = self._run([_city(20, upgrading=True, wood=30_000), _donor()],
+                                    support={"1": {"wood": 15_000, "wine": 0, "marble": 0, "crystal": 0, "sulfur": 0}})
+        self.assertFalse(sent)
+        self.assertEqual(shipments, [])
+
+    def test_a_city_with_a_ship_arriving_waits_for_it(self):
+        self.incoming = 600
+        sent, shipments = self._run([_city(20, upgrading=True, wood=30_000), _donor()])
+        self.assertFalse(sent)
+        self.assertEqual(shipments, [])
+
+    def test_nothing_is_sent_with_automatic_transport_off(self):
+        sent, shipments = self._run([_city(20, upgrading=True, wood=30_000), _donor()], inputs={"auto_transport": False})
+        self.assertFalse(sent)
+        self.assertEqual(shipments, [])
+
+    def test_a_city_that_has_enough_asks_nothing(self):
+        sent, shipments = self._run([_city(20, upgrading=True, wood=50_000), _donor()])
+        self.assertFalse(sent)
+        self.assertEqual(shipments, [])
 
 
 if __name__ == "__main__":

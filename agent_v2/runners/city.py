@@ -1925,6 +1925,18 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                     )
                     continue
 
+            prefetched = False
+            try:
+                prefetched = self._prefetch_window_transport(
+                    job=job,
+                    client=client,
+                    cities=cities,
+                    plan_steps=plan_steps,
+                    support_by_city=support_by_city,
+                    cost_overrides=reservation_cost_overrides,
+                )
+            except Exception as prefetch_exc:   # the request ahead must never stop the plan
+                self.log(jid, "warn", f"Pedido antecipado de transporte falhou: {prefetch_exc}")
             if ga_id:
                 self.save_game_client(ga_id, client)
             self._sync_live_construction_reservations(
@@ -1942,6 +1954,8 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                     [int(reason.get("wait_seconds") or MIN_RECHECK_SECONDS) for reason in new_waits] or [MIN_RECHECK_SECONDS]
                 )
                 _ri_no_start: dict[str, Any] = {"unconfirmed_steps": _unconfirmed}
+                if prefetched:
+                    _ri_no_start["last_transport_dispatched_at"] = int(time.time())
                 if _skipped_step_indices:
                     _ri_no_start["skipped_step_indices"] = _skipped_step_indices
                 if _blocked_step_indices:
@@ -1969,6 +1983,8 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                 f"{len(started)} obra(s) iniciada(s) neste ciclo; proximo check em {next_wait}s",
             )
             _ri_started: dict[str, Any] = {"last_builds_started_at": now_ts, "unconfirmed_steps": _unconfirmed}
+            if prefetched:
+                _ri_started["last_transport_dispatched_at"] = int(now_ts)
             if _skipped_step_indices:
                 _ri_started["skipped_step_indices"] = _skipped_step_indices
             if _blocked_step_indices:
@@ -3083,7 +3099,36 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
             transport_need[key] = max(0, transport_need[key] - int(existing_support.get(input_key, 0)))
         if not any(amount > 0 for amount in transport_need.values()):
             return False
+        return self._cover_transport_need(
+            job_id=job_id,
+            cities=cities,
+            target_city=target_city,
+            target_name=str(pending.get("city_name") or _city_name(target_city)),
+            transport_need=transport_need,
+            support_by_city=support_by_city,
+            reserved_by_city=reserved_by_city,
+            game_account_id=game_account_id,
+            freighter_threshold=freighter_threshold,
+            transport_round_to=transport_round_to,
+            covered_levels=max(1, len(next_rows)),
+        )
 
+    def _cover_transport_need(
+        self,
+        *,
+        job_id: str,
+        cities: list[dict[str, Any]],
+        target_city: dict[str, Any],
+        target_name: str,
+        transport_need: dict[str, int],
+        support_by_city: dict[str, dict[str, int]],
+        reserved_by_city: dict[str, dict[str, dict[str, int]]],
+        game_account_id: str,
+        freighter_threshold: int,
+        transport_round_to: int,
+        covered_levels: int,
+    ) -> bool:
+        """Pick donor cities for transport_need and spawn the shipments. True when something was sent."""
         # N-45: pick a primary donor exactly as before — a single donor that fully
         # (or mostly) covers the need behaves identically to before this note. Only
         # when it DOESN'T fully cover do we fall back to additional donor cities
@@ -3136,10 +3181,9 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                     remaining_need[key] = max(0, remaining_need[key] - amount)
 
         if not contributions:
-            self.log(job_id, "warn", f"Nenhuma cidade doadora com sobra util para {pending['city_name']}")
+            self.log(job_id, "warn", f"Nenhuma cidade doadora com sobra util para {target_name}")
             return False
 
-        covered_levels = max(1, len(next_rows))
         multi_donor = len(contributions) > 1
         for donor, amounts in contributions:
             self._dispatch_transport_shipment(
@@ -3459,6 +3503,63 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
             for key in RESOURCE_KEYS:
                 bucket[key] += _to_int(raw_reserved.get(key), 0)
         return reserved
+
+    def _prefetch_window_transport(
+        self,
+        *,
+        job: dict[str, Any],
+        client: Any,
+        cities: list[dict[str, Any]],
+        plan_steps: list[dict[str, Any]],
+        support_by_city: dict[str, dict[str, int]],
+        cost_overrides: dict[tuple[str, int], dict[str, int]],
+    ) -> bool:
+        """N-310: at the end of a cycle, ask now for what each city still lacks for the next two levels of the
+        plan, instead of only when a level can't be started — so the next work doesn't wait for the ships.
+        Skips cities with a transport already on its way (its cargo is unknown and may cover it)."""
+        jid = job["job_id"]
+        inputs = job.get("inputs") or {}
+        if not bool(inputs.get("auto_transport", True)):
+            return False
+        reserved = self._build_live_construction_reservations(
+            cities=cities, plan_steps=plan_steps, support_by_city=support_by_city, cost_overrides=cost_overrides,
+        )
+        round_to = max(0, _to_int(inputs.get("transport_round_to", 100), 100))
+        dispatched = False
+        for city_id, by_resource in reserved.items():
+            need = {key: max(0, _to_int((by_resource.get(key) or {}).get("shortfall"), 0)) for key in RESOURCE_KEYS}
+            need = {key: (amount if amount >= max(1, round_to) else 0) for key, amount in need.items()}
+            if not any(need.values()):
+                continue
+            city = _find_city(cities, city_id)
+            if city is None:
+                continue
+            name = _city_name(city)
+            try:
+                incoming = estimate_incoming_transport_wait_seconds(client, city_id) if client is not None else None
+            except Exception as exc:
+                self.log(jid, "warn", f"[{name}] Nao foi possivel verificar transportes em rota: {exc}")
+                continue
+            if incoming:
+                self.log(jid, "info", f"[{name}] Ja existe transporte em rota; pedido antecipado dos 2 proximos niveis fica para depois")
+                continue
+            bits = ", ".join(f"{key}={amount}" for key, amount in need.items() if amount > 0)
+            self.log(jid, "info", f"[{name}] Falta para os 2 proximos niveis do plano: {bits} | pedindo transporte agora")
+            sent = self._cover_transport_need(
+                job_id=jid,
+                cities=cities,
+                target_city=city,
+                target_name=name,
+                transport_need=need,
+                support_by_city=support_by_city,
+                reserved_by_city=reserved,
+                game_account_id=str(job.get("game_account_id") or ""),
+                freighter_threshold=max(0, _to_int(inputs.get("freighter_threshold", 30000), 30000)),
+                transport_round_to=round_to,
+                covered_levels=RESERVATION_WINDOW_LEVELS,
+            )
+            dispatched = dispatched or sent
+        return dispatched
 
     def _construction_window_levels(
         self,
