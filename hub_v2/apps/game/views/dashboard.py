@@ -254,6 +254,10 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                             "construction_reserved_shortfall": _si(reservation.get("shortfall")),
                             "construction_label": plan_label if (reservation or (city_plan.get("cost") or {}).get(store_key)) else "",
                             "construction_plan_remaining": _si((city_plan.get("remaining") or {}).get(store_key)),
+                            # N-313: what is on its way for the two levels = their cost − held in the city − still missing
+                            "construction_en_route": max(0, _si((city_plan.get("cost") or {}).get(store_key))
+                                                         - _si(reservation.get("reserved_local")) - _si(reservation.get("shortfall")))
+                                                     if reservation else 0,
                         })
                     city_projection["resources"] = resources_with_reservations
                     ec["resource_projections"] = city_projection.get("resources", [])

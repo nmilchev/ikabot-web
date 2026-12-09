@@ -922,6 +922,20 @@ class ConstructionReservationSyncView(APIView):
             or Job.objects.filter(root_job_id=root_id, action_code=1002).order_by("created_at").first()
         )
 
+    @staticmethod
+    def _window_cost(plan_job, city_id):
+        """{resource: amount} of the city's next two levels in the plan, or None when it can't be told."""
+        try:
+            from apps.jobs.services.construction_preview import _snapshot_cities, construction_window
+
+            steps = json.loads(plan_job.inputs_json or "{}").get("construction_plan_steps") or []
+            if not plan_job.game_account_id or not steps:
+                return None
+            window = construction_window(steps, _snapshot_cities(plan_job.game_account)).get(str(city_id))
+            return dict(window["cost"]) if window else None
+        except Exception:
+            return None
+
     def post(self, request, job_id):
         plan_job = self._resolve_plan_job(job_id)
         if plan_job is None:
@@ -935,6 +949,9 @@ class ConstructionReservationSyncView(APIView):
             if not city_id or not resources:
                 return Response({"error": "city_id and resources are required for apply_arrival"}, status=status.HTTP_400_BAD_REQUEST)
 
+            # N-313: what arrives for the work is held right away (up to the cost of the city's next two levels),
+            # so the distribution can't send it off before the plan's next round rewrites the reservation
+            window_cost = self._window_cost(plan_job, city_id)
             updated = 0
             with transaction.atomic():
                 active_rows = list(
@@ -948,17 +965,30 @@ class ConstructionReservationSyncView(APIView):
                         continue
                     model_resource = "glas" if str(resource_key) == "crystal" else str(resource_key)
                     rows = [row for row in active_rows if str(row.resource) == model_resource]
-                    for row in rows:
-                        if amount <= 0:
-                            break
-                        before = int(row.shortfall_amount or 0)
-                        if before <= 0:
+                    if not rows:
+                        continue
+                    row = rows[0]
+                    held = sum(int(r.reserved_local_amount or 0) for r in rows)
+                    cap = window_cost.get(model_resource) if window_cost is not None else None
+                    add = amount if cap is None else max(0, min(amount, int(cap) - held))
+                    fields = []
+                    if add > 0:
+                        row.reserved_local_amount = int(row.reserved_local_amount or 0) + add
+                        fields.append("reserved_local_amount")
+                    for target in rows:
+                        before = int(target.shortfall_amount or 0)
+                        if amount <= 0 or before <= 0:
                             continue
                         consume = min(before, amount)
-                        row.shortfall_amount = before - consume
-                        row.save(update_fields=["shortfall_amount", "updated_at"])
-                        updated += 1
+                        target.shortfall_amount = before - consume
                         amount -= consume
+                        if target is row:
+                            fields.append("shortfall_amount")
+                        else:
+                            target.save(update_fields=["shortfall_amount", "updated_at"])
+                    if fields:
+                        row.save(update_fields=[*fields, "updated_at"])
+                        updated += 1
 
             return Response({"ok": True, "updated": updated, "mode": mode})
 

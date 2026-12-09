@@ -560,6 +560,7 @@
                     construction_reserved_shortfall: {{ resource.construction_reserved_shortfall|default:0 }},
                     construction_label: '{{ resource.construction_label|default:""|escapejs }}',
                     construction_plan_remaining: {{ resource.construction_plan_remaining|default:0 }},
+                    construction_en_route: {{ resource.construction_en_route|default:0 }},
                     in_transit_total: {{ resource.in_transit_total|default:0 }},
                     in_transit_routes: {{ resource.in_transit_routes|default:'[]'|safe }}
                   })"
@@ -662,6 +663,12 @@
               <tr>
                 <td class="py-0.5 pr-2 text-left whitespace-nowrap" style="color:#5a4a2a;">Reservado p/ obra:</td>
                 <td class="py-0.5 text-right font-mono font-bold" style="color:#7a4b17;" x-text="new Intl.NumberFormat('pt-BR').format(tt.construction_reserved_local)"></td>
+              </tr>
+            </template>
+            <template x-if="tt.construction_en_route > 0">
+              <tr>
+                <td class="py-0.5 pr-2 text-left whitespace-nowrap" style="color:#5a4a2a;">A caminho p/ obra:</td>
+                <td class="py-0.5 text-right font-mono font-bold" style="color:#2d8a4a;" x-text="new Intl.NumberFormat('pt-BR').format(tt.construction_en_route)"></td>
               </tr>
             </template>
             <template x-if="tt.construction_reserved_shortfall > 0">
