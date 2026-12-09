@@ -43,13 +43,13 @@ class NoteListView(LoginRequiredMixin, ListView):
 
     def get_queryset(self):
         qs = Note.objects.select_related("created_by")
-        status = (self.request.GET.get("status") or "active").strip()
+        status = self._status_filter()
         note_type = (self.request.GET.get("type") or "").strip()
         priority = (self.request.GET.get("priority") or "").strip()
         q = (self.request.GET.get("q") or "").strip()
         if status == "active":
             qs = qs.exclude(status__in=["done", "archived"])
-        elif status:
+        elif status != "all":          # N-314: "Todas" shows every note
             qs = qs.filter(status=status)
         if note_type:
             qs = qs.filter(note_type=note_type)
@@ -57,18 +57,31 @@ class NoteListView(LoginRequiredMixin, ListView):
             qs = qs.filter(priority=priority)
         if q:
             qs = qs.filter(Q(title__icontains=q) | Q(body__icontains=q) | Q(tags__icontains=q))
-        return qs.order_by("status", "-updated_at")
+        # N-314: most recently touched first — grouped by the status code, the open ones fell to the later pages
+        return qs.order_by("-updated_at")
+
+    def _status_filter(self) -> str:
+        status = (self.request.GET.get("status") or "").strip()
+        if status == "all" or status in dict(Note.STATUS_CHOICES):
+            return status
+        return "active"
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        ctx["status_filter"] = (self.request.GET.get("status") or "active").strip()
+        ctx["status_filter"] = self._status_filter()
+        ctx["status_label"] = dict(Note.STATUS_CHOICES).get(ctx["status_filter"], "Todas" if ctx["status_filter"] == "all" else "")
         ctx["type_filter"] = (self.request.GET.get("type") or "").strip()
         ctx["priority_filter"] = (self.request.GET.get("priority") or "").strip()
         ctx["q"] = (self.request.GET.get("q") or "").strip()
+        # N-314: the page links keep the filters
+        params = self.request.GET.copy()
+        params.pop("page", None)
+        ctx["page_query"] = params.urlencode()
         ctx["status_choices"] = Note.STATUS_CHOICES
         ctx["type_choices"] = Note.TYPE_CHOICES
         ctx["priority_choices"] = Note.PRIORITY_CHOICES
         ctx["open_count"] = Note.objects.exclude(status__in=["done", "archived"]).count()
+        ctx["waiting_count"] = Note.objects.filter(status="open").count()
         ctx["authorized_count"] = Note.objects.filter(status="authorized").count()
         ctx["done_count"] = Note.objects.filter(status="done").count()
         ctx["doing_count"] = Note.objects.filter(status="doing").count()
@@ -78,7 +91,7 @@ class NoteListView(LoginRequiredMixin, ListView):
             ctx["q"]
             or ctx["type_filter"]
             or ctx["priority_filter"]
-            or ctx["status_filter"] not in ("", "active")
+            or ctx["status_filter"] != "active"
         )
         return ctx
 
