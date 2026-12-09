@@ -63,6 +63,12 @@ def _load_city_runner_module():
     assert gold_spec and gold_spec.loader
     gold_spec.loader.exec_module(gold_income)
     services_pkg.gold_income = gold_income
+    # N-317: the route estimate is pure arithmetic too
+    route_spec = importlib.util.spec_from_file_location("services.route_time", ROOT / "services" / "route_time.py")
+    route_time = importlib.util.module_from_spec(route_spec)
+    assert route_spec and route_spec.loader
+    route_spec.loader.exec_module(route_time)
+    services_pkg.route_time = route_time
 
     sys.modules.update(
         {
@@ -78,6 +84,7 @@ def _load_city_runner_module():
             "services.resource_transport": resource_transport,
             "services.island_donation": island_donation,
             "services.gold_income": gold_income,
+            "services.route_time": route_time,
         }
     )
 
@@ -1311,6 +1318,9 @@ class ConstructionMarketInterventionTests(unittest.TestCase):
             split_calls.append((dict(cargo_by_resource), threshold, free_freighters)) or [(cargo_by_resource, True)]
         )
         try:
+            # N-317: a freighter only goes when it arrives before the level needs the cargo — here the city is
+            # busy for 30h and the donor is one island away (freighter ~9h with loading)
+            busy_until = int(datetime.now(timezone.utc).timestamp()) + 30 * 3600
             target_city = {
                 "id": "66480",
                 "name": "MM1",
@@ -1319,7 +1329,9 @@ class ConstructionMarketInterventionTests(unittest.TestCase):
                 "marble": 850498,
                 "crystal": 0,
                 "sulfur": 0,
-                "buildings": [],
+                "island_id": 1, "x": 10, "y": 10,
+                "buildings": [{"building": "warehouse", "level": 20, "position": 3, "is_upgrading": True,
+                               "construction_end_at": busy_until}],
             }
             donor_city = {
                 "id": "66487",
@@ -1329,6 +1341,7 @@ class ConstructionMarketInterventionTests(unittest.TestCase):
                 "marble": 500000,
                 "crystal": 0,
                 "sulfur": 0,
+                "island_id": 2, "x": 11, "y": 10,
                 "buildings": [],
             }
             pending = {

@@ -18,6 +18,7 @@ from services.resource_transport import estimate_incoming_transport_wait_seconds
 from services.resource_transport import incoming_cargo_to_city
 from services.island_donation import extract_city_data
 from services.gold_income import net_gold_income
+from services.route_time import shipment_seconds, travel_seconds as route_travel_seconds
 
 logger = logging.getLogger(__name__)
 
@@ -55,10 +56,13 @@ UNCONFIRMED_MAX_WAIT_SECONDS = 6 * 60 * 60  # N-220: longest pause after the gam
 FINISH_BUFFER_SECONDS = 2 * 60
 # N-309: a plan holds, in each city, the next two levels it will build — the same two it brings resources for
 RESERVATION_WINDOW_LEVELS = 2
-# N-312: merchant ships carry 500 each; support arriving later than this doesn't count as covering the level
-# that could start now — the gap goes by merchant ship
+# N-312: merchant ships carry 500 each
 MERCHANT_SHIP_CAPACITY = 500
-SLOW_SUPPORT_SECONDS = 2 * 60 * 60
+# N-317: a shipment counts for a level when it arrives before the level can start; a level short of something can
+# start, at the earliest, when a merchant ship sent now arrives (plus this tolerance)
+ARRIVAL_TOLERANCE_SECONDS = 10 * 60
+UNKNOWN_SHIP_SECONDS = 60 * 60          # a merchant route nothing is known about
+NEVER_IN_TIME_SECONDS = 10 ** 9         # a freighter route nothing is known about
 DONOR_RESERVE_DEFAULT = 5_000
 INTERNAL_MARKET_MIN_BATCH = 5_000
 
@@ -830,21 +834,35 @@ class _CityActionMixin(_SnapshotMixin):
 
 
 
-def _support_is_slow(entry: dict[str, Any]) -> bool:
-    """N-312: a freighter shipment that only arrives more than SLOW_SUPPORT_SECONDS from now (one not yet sent counts
-    as slow too). Merchant ships never count as slow: a top-up queued at a busy port must not ask for another."""
-    if not entry.get("use_freighters"):
-        return False
-    when = str(entry.get("scheduled_for") or "").strip()
-    if str(entry.get("monitor_mode") or "") == "arrival_check" and when:
-        try:
-            arrival = datetime.fromisoformat(when.replace("Z", "+00:00"))
-            if arrival.tzinfo is None:
-                arrival = arrival.replace(tzinfo=timezone.utc)
-            return (arrival - datetime.now(timezone.utc)).total_seconds() > SLOW_SUPPORT_SECONDS
-        except ValueError:
-            pass
-    return True
+def _support_arrival_seconds(entry: dict[str, Any], cities: list[dict[str, Any]]) -> int:
+    """N-317: seconds until one of the plan's shipments reaches its city. Dispatched: its arrival check. Not sent yet:
+    when it is due to leave plus the route estimate; a freighter on an unknown route never counts as in time."""
+    if "arrival_seconds" in entry:                 # sent in this cycle: the estimate made when sending
+        return max(0, _to_int(entry.get("arrival_seconds"), 0))
+    when = _snapshot_time(entry.get("scheduled_for"))
+    wait = max(0, int((when - datetime.now(timezone.utc)).total_seconds())) if when else 0
+    if str(entry.get("monitor_mode") or "") == "arrival_check":
+        return wait
+    freighters = bool(entry.get("use_freighters"))
+    origin = _find_city(cities, str(entry.get("from_city") or ""))
+    destination = _find_city(cities, str(entry.get("to_city") or ""))
+    resources = entry.get("resources") if isinstance(entry.get("resources"), dict) else {}
+    amount = sum(_to_int(value, 0) for value in resources.values())
+    trip = shipment_seconds(origin, destination, amount, freighters=freighters) if origin and destination else None
+    if trip is None:
+        trip = NEVER_IN_TIME_SECONDS if freighters else UNKNOWN_SHIP_SECONDS
+    return wait + trip
+
+
+def _city_busy_seconds(city: dict[str, Any]) -> int:
+    """N-317: seconds until the city's construction slot is free (0 when idle or when the end is unknown)."""
+    now = int(time.time())
+    busy = 0
+    for item in city.get("buildings") or []:
+        if isinstance(item, dict) and item.get("is_upgrading"):
+            busy = max(busy, _to_int(item.get("construction_end_at"), 0) - now)
+    return max(0, busy)
+
 
 @register_runner(1001)
 class BuildingsSyncRunner(_CityActionMixin, BaseRunner):
@@ -1055,7 +1073,10 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         blocked_step_indices: list[int] = list(inputs.get("blocked_step_indices") or [])
         ignored_step_indices = sorted(set(skipped_step_indices + blocked_step_indices))
         self._merchants_left = None      # N-312: merchant ships still free in this cycle (None = read the snapshot)
-        self._slow_support_by_city = {}
+        self._support_entries_by_city = {}   # N-317: the plan's shipments per city, to know when each arrives
+        self._ship_eta_by_city = {}          # N-317: when the merchant ships sent in this cycle arrive
+        self._warehouse_warned = set()
+        self._cycle_cities = cities
         # N-309: the reservation window follows the same order the plan builds in
         self._reservation_queue = (str(inputs.get("queue_strategy") or "fifo"), list(ignored_step_indices))
         pending_steps = self._pick_pending_steps(
@@ -2623,7 +2644,26 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         snapshot = self._get_snapshot(jid, job.get("game_account_id")) if job.get("game_account_id") else None
         base_snapshot = dict((snapshot or {}).get("base_snapshot") or {})
 
-        existing_support = support_by_city.get(target_city_id) or _empty_resource_map()
+        # N-317: what is on its way counts for this level only when it arrives before the level could start anyway
+        # (before a merchant ship sent now would); a freighter hours away is for the levels ahead
+        arrival_horizon = (max(_city_busy_seconds(city), self._fastest_ship_seconds(cities, city))
+                           + ARRIVAL_TOLERANCE_SECONDS)
+        existing_support = self._support_arriving_by(target_city_id, arrival_horizon, support_by_city)
+        all_support = support_by_city.get(target_city_id) or _empty_resource_map()
+        later_bits = [
+            f"{field}={int(all_support.get(field, 0)) - int(existing_support.get(field, 0))}"
+            for field in ("wood", "wine", "marble", "crystal", "sulfur")
+            if int(all_support.get(field, 0)) - int(existing_support.get(field, 0)) > 0
+        ]
+        if later_bits:
+            self.log(
+                jid,
+                "info",
+                (
+                    f"Carga a caminho de {pending['city_name']} chega depois de quando {pending['building_name']} "
+                    f"Lv {pending['next_level']} pode comecar; fica para os niveis seguintes: {', '.join(later_bits)}"
+                ),
+            )
         existing_support_open = any(int(amount or 0) > 0 for amount in existing_support.values())
         raw_missing = dict(missing)
         adjusted_missing = {
@@ -2644,24 +2684,22 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                 )
         missing = adjusted_missing
 
-        # N-312: covered only thanks to something slow (a freighter hours away) — the level that could start now
-        # gets just its gap by merchant ship, instead of the city waiting for the freighter
-        if not any(amount > 0 for amount in missing.values()) and auto_transport:
-            topped = self._top_up_slow_support(job=job, pending=pending, cities=cities, city=city,
-                                               raw_missing=raw_missing, support_by_city=support_by_city,
-                                               reserved_by_city=reserved_by_city or {})
-            if topped is not None:
-                return topped
-
-        # If existing support already covers all missing resources, just wait for it to arrive.
+        # If existing support already covers all missing resources, just wait for it to arrive (N-317: wake when it
+        # gets there, not on a fixed interval).
         if not any(amount > 0 for amount in missing.values()):
+            wake = self._support_wake_seconds(target_city_id, arrival_horizon)
             self.log(
                 jid,
                 "info",
-                f"Suporte em transito ja cobre {pending['building_name']} em {pending['city_name']}; aguardando chegada",
+                (
+                    f"Suporte em transito ja cobre {pending['building_name']} em {pending['city_name']}; aguardando chegada"
+                    + (f" (~{_format_duration(wake)})" if wake is not None else "")
+                ),
             )
             self._last_missing_skip_reason = None
-            return TRANSPORT_RECHECK_SECONDS, False, None, False
+            if wake is None:
+                return TRANSPORT_RECHECK_SECONDS, False, None, False
+            return max(MIN_RECHECK_SECONDS, wake + FINISH_BUFFER_SECONDS), False, None, False
 
         if existing_support_open:
             uncovered_bits = []
@@ -2695,7 +2733,8 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                 if creds:
                     client = self.get_or_login_game_client(jid, aid, ga_id, creds)
                     incoming_wait, why = self._arrival_worth_waiting(
-                        client=client, city_id=str(city.get("id")), need=missing, support_by_city=support_by_city)
+                        client=client, city_id=str(city.get("id")), need=missing, support_by_city=support_by_city,
+                        horizon_seconds=arrival_horizon)
                     if why:
                         self.log(jid, "info", f"{pending['city_name']}: {why}; pedindo agora")
                     if incoming_wait:
@@ -2723,7 +2762,7 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                 cities=cities,
                 target_city=city,
                 pending=pending,
-                missing=missing,
+                missing=raw_missing,          # N-317: the portions take off what arrives in time themselves
                 support_by_city=support_by_city,
                 reserved_by_city=reserved_by_city or {},
                 game_account_id=str(job.get("game_account_id") or ""),
@@ -2731,13 +2770,18 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                 transport_round_to=max(0, _to_int(inputs.get("transport_round_to", 100), 100)),
             )
             if transported:
+                ship_eta = (getattr(self, "_ship_eta_by_city", None) or {}).get(target_city_id)
                 self.log(
                     jid,
                     "info",
-                    f"Suporte logistico criado para {pending['city_name']} | aguardando transporte antes da proxima obra",
+                    (
+                        f"Suporte logistico criado para {pending['city_name']} | aguardando transporte antes da proxima obra"
+                        + (f" (~{_format_duration(ship_eta)})" if ship_eta else "")
+                    ),
                 )
                 self._last_missing_skip_reason = None
-                return TRANSPORT_RECHECK_SECONDS, True, {
+                wake = max(MIN_RECHECK_SECONDS, ship_eta + FINISH_BUFFER_SECONDS) if ship_eta else TRANSPORT_RECHECK_SECONDS
+                return wake, True, {
                     "resource_wait_reason": "transport_support_opened",
                 }, False
 
@@ -3107,48 +3151,164 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         freighter_threshold: int = 30000,
         transport_round_to: int = 100,
     ) -> bool:
+        """What the level that can't start lacks, and the level after it, each with when it is needed (N-317)."""
         reserved_by_city = reserved_by_city or {}
-        next_rows = []
+        stock = _city_stock(target_city)
+        next_level = int(pending["next_level"])
+        levels: list[tuple[str, dict[str, int], int]] = []
         for row in pending.get("level_rows") or []:
-            if _to_int(row.get("level"), 0) >= int(pending["next_level"]):
-                next_rows.append(row)
-            if len(next_rows) >= 2:
-                break
-        if not next_rows:
-            return False
-
-        target_stock = _city_stock(target_city)
-        desired_cover = {key: 0 for key in RESOURCE_KEYS}
-        for row in next_rows:
+            level = _to_int(row.get("level"), 0)
+            if level < next_level:
+                continue
             costs = self._normalize_costs(row.get("costs") or {})
-            for key in RESOURCE_KEYS:
-                desired_cover[key] += costs[key]
-
-        transport_need = {
-            key: max(0, desired_cover[key] - target_stock.get(key, 0))
-            for key in RESOURCE_KEYS
-        }
-        for key in RESOURCE_KEYS:
-            transport_need[key] = max(transport_need[key], max(0, _to_int(missing.get(key), 0)))
-        existing_support = support_by_city.get(str(target_city.get("id") or "")) or _empty_resource_map()
-        for key in RESOURCE_KEYS:
-            input_key = SNAPSHOT_RESOURCE_TO_INPUT[key]
-            transport_need[key] = max(0, transport_need[key] - int(existing_support.get(input_key, 0)))
-        if not any(amount > 0 for amount in transport_need.values()):
+            if level == next_level:
+                # the live shortfall wins over the plan's costs (the preview may hide a resource)
+                costs = {key: max(costs[key], stock.get(key, 0) + max(0, _to_int(missing.get(key), 0))) for key in RESOURCE_KEYS}
+            levels.append((f"Lv {level}", costs, max(0, _to_int(row.get("adjusted_seconds"), 0))))
+            if len(levels) >= RESERVATION_WINDOW_LEVELS:
+                break
+        if not levels:
+            return False
+        target_name = str(pending.get("city_name") or _city_name(target_city))
+        portions = self._transport_portions(
+            job_id=job_id, cities=cities, city=target_city, levels=levels, support_by_city=support_by_city,
+            round_to=transport_round_to, city_name=target_name, building_name=str(pending.get("building_name") or ""),
+        )
+        if not portions:
             return False
         return self._cover_transport_need(
             job_id=job_id,
             cities=cities,
             target_city=target_city,
-            target_name=str(pending.get("city_name") or _city_name(target_city)),
-            transport_need=transport_need,
+            target_name=target_name,
+            portions=portions,
             support_by_city=support_by_city,
             reserved_by_city=reserved_by_city,
             game_account_id=game_account_id,
             freighter_threshold=freighter_threshold,
             transport_round_to=transport_round_to,
-            covered_levels=max(1, len(next_rows)),
         )
+
+    @staticmethod
+    def _fastest_ship_seconds(cities: list[dict[str, Any]], city: dict[str, Any]) -> int:
+        """N-317: the soonest a merchant ship sent now from another city could arrive (estimate)."""
+        target_id = str(city.get("id") or "")
+        best: int | None = None
+        for other in cities:
+            if str(other.get("id") or "") == target_id:
+                continue
+            seconds = route_travel_seconds(other, city)
+            if seconds is not None and (best is None or seconds < best):
+                best = seconds
+        return best if best is not None else UNKNOWN_SHIP_SECONDS
+
+    def _support_arriving_by(self, city_id: str, seconds: int, support_by_city: dict[str, dict[str, int]]) -> dict[str, int]:
+        """N-317: the plan's own shipments to city_id that arrive within `seconds` (input field names). Support whose
+        timing the cycle doesn't know (no entry for it) counts as arriving now, as before."""
+        entries = (getattr(self, "_support_entries_by_city", None) or {}).get(str(city_id)) or []
+        cities = getattr(self, "_cycle_cities", None) or []
+        known = _empty_resource_map()
+        out = _empty_resource_map()
+        for entry in entries:
+            resources = entry.get("resources") if isinstance(entry.get("resources"), dict) else {}
+            arrives = _support_arrival_seconds(entry, cities) <= seconds
+            for field in out:
+                amount = _to_int(resources.get(field), 0)
+                known[field] += amount
+                if arrives:
+                    out[field] += amount
+        total = support_by_city.get(str(city_id)) or {}
+        for field in out:
+            out[field] += max(0, _to_int(total.get(field), 0) - known[field])
+        return out
+
+    def _support_wake_seconds(self, city_id: str, seconds: int) -> int | None:
+        """N-317: when the last of the plan's shipments arriving within `seconds` gets there (None: none known)."""
+        entries = (getattr(self, "_support_entries_by_city", None) or {}).get(str(city_id)) or []
+        cities = getattr(self, "_cycle_cities", None) or []
+        arrivals = [_support_arrival_seconds(entry, cities) for entry in entries]
+        arrivals = [value for value in arrivals if value <= seconds]
+        return max(arrivals) if arrivals else None
+
+    def _warn_warehouse(self, job_id: str, city_name: str, label: str, key: str, cost: int, capacity: int) -> None:
+        warned = getattr(self, "_warehouse_warned", None)
+        if warned is None:
+            warned = self._warehouse_warned = set()
+        if (city_name, label, key) in warned:
+            return
+        warned.add((city_name, label, key))
+        self.log(
+            job_id,
+            "warn",
+            (
+                f"Armazem de {city_name} nao comporta {label}: precisa {cost:,} de {key} e cabe {capacity:,}. "
+                "Esse recurso nao e pedido; aumente o armazem antes desse nivel"
+            ),
+        )
+
+    def _transport_portions(
+        self,
+        *,
+        job_id: str,
+        cities: list[dict[str, Any]],
+        city: dict[str, Any],
+        levels: list[tuple[str, dict[str, int], int]],
+        support_by_city: dict[str, dict[str, int]],
+        round_to: int,
+        city_name: str = "",
+        building_name: str = "",
+        min_first: int = 1,
+    ) -> list[tuple[int, str, dict[str, int]]]:
+        """N-317: [(seconds until needed, level label, what to bring)] for the next levels of a city, in build order.
+
+        A level needs its resources when it can start: when the city's construction slot is free and, if it lacks
+        something, not before a merchant ship sent now arrives. A shipment already on its way counts only for the
+        levels that start after it arrives (a freighter hours away is for the levels ahead, never for the one that
+        could start now), so nothing is asked twice for the same level. Nothing is brought beyond what the warehouse
+        holds; a level that costs more than the warehouse holds is reported instead of asked for."""
+        city_id = str(city.get("id") or "")
+        city_name = city_name or _city_name(city)
+        stock = _city_stock(city)
+        capacity = max(0, _to_int(city.get("warehouse_capacity"), 0))
+        ship_seconds = self._fastest_ship_seconds(cities, city)
+        start = _city_busy_seconds(city)
+        cumulative = {key: 0 for key in RESOURCE_KEYS}
+        consumed = {key: 0 for key in RESOURCE_KEYS}
+        requested = {key: 0 for key in RESOURCE_KEYS}
+        portions: list[tuple[int, str, dict[str, int]]] = []
+        for index, (label, costs, duration) in enumerate(levels):
+            label_full = f"{building_name} {label}".strip()
+            horizon = max(start, ship_seconds) + ARRIVAL_TOLERANCE_SECONDS
+            arrived = self._support_arriving_by(city_id, horizon, support_by_city)
+            minimum = max(1, min_first if index == 0 else round_to)
+            need = {key: 0 for key in RESOURCE_KEYS}
+            lacking = False
+            for key in RESOURCE_KEYS:
+                cost = max(0, _to_int(costs.get(key), 0))
+                cumulative[key] += cost
+                held = stock.get(key, 0) + arrived[SNAPSHOT_RESOURCE_TO_INPUT[key]] + requested[key]
+                short = max(0, cumulative[key] - held)
+                if short <= 0:
+                    continue
+                lacking = True
+                if capacity > 0:
+                    if cost > capacity:
+                        self._warn_warehouse(job_id, city_name, label_full, key, cost, capacity)
+                        continue
+                    # what the city holds when a ship sent now unloads: everything brought so far minus only what
+                    # levels already started by then have spent (a level waiting for cargo hasn't spent anything)
+                    short = min(short, max(0, capacity - (held - consumed[key])))
+                if short >= minimum:
+                    need[key] = short
+                    requested[key] += short
+            if any(need.values()):
+                portions.append((start, label_full, need))
+            level_start = max(start, ship_seconds) if lacking else start
+            if level_start < ship_seconds:
+                for key in RESOURCE_KEYS:
+                    consumed[key] += max(0, _to_int(costs.get(key), 0))
+            start = level_start + max(0, int(duration or 0))
+        return portions
 
     def _arrival_worth_waiting(
         self,
@@ -3157,24 +3317,25 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         city_id: str,
         need: dict[str, int],
         support_by_city: dict[str, dict[str, int]],
+        horizon_seconds: int | None = None,
     ) -> tuple[int | None, str]:
         """N-312: (seconds to wait, why) when a transport arriving soon brings something still missing beyond what the
         plan itself already counts on; (None, why) when nothing on its way changes the request. What is coming and
-        for what is known (the game lists each transport's cargo), so a freighter with other resources, or the plan's
-        own shipments already counted, don't hold the request."""
+        for what is known (the game lists each transport's cargo), so a transport with other resources, or the plan's
+        own shipments already counted, don't hold the request. N-317: "soon" is before a merchant ship sent now would
+        arrive; a freighter hours away is for the levels ahead and never holds the level that can start."""
         arrivals = incoming_cargo_to_city(client, city_id)
         if not arrivals:
             return None, ""
-        support = support_by_city.get(city_id) or _empty_resource_map()
-        slow = (getattr(self, "_slow_support_by_city", None) or {}).get(city_id) or {}
-        soon = [(wait, cargo) for wait, cargo in arrivals if wait <= SLOW_SUPPORT_SECONDS]
+        horizon = UNKNOWN_SHIP_SECONDS + ARRIVAL_TOLERANCE_SECONDS if horizon_seconds is None else int(horizon_seconds)
+        plan_soon = self._support_arriving_by(city_id, horizon, support_by_city)
+        soon = [(wait, cargo) for wait, cargo in arrivals if wait <= horizon]
         soon_total = {key: sum(cargo.get(key, 0) for _w, cargo in soon) for key in RESOURCE_KEYS}
         waits = []
         for wait, cargo in soon:
             for key in RESOURCE_KEYS:
                 field = SNAPSHOT_RESOURCE_TO_INPUT[key]
-                plan_soon = max(0, _to_int(support.get(field), 0) - _to_int(slow.get(field), 0))
-                if _to_int(need.get(key), 0) > 0 and cargo.get(key, 0) > 0 and soon_total[key] > plan_soon:
+                if _to_int(need.get(key), 0) > 0 and cargo.get(key, 0) > 0 and soon_total[key] > plan_soon[field]:
                     waits.append(wait)
                     break
         if waits:
@@ -3184,57 +3345,6 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         return None, (f"{len(arrivals)} transporte(s) a caminho ({', '.join(coming) or 'sem carga lida'}) "
                       f"nao trazem o que falta ({lacking}) a tempo")
 
-    def _top_up_slow_support(
-        self,
-        *,
-        job: dict[str, Any],
-        pending: dict[str, Any],
-        cities: list[dict[str, Any]],
-        city: dict[str, Any],
-        raw_missing: dict[str, int],
-        support_by_city: dict[str, dict[str, int]],
-        reserved_by_city: dict[str, dict[str, dict[str, int]]],
-    ) -> tuple[int, bool, dict[str, Any] | None, bool] | None:
-        """N-312: the result for _handle_missing_resources when a merchant top-up was sent, else None."""
-        jid = job["job_id"]
-        inputs = job.get("inputs") or {}
-        city_id = str(city.get("id") or "")
-        slow = (getattr(self, "_slow_support_by_city", None) or {}).get(city_id) or {}
-        if not any(_to_int(v, 0) > 0 for v in slow.values()):
-            return None
-        support = support_by_city.get(city_id) or _empty_resource_map()
-        round_to = max(0, _to_int(inputs.get("transport_round_to", 100), 100))
-        gap = {}
-        for key in RESOURCE_KEYS:
-            field = SNAPSHOT_RESOURCE_TO_INPUT[key]
-            fast = max(0, _to_int(support.get(field), 0) - _to_int(slow.get(field), 0))
-            amount = max(0, _to_int(raw_missing.get(key), 0) - fast)
-            gap[key] = amount if amount >= max(1, round_to) else 0
-        if not any(gap.values()):
-            return None
-        try:
-            client, _ga = self._get_client(job)
-            incoming, _why = self._arrival_worth_waiting(client=client, city_id=city_id, need=gap, support_by_city=support_by_city)
-        except Exception as exc:
-            self.log(jid, "warn", f"[{pending['city_name']}] Nao foi possivel verificar transportes em rota: {exc}")
-            return None
-        if incoming:
-            return None                     # something arriving soon brings it; the usual wait handles it
-        bits = ", ".join(f"{key}={amount}" for key, amount in gap.items() if amount > 0)
-        self.log(jid, "info", (f"[{pending['city_name']}] Carga a caminho chega tarde (cargueiro); pedindo por navio so o que "
-                               f"falta para {pending['building_name']} Lv {pending['next_level']}: {bits}"))
-        sent = self._cover_transport_need(
-            job_id=jid, cities=cities, target_city=city, target_name=str(pending["city_name"]), transport_need=gap,
-            support_by_city=support_by_city, reserved_by_city=reserved_by_city,
-            game_account_id=str(job.get("game_account_id") or ""),
-            freighter_threshold=max(0, _to_int(inputs.get("freighter_threshold", 30000), 30000)),
-            transport_round_to=round_to, covered_levels=1, merchants_only=True,
-        )
-        if not sent:
-            return None
-        self._last_missing_skip_reason = None
-        return TRANSPORT_RECHECK_SECONDS, True, {"resource_wait_reason": "transport_support_opened"}, False
-
     def _cover_transport_need(
         self,
         *,
@@ -3242,16 +3352,17 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         cities: list[dict[str, Any]],
         target_city: dict[str, Any],
         target_name: str,
-        transport_need: dict[str, int],
+        portions: list[tuple[int, str, dict[str, int]]],
         support_by_city: dict[str, dict[str, int]],
         reserved_by_city: dict[str, dict[str, dict[str, int]]],
         game_account_id: str,
         freighter_threshold: int,
         transport_round_to: int,
-        covered_levels: int,
-        merchants_only: bool = False,
     ) -> bool:
-        """Pick donor cities for transport_need and spawn the shipments. True when something was sent."""
+        """Pick donor cities for what the portions need and spawn the shipments. True when something was sent.
+        N-317: each donor's share is split over the portions in build order, so the earliest level is served first
+        and each part keeps when it is needed (it decides between merchant ship and freighter)."""
+        transport_need = {key: sum(_to_int(need.get(key), 0) for _d, _l, need in portions) for key in RESOURCE_KEYS}
         # N-45: pick a primary donor exactly as before — a single donor that fully
         # (or mostly) covers the need behaves identically to before this note. Only
         # when it DOESN'T fully cover do we fall back to additional donor cities
@@ -3308,18 +3419,37 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
             return False
 
         multi_donor = len(contributions) > 1
+        still_wanted = [dict(need) for _d, _l, need in portions]
         for donor, amounts in contributions:
+            left = dict(amounts)
+            parts: list[tuple[int, dict[str, int]]] = []
+            for (deadline, _label, _need), wanted in zip(portions, still_wanted):
+                part: dict[str, int] = {}
+                for key in RESOURCE_KEYS:
+                    take = min(left.get(key, 0), _to_int(wanted.get(key), 0))
+                    if take > 0:
+                        part[key] = take
+                        left[key] -= take
+                        wanted[key] -= take
+                if part:
+                    parts.append((deadline, part))
+            extra = {key: amount for key, amount in left.items() if amount > 0}     # the rounding up
+            if extra:
+                if parts:
+                    for key, amount in extra.items():
+                        parts[-1][1][key] = parts[-1][1].get(key, 0) + amount
+                else:
+                    parts.append((portions[0][0], extra))
             self._dispatch_transport_shipment(
                 job_id=job_id,
                 donor=donor,
                 target_city=target_city,
-                amounts=amounts,
+                parts=parts,
                 support_by_city=support_by_city,
                 game_account_id=game_account_id,
                 freighter_threshold=freighter_threshold,
-                covered_levels=covered_levels,
+                covered_levels=len(portions),
                 multi_donor=multi_donor,
-                merchants_only=merchants_only,
             )
         return True
 
@@ -3380,78 +3510,116 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         job_id: str,
         donor: dict[str, Any],
         target_city: dict[str, Any],
-        amounts: dict[str, int],
         support_by_city: dict[str, dict[str, int]],
         game_account_id: str,
         freighter_threshold: int,
-        covered_levels: int,
-        multi_donor: bool,
-        merchants_only: bool = False,
+        amounts: dict[str, int] | None = None,
+        parts: list[tuple[int, dict[str, int]]] | None = None,
+        needed_in_seconds: int = 0,
+        covered_levels: int = 1,
+        multi_donor: bool = False,
     ) -> None:
-        """Spawn the ac=2 job(s) for one donor's share of a transport (N-45/N-46)."""
-        payload: dict[str, Any] = {
-            "from_city": str(donor.get("id")),
-            "from_city_name": _city_name(donor),
-            "to_city": str(target_city.get("id")),
-            "to_city_name": _city_name(target_city),
-            "transport_load_percent": "100",
-            "confirm_arrival": True,
-            "confirmation_margin_minutes": 2,
-        }
-        for key, amount in amounts.items():
-            if amount > 0:
-                payload[SNAPSHOT_RESOURCE_TO_INPUT[key]] = int(amount)
+        """Spawn the ac=2 job(s) for one donor's share of a transport (N-45/N-46).
 
-        cargo_by_resource = {
-            field: int(_to_int(payload.get(field), 0))
-            for field in ("wood", "wine", "marble", "crystal", "sulfur")
-            if _to_int(payload.get(field), 0) > 0
-        }
+        N-317: parts = [(seconds until needed, {resource: amount})]. Free merchant ships carry first, the most
+        urgent part first. What they can't take goes by freighter only when the freighter arrives before that part
+        is needed (a level further ahead); otherwise it goes by merchant ship too and waits for ships to come back.
+        A freighter is never used just for the overflow of something needed now."""
+        if parts is None:
+            parts = [(max(0, int(needed_in_seconds or 0)), dict(amounts or {}))]
+        fields = ("wood", "wine", "marble", "crystal", "sulfur")
         snap = self._get_snapshot(job_id, str(game_account_id or "")) if game_account_id and hasattr(self, "_get_snapshot") else None
         base_snap = (snap or {}).get("base_snapshot") or {}
         free_freighters = int(base_snap.get("free_freighters") or 0)
         freighter_threshold = max(0, _to_int(freighter_threshold, 30000))
-
-        # N-312: a construction shipment goes by merchant ship while the free ones carry it (a freighter is ~20x
-        # slower); freighters only take what the merchant ships can't
         if getattr(self, "_merchants_left", None) is None:
             self._merchants_left = max(0, _to_int(base_snap.get("free_transporters"), 0))
-        merchant_room = self._merchants_left * MERCHANT_SHIP_CAPACITY
-        total_cargo = sum(cargo_by_resource.values())
-        if merchants_only or total_cargo <= merchant_room:
-            splits = [(cargo_by_resource, False)]
-        else:
-            by_merchant: dict[str, int] = {}
-            rest = dict(cargo_by_resource)
-            room = merchant_room
-            for field in ("wood", "wine", "marble", "crystal", "sulfur"):
-                take = min(rest.get(field, 0), room)
+        room = self._merchants_left * MERCHANT_SHIP_CAPACITY
+
+        merchant_cargo = {field: 0 for field in fields}
+        freighter_cargo = {field: 0 for field in fields}
+        freighter_deadline: int | None = None
+        for deadline, part in sorted(parts, key=lambda item: item[0]):
+            rest = {field: 0 for field in fields}
+            for key, amount in part.items():
+                field = SNAPSHOT_RESOURCE_TO_INPUT.get(key, key)
+                if field in rest:
+                    rest[field] += max(0, _to_int(amount, 0))
+            for field in fields:
+                take = min(rest[field], room)
                 if take > 0:
-                    by_merchant[field] = take
+                    merchant_cargo[field] += take
                     rest[field] -= take
                     room -= take
-            rest = {field: amount for field, amount in rest.items() if amount > 0}
-            splits = split_shipment(rest, threshold=freighter_threshold, free_freighters=free_freighters) or [(rest, False)]
-            if by_merchant:
-                splits = [(by_merchant, False), *splits]
-        for chunk, use_freighters in splits:
-            if not use_freighters:
-                used = -(-sum(chunk.values()) // MERCHANT_SHIP_CAPACITY)
-                self._merchants_left = max(0, self._merchants_left - used)
+            rest_total = sum(rest.values())
+            if rest_total <= 0:
+                continue
+            trip = shipment_seconds(donor, target_city, rest_total, freighters=True) if free_freighters > 0 else None
+            in_time = trip is not None and trip <= deadline
+            bucket = freighter_cargo if in_time else merchant_cargo
+            for field in fields:
+                bucket[field] += rest[field]
+            if in_time:
+                freighter_deadline = deadline if freighter_deadline is None else min(freighter_deadline, deadline)
 
-        for chunk, use_freighters in splits:
+        jobs: list[tuple[dict[str, int], bool]] = []
+        if any(freighter_cargo.values()):
+            cargo = {field: amount for field, amount in freighter_cargo.items() if amount > 0}
+            for chunk, use_freighters in split_shipment(cargo, threshold=freighter_threshold, free_freighters=free_freighters) or [(cargo, False)]:
+                if use_freighters:
+                    jobs.append((dict(chunk), True))
+                else:                     # under the freighter threshold: merchant ship
+                    for field, amount in chunk.items():
+                        merchant_cargo[field] += int(amount or 0)
+        merchant_cargo = {field: amount for field, amount in merchant_cargo.items() if amount > 0}
+        if merchant_cargo:
+            jobs.insert(0, (merchant_cargo, False))
+            used = -(-sum(merchant_cargo.values()) // MERCHANT_SHIP_CAPACITY)
+            self._merchants_left = max(0, self._merchants_left - used)
+
+        target_key = str(target_city.get("id") or "")
+        entries = getattr(self, "_support_entries_by_city", None)
+        if entries is None:
+            entries = self._support_entries_by_city = {}
+        ship_etas = getattr(self, "_ship_eta_by_city", None)
+        if ship_etas is None:
+            ship_etas = self._ship_eta_by_city = {}
+        now = int(time.time())
+        bits = []
+        sent = {field: 0 for field in fields}
+        for chunk, use_freighters in jobs:
             chunk_payload = {
-                "from_city": payload["from_city"],
-                "from_city_name": payload["from_city_name"],
-                "to_city": payload["to_city"],
-                "to_city_name": payload["to_city_name"],
-                "transport_load_percent": payload["transport_load_percent"],
-                "confirm_arrival": payload["confirm_arrival"],
-                "confirmation_margin_minutes": payload["confirmation_margin_minutes"],
+                "from_city": str(donor.get("id")),
+                "from_city_name": _city_name(donor),
+                "to_city": str(target_city.get("id")),
+                "to_city_name": _city_name(target_city),
+                "transport_load_percent": "100",
+                "confirm_arrival": True,
+                "confirmation_margin_minutes": 2,
                 "use_freighters": use_freighters,
                 **chunk,
             }
+            if use_freighters and freighter_deadline is not None:
+                chunk_payload["needed_by_ts"] = now + int(freighter_deadline)   # the transport runner checks the real ETA
             self.hub.spawn_job(job_id, action_code=2, inputs=chunk_payload)
+            total = sum(chunk.values())
+            eta = shipment_seconds(donor, target_city, total, freighters=use_freighters)
+            if eta is None:
+                eta = NEVER_IN_TIME_SECONDS if use_freighters else UNKNOWN_SHIP_SECONDS
+            if target_key:
+                entries.setdefault(target_key, []).append({
+                    "from_city": str(donor.get("id")),
+                    "to_city": target_key,
+                    "use_freighters": use_freighters,
+                    "resources": {field: int(chunk.get(field, 0) or 0) for field in fields},
+                    "arrival_seconds": eta,
+                })
+                if not use_freighters:
+                    ship_etas[target_key] = max(ship_etas.get(target_key, 0), eta)
+            for field in fields:
+                sent[field] += int(chunk.get(field, 0) or 0)
+            eta_text = f" (~{_format_duration(eta)})" if eta < NEVER_IN_TIME_SECONDS else ""
+            bits.append(f"{'cargueiro' if use_freighters else 'navio'} {total:,}{eta_text}")
 
         if covered_levels == 1:
             cover_label = "Remessa criada para cobrir o proximo nivel: "
@@ -3464,29 +3632,29 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
             "info",
             (
                 f"{cover_label}"
-                f"{payload['from_city_name']} ({payload['from_city']}) -> "
-                f"{payload['to_city_name']} ({payload['to_city']})"
+                f"{_city_name(donor)} ({donor.get('id')}) -> "
+                f"{_city_name(target_city)} ({target_city.get('id')})"
+                + (f" | {' + '.join(bits)}" if bits else "")
             ),
         )
-        target_key = str(target_city.get("id") or "")
         if target_key:
             support_by_city.setdefault(target_key, _empty_resource_map())
-            for field in ("wood", "wine", "marble", "crystal", "sulfur"):
-                support_by_city[target_key][field] += _to_int(payload.get(field), 0)
+            for field in fields:
+                support_by_city[target_key][field] += sent[field]
         _apply_local_city_resource_debit(
             donor,
             {
-                "wood": _to_int(payload.get("wood"), 0),
-                "wine": _to_int(payload.get("wine"), 0),
-                "marble": _to_int(payload.get("marble"), 0),
-                "glas": _to_int(payload.get("crystal"), 0),
-                "sulfur": _to_int(payload.get("sulfur"), 0),
+                "wood": sent["wood"],
+                "wine": sent["wine"],
+                "marble": sent["marble"],
+                "glas": sent["crystal"],
+                "sulfur": sent["sulfur"],
             },
         )
 
     def _get_open_construction_support(self, job_id: str) -> dict[str, dict[str, int]]:
         support_by_city: dict[str, dict[str, int]] = {}
-        self._slow_support_by_city = {}
+        self._support_entries_by_city = {}      # N-317: each shipment, to know when it arrives
         try:
             payload = self.hub.get_construction_support(job_id)
         except Exception as exc:
@@ -3509,10 +3677,7 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
             bucket = support_by_city.setdefault(to_city, _empty_resource_map())
             for field in ("wood", "wine", "marble", "crystal", "sulfur"):
                 bucket[field] += _to_int(resources.get(field), 0)
-            if _support_is_slow(entry):
-                slow = self._slow_support_by_city.setdefault(to_city, _empty_resource_map())
-                for field in ("wood", "wine", "marble", "crystal", "sulfur"):
-                    slow[field] += _to_int(resources.get(field), 0)
+            self._support_entries_by_city.setdefault(to_city, []).append(entry)
         return support_by_city
 
     @staticmethod
@@ -3665,7 +3830,9 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
     ) -> bool:
         """N-310: at the end of a cycle, ask now for what each city still lacks for the next two levels of the
         plan, instead of only when a level can't be started — so the next work doesn't wait for the ships.
-        Skips cities with a transport already on its way (its cargo is unknown and may cover it)."""
+        N-317: each level's part carries when it is needed (a freighter only for a level it reaches in time), what
+        is on its way counts only for the levels it arrives before, and the warehouse limits what is brought.
+        A city with a transport arriving soon that brings what is missing waits for it."""
         jid = job["job_id"]
         inputs = job.get("inputs") or {}
         if not bool(inputs.get("auto_transport", True)):
@@ -3674,19 +3841,35 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
             cities=cities, plan_steps=plan_steps, support_by_city=support_by_city, cost_overrides=cost_overrides,
         )
         round_to = max(0, _to_int(inputs.get("transport_round_to", 100), 100))
+        city_ids: list[str] = []
+        for step in plan_steps:
+            city_id = str(step.get("city_id") or "").strip()
+            if city_id and city_id not in city_ids:
+                city_ids.append(city_id)
         dispatched = False
-        for city_id, by_resource in reserved.items():
-            need = {key: max(0, _to_int((by_resource.get(key) or {}).get("shortfall"), 0)) for key in RESOURCE_KEYS}
-            need = {key: (amount if amount >= max(1, round_to) else 0) for key, amount in need.items()}
-            if not any(need.values()):
-                continue
+        for city_id in city_ids:
             city = _find_city(cities, city_id)
             if city is None:
                 continue
             name = _city_name(city)
+            window = self._construction_window_levels(
+                cities=cities, city=city, city_id=city_id, plan_steps=plan_steps, cost_overrides=cost_overrides,
+            )
+            levels = []
+            for step, level, costs in window:
+                row = self._find_level_row(step, level) or {}
+                label = f"{step.get('building_name') or step.get('building_id') or ''} Lv {level}".strip()
+                levels.append((label, costs, max(0, _to_int(row.get("adjusted_seconds"), 0))))
+            portions = self._transport_portions(
+                job_id=jid, cities=cities, city=city, levels=levels, support_by_city=support_by_city,
+                round_to=round_to, city_name=name, min_first=round_to,
+            )
+            if not portions:
+                continue
+            horizon = max(portions[0][0], self._fastest_ship_seconds(cities, city)) + ARRIVAL_TOLERANCE_SECONDS
             try:
-                incoming, _why = (self._arrival_worth_waiting(client=client, city_id=city_id, need=need,
-                                                              support_by_city=support_by_city)
+                incoming, _why = (self._arrival_worth_waiting(client=client, city_id=city_id, need=portions[0][2],
+                                                              support_by_city=support_by_city, horizon_seconds=horizon)
                                   if client is not None else (None, ""))
             except Exception as exc:
                 self.log(jid, "warn", f"[{name}] Nao foi possivel verificar transportes em rota: {exc}")
@@ -3694,20 +3877,22 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
             if incoming:      # N-312: only an arrival that brings what is missing holds the request
                 self.log(jid, "info", f"[{name}] Transporte chegando traz parte do que falta; pedido antecipado fica para depois")
                 continue
-            bits = ", ".join(f"{key}={amount}" for key, amount in need.items() if amount > 0)
-            self.log(jid, "info", f"[{name}] Falta para os 2 proximos niveis do plano: {bits} | pedindo transporte agora")
+            bits = "; ".join(
+                f"{label}: " + ", ".join(f"{key}={amount}" for key, amount in need.items() if amount > 0)
+                for _deadline, label, need in portions
+            )
+            self.log(jid, "info", f"[{name}] Falta para os proximos niveis do plano: {bits} | pedindo transporte agora")
             sent = self._cover_transport_need(
                 job_id=jid,
                 cities=cities,
                 target_city=city,
                 target_name=name,
-                transport_need=need,
+                portions=portions,
                 support_by_city=support_by_city,
                 reserved_by_city=reserved,
                 game_account_id=str(job.get("game_account_id") or ""),
                 freighter_threshold=max(0, _to_int(inputs.get("freighter_threshold", 30000), 30000)),
                 transport_round_to=round_to,
-                covered_levels=RESERVATION_WINDOW_LEVELS,
             )
             dispatched = dispatched or sent
         return dispatched

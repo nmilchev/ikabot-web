@@ -1,12 +1,15 @@
-"""N-312: construction shipments go by merchant ship while the free ones carry them; a slow freighter on its way
-neither holds the next request nor makes the city wait for it; freighters have their own miracle rule."""
+"""N-312/N-317: construction shipments go by merchant ship while the free ones carry them; a freighter only for a
+level it reaches in time; a freighter on its way never holds the level that can start; freighters have their own
+miracle rule."""
 import importlib.util
+import sys
 import unittest
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 from tests.test_construction import CITY_MODULE, ConstructionPlanRunner
 from tests.test_construction_window import _Hub, _city, _donor, _plan
+
+ROUTE_TIME = sys.modules["services.route_time"]
 
 _spec = importlib.util.spec_from_file_location("miracle_speed_under_test", Path(__file__).resolve().parents[1] / "runners" / "miracle_speed.py")
 miracle_speed = importlib.util.module_from_spec(_spec)
@@ -22,11 +25,20 @@ def _runner(free_transporters=204, free_freighters=2):
     return runner
 
 
+def _near(city):
+    """The donor one island away: a merchant ship takes 20 min, a freighter 6h40 plus loading."""
+    return {**city, "island_id": 1 if city["id"] == "1" else 2, "x": 10 if city["id"] == "1" else 11, "y": 10}
+
+
 def _ship(runner, cargo, **kwargs):
-    runner._dispatch_transport_shipment(job_id="j1", donor=_donor(), target_city=_city(20), amounts=cargo, support_by_city={},
-                                        game_account_id="ga", freighter_threshold=30_000, covered_levels=2, multi_donor=False, **kwargs)
+    runner._dispatch_transport_shipment(job_id="j1", donor=_near(_donor()), target_city=_near(_city(20)), amounts=cargo,
+                                        support_by_city={}, game_account_id="ga", freighter_threshold=30_000,
+                                        covered_levels=2, multi_donor=False, **kwargs)
     return [(inputs.get("use_freighters"), sum(inputs.get(k, 0) for k in ("wood", "wine", "marble", "crystal", "sulfur")))
             for code, inputs in runner.hub.spawned if code == 2]
+
+
+DAYS = 2 * 24 * 3600
 
 
 class ShipChoiceTests(unittest.TestCase):
@@ -39,59 +51,95 @@ class ShipChoiceTests(unittest.TestCase):
         original = CITY_MODULE.split_shipment
         CITY_MODULE.split_shipment = split
         self.addCleanup(setattr, CITY_MODULE, "split_shipment", original)
+        ROUTE_TIME.forget_all()
 
     def test_merchant_ships_carry_it_when_there_are_enough(self):
         self.assertEqual(_ship(_runner(), {"wood": 100_000}), [(False, 100_000)])
 
-    def test_freighters_take_only_what_the_merchant_ships_cannot(self):
-        self.assertEqual(_ship(_runner(free_transporters=100), {"wood": 150_000}), [(False, 50_000), (True, 100_000)])
+    def test_something_needed_now_never_goes_by_freighter(self):
+        # N-317: no freighter just for the overflow — what the free ships can't take waits for ships to come back
+        self.assertEqual(_ship(_runner(free_transporters=100), {"wood": 150_000}), [(False, 150_000)])
+
+    def test_a_freighter_takes_what_ships_cannot_when_it_arrives_before_the_level_needs_it(self):
+        runner = _runner(free_transporters=100)
+        self.assertEqual(_ship(runner, {"wood": 150_000}, needed_in_seconds=DAYS), [(False, 50_000), (True, 100_000)])
+        freighter = [inputs for code, inputs in runner.hub.spawned if inputs.get("use_freighters")][0]
+        self.assertGreater(freighter["needed_by_ts"], 0)          # the transport runner checks it on the real ETA
+
+    def test_a_freighter_that_would_arrive_late_does_not_go(self):
+        self.assertEqual(_ship(_runner(free_transporters=100), {"wood": 150_000}, needed_in_seconds=3 * 3600),
+                         [(False, 150_000)])
 
     def test_ships_used_earlier_in_the_cycle_are_not_counted_twice(self):
         runner = _runner(free_transporters=100)
-        _ship(runner, {"wood": 40_000})
-        self.assertEqual(_ship(runner, {"wood": 40_000})[-2:], [(False, 10_000), (True, 30_000)])
+        _ship(runner, {"wood": 40_000}, needed_in_seconds=DAYS)
+        self.assertEqual(_ship(runner, {"wood": 40_000}, needed_in_seconds=DAYS)[-2:], [(False, 10_000), (True, 30_000)])
 
-    def test_a_top_up_goes_by_merchant_ship_whatever_the_size(self):
-        self.assertEqual(_ship(_runner(free_transporters=0), {"wood": 60_000}, merchants_only=True), [(False, 60_000)])
+    def test_the_urgent_part_takes_the_ships_and_the_level_ahead_the_freighter(self):
+        runner = _runner(free_transporters=40)                    # 20.000 by ship
+        runner._dispatch_transport_shipment(
+            job_id="j1", donor=_near(_donor()), target_city=_near(_city(20)), support_by_city={}, game_account_id="ga",
+            freighter_threshold=30_000, parts=[(DAYS, {"wood": 60_000}), (0, {"wood": 20_000})], covered_levels=2)
+        shipped = [(inputs["use_freighters"], inputs["wood"]) for code, inputs in runner.hub.spawned]
+        self.assertEqual(shipped, [(False, 20_000), (True, 60_000)])
 
 
-class SlowSupportTests(unittest.TestCase):
-    def _entry(self, freighters, hours):
-        when = (datetime.now(timezone.utc) + timedelta(hours=hours)).isoformat()
-        return {"use_freighters": freighters, "monitor_mode": "arrival_check", "scheduled_for": when}
+def _levels(*costs_and_hours):
+    return [(f"Lv {index + 1}", {"wood": wood, "wine": 0, "marble": 0, "glas": 0, "sulfur": 0}, hours * 3600)
+            for index, (wood, hours) in enumerate(costs_and_hours)]
 
-    def test_only_a_freighter_hours_away_is_slow(self):
-        self.assertTrue(CITY_MODULE._support_is_slow(self._entry(True, 8)))
-        self.assertFalse(CITY_MODULE._support_is_slow(self._entry(True, 1)))
-        self.assertFalse(CITY_MODULE._support_is_slow(self._entry(False, 8)))     # a queued merchant top-up never asks again
-        self.assertTrue(CITY_MODULE._support_is_slow({"use_freighters": True}))     # a freighter not yet sent
 
-    def test_the_level_that_could_start_gets_its_gap_by_merchant_ship(self):
-        runner = _runner()
-        runner._slow_support_by_city = {"1": {"wood": 100_000, "wine": 0, "marble": 0, "crystal": 0, "sulfur": 0}}
-        runner._get_client = lambda job: (object(), "ga")
-        original = CITY_MODULE.incoming_cargo_to_city
-        CITY_MODULE.incoming_cargo_to_city = lambda client, city_id: [(8 * 3600, {"wood": 100_000})]   # the freighter
-        self.addCleanup(setattr, CITY_MODULE, "incoming_cargo_to_city", original)
-        result = runner._top_up_slow_support(
-            job={"job_id": "j1", "game_account_id": "ga", "inputs": {}},
-            pending={"city_name": "Reinhardt", "building_name": "Santuário", "next_level": 23},
-            cities=[_city(22), _donor()], city=_city(22),
-            raw_missing={"wood": 23_000, "wine": 0, "marble": 0, "glas": 0, "sulfur": 0},
-            support_by_city={"1": {"wood": 101_626, "wine": 0, "marble": 0, "crystal": 0, "sulfur": 0}},
-            reserved_by_city={})
-        self.assertIsNotNone(result)
-        shipments = [inputs for code, inputs in runner.hub.spawned if code == 2]
-        self.assertEqual(len(shipments), 1)
-        self.assertFalse(shipments[0]["use_freighters"])
-        self.assertEqual(shipments[0]["wood"], 21_400)           # 23.000 − 1.626 on a fast ship, rounded to 100
+class LevelTimingTests(unittest.TestCase):
+    """N-317: each level's part carries when it is needed; what is on its way counts only for the levels it arrives
+    before; nothing is asked twice for the same level; the warehouse limits what is brought."""
 
-    def test_nothing_slow_on_its_way_means_no_top_up(self):
-        runner = _runner()
-        runner._slow_support_by_city = {}
-        self.assertIsNone(runner._top_up_slow_support(
-            job={"job_id": "j1", "inputs": {}}, pending={"city_name": "R", "building_name": "S", "next_level": 1},
-            cities=[], city=_city(22), raw_missing={"wood": 5_000}, support_by_city={}, reserved_by_city={}))
+    def setUp(self):
+        self.runner = _runner()
+        self.runner._cycle_cities = []
+        self.runner._support_entries_by_city = {}
+        ROUTE_TIME.forget_all()
+
+    def _on_its_way(self, wood, hours, freighters=True):
+        resources = {"wood": wood, "wine": 0, "marble": 0, "crystal": 0, "sulfur": 0}
+        self.runner._support_entries_by_city.setdefault("1", []).append(
+            {"to_city": "1", "use_freighters": freighters, "resources": resources, "arrival_seconds": int(hours * 3600)})
+        return {"1": dict(resources)}
+
+    def _portions(self, city, levels, support=None):
+        return self.runner._transport_portions(job_id="j1", cities=[_near(city), _near(_donor())], city=_near(city),
+                                               levels=levels, support_by_city=support or {}, round_to=100)
+
+    def test_a_freighter_hours_away_is_for_the_levels_ahead_and_nothing_is_asked_twice(self):
+        support = self._on_its_way(50_000, hours=5)
+        portions = self._portions(_city(20, wood=0), _levels((20_000, 10), (30_000, 10)), support)
+        # the level that can start now gets its 20.000 by ship; the freighter's 50.000 covers the next level
+        self.assertEqual([(deadline, need["wood"]) for deadline, _label, need in portions], [(0, 20_000)])
+
+    def test_a_ship_arriving_soon_counts_for_the_level_that_can_start(self):
+        support = self._on_its_way(20_000, hours=0.2, freighters=False)
+        self.assertEqual(self._portions(_city(20, wood=0), _levels((20_000, 10)), support), [])
+
+    def test_the_next_level_is_needed_when_the_one_before_ends(self):
+        portions = self._portions(_city(20, wood=0), _levels((20_000, 10), (30_000, 10)))
+        self.assertEqual([(deadline, need["wood"]) for deadline, _label, need in portions],
+                         [(0, 20_000), (1200 + 10 * 3600, 30_000)])
+
+    def test_a_level_too_big_for_the_warehouse_is_reported_not_asked(self):
+        city = {**_city(20, wood=0), "warehouse_capacity": 25_000}
+        portions = self._portions(city, _levels((20_000, 10), (30_000, 10)))
+        self.assertEqual([need["wood"] for _d, _l, need in portions], [20_000])
+        self.assertTrue(any("nao comporta" in line for line in self.runner.logs))
+
+    def test_never_more_than_the_warehouse_holds(self):
+        # both levels' cargo would land together by ship: only what fits beside the first level's goes now
+        city = {**_city(20, wood=0), "warehouse_capacity": 250_000}
+        portions = self._portions(city, _levels((200_000, 10), (200_000, 10)))
+        self.assertEqual([need["wood"] for _d, _l, need in portions], [200_000, 50_000])
+
+    def test_when_it_arrives_is_when_the_plan_wakes(self):
+        self._on_its_way(9_000, hours=0.5, freighters=False)
+        self._on_its_way(50_000, hours=9)
+        self.assertEqual(self.runner._support_wake_seconds("1", 3600), 1800)
 
 
 class ArrivalWorthWaitingTests(unittest.TestCase):
@@ -99,7 +147,6 @@ class ArrivalWorthWaitingTests(unittest.TestCase):
 
     def setUp(self):
         self.runner = _runner()
-        self.runner._slow_support_by_city = {}
         self.arrivals = []
         original = CITY_MODULE.incoming_cargo_to_city
         CITY_MODULE.incoming_cargo_to_city = lambda client, city_id: self.arrivals
@@ -131,7 +178,6 @@ class ArrivalWorthWaitingTests(unittest.TestCase):
 class PrefetchWithSlowArrivalTests(unittest.TestCase):
     def test_a_freighter_hours_away_does_not_hold_the_request_ahead(self):
         runner = _runner()
-        runner._slow_support_by_city = {}
         original = CITY_MODULE.incoming_cargo_to_city
         CITY_MODULE.incoming_cargo_to_city = lambda client, city_id: [(18 * 3600, {"wine": 9_000, "glas": 21_100})]
         self.addCleanup(setattr, CITY_MODULE, "incoming_cargo_to_city", original)

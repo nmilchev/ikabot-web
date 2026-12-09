@@ -26,6 +26,7 @@ from runners.base import BaseRunner, RunnerResult
 from sessions.game_session_service import LoginCooldownActive
 from services.island_donation import fetch_city_context
 from services.production_views import ProductionViewError, LuxuryResearchRequired, production_template
+from services.route_time import remember_route
 from services.resource_transport import (
     PortBlockedError,
     is_game_flag_set,
@@ -322,6 +323,42 @@ class SendResourcesRunner(BaseRunner):
                 # a route planned by the distribution: the next cycle plans again without these cities
                 return RunnerResult(success=True, data={"status": "port_blocked", "blocked_cities": blocked_cities})
             return RunnerResult(success=False, data={"error": "port_blocked", "blocked_cities": blocked_cities})
+
+        # N-317: a freighter is sent only when it arrives before the construction needs the cargo. The plan chose it
+        # from an estimate; the game form shows the real time, and when it is late the cargo goes by merchant ship.
+        needed_by_ts = _to_int(inputs.get("needed_by_ts"), 0, 0)
+        if use_freighters and needed_by_ts > 0 and plan.total_dispatched > 0:
+            late_by = int(time.time()) + int(plan.eta["total_seconds"]) - needed_by_ts
+            if late_by > 0:
+                self.log(
+                    jid,
+                    "info",
+                    (
+                        f"Cargueiro chegaria em {int(plan.eta['total_seconds']) // 60} min, {late_by // 60} min depois "
+                        "de quando a obra precisa; vai por navio mercante"
+                    ),
+                )
+                use_freighters = False
+                inputs = {**inputs, "use_freighters": False}
+                plan = prepare_transport(
+                    client,
+                    from_city_id=from_city,
+                    to_city_id=to_city,
+                    requested=requested,
+                    use_freighters=False,
+                    capacity_percent=transport_load_percent,
+                )
+        try:
+            remember_route(
+                from_city,
+                to_city,
+                travel_seconds=int(plan.eta["travel_seconds"]),
+                freighters=use_freighters,
+                loaded=int(plan.total_dispatched),
+                loading_seconds=int(plan.eta["loading_seconds"]),
+            )
+        except Exception:
+            logger.debug("remember_route failed", exc_info=True)
 
         ship_kind = "cargueiro" if use_freighters else "mercante"
         self.log(
