@@ -149,15 +149,26 @@ def active_jobs(game_account, action_code: int):
             .select_related("workflow").order_by("created_at"))
 
 
-def check(game_account, action_code: int, inputs: dict, *, existing=None) -> Planned:
+def _without_city_setting(action_code: int, config: dict) -> dict:
+    city_fields = {spec.get("key") for spec in _catalog(action_code).get("inputs") or [] if spec.get("type") == "city_select"}
+    return {key: value for key, value in config.items() if key not in city_fields and key not in CITY_KEYS}
+
+
+def check(game_account, action_code: int, inputs: dict, *, existing=None, city_picked=False) -> Planned:
+    """city_picked: the city was chosen by the hub, not the person (a preset's "all"/"auto"); where the city is a
+    setting of the action, another city is then the same job, not a second one."""
     planned = Planned(game_account=game_account, action_code=int(action_code), inputs=dict(inputs or {}))
     if planned.action_code in EXCLUDED_ACTIONS or game_account is None:
         return planned
+    loose = city_picked and not city_is_scope(action_code)
     mine = config_of(action_code, inputs)
+    if loose:
+        mine = _without_city_setting(action_code, mine)
     my_cities = planned.cities
     for job in (existing if existing is not None else active_jobs(game_account, action_code)):
         theirs = _inputs(job)
-        if config_of(action_code, theirs) == mine:
+        config = config_of(action_code, theirs)
+        if (_without_city_setting(action_code, config) if loose else config) == mine:
             planned.same.append(job)
         elif not city_is_scope(action_code) or not my_cities or not cities_of(theirs) or my_cities & cities_of(theirs):
             planned.alike.append(job)

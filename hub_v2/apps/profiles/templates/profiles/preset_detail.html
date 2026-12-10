@@ -72,7 +72,8 @@
     {% elif preset.source_id %}
     <span class="text-[12px] text-muted" title="Veio dos presets comuns da plataforma"><i class="bi bi-people"></i> preset comum</span>
     {% endif %}
-    <form method="post" action="{% url 'profiles:preset-execute' preset.pk %}" hx-disabled-elt="find button" class="ik-run-form">
+    <form method="post" action="{% url 'profiles:preset-execute' preset.pk %}" hx-post="{% url 'profiles:preset-execute' preset.pk %}"
+          hx-swap="none" hx-push-url="false" hx-disabled-elt="find button" class="ik-run-form">
       {% csrf_token %}
       <button type="submit"
               class="btn btn-primary btn-sm"

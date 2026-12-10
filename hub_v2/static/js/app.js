@@ -148,10 +148,25 @@ function confirmDialog() {
       this.confirmStyle = detail.style || "danger";
       this._onConfirm = detail.onConfirm || null;
       this.busyMessage = detail.busyMessage || "";
+      this.stay = !!detail.stay;
       this.visible = true;
     },
     submit() {
       if (!this.action && !this._onConfirm) return;
+
+      if (this.action && this.stay) {
+        // N-321: runs where the person is; the result comes back as toasts (HX-Trigger hubMessages)
+        const csrf = document.querySelector("[name=csrfmiddlewaretoken]")?.value
+          || JSON.parse(document.body.getAttribute("hx-headers") || "{}")["X-CSRFToken"]
+          || document.cookie.match(/csrftoken=([^;]+)/)?.[1] || "";
+        if (this.busyMessage) {
+          window.dispatchEvent(new CustomEvent("toast", { detail: { type: "info", message: this.busyMessage, duration: 6000 } }));
+        }
+        const url = this.action, method = (this.method || "post").toUpperCase();
+        this.close();
+        htmx.ajax(method, url, { source: document.body, target: document.body, swap: "none", headers: { "X-CSRFToken": csrf } });
+        return;
+      }
 
       if (this.action) {
         const form = document.createElement("form");
@@ -197,6 +212,7 @@ function confirmDialog() {
       this.confirmStyle = "danger";
       this._onConfirm = null;
       this.busyMessage = "";
+      this.stay = false;
     },
   };
 }

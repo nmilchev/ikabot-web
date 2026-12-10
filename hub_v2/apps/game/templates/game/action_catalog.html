@@ -54,7 +54,7 @@
               <span class="text-[9px] font-medium px-1.5 py-0.5 rounded-full" style="background: rgba(79,134,185,0.12); color: var(--ik-sea);">
                 <i class="bi bi-person text-[8px]"></i> {{ preset.accounts }} conta{{ preset.accounts|pluralize }}</span>
               <button type="button" class="ml-auto btn btn-primary btn-sm !py-0.5 !px-2 !text-[11px]"
-                      onclick="return openConfirm({title: 'Executar preset', message: 'Executar {{ preset.name|escapejs }} em {{ preset.accounts }} conta{{ preset.accounts|pluralize }}?', action: '{% url 'profiles:preset-execute' preset.pk %}?next={{ request.path|urlencode }}', method: 'post', confirmLabel: 'Executar', style: 'primary', busyMessage: 'Executando o preset {{ preset.name|escapejs }}…'})">
+                      onclick="return openConfirm({title: 'Executar preset', message: 'Executar {{ preset.name|escapejs }} em {{ preset.accounts }} conta{{ preset.accounts|pluralize }}?', action: '{% url 'profiles:preset-execute' preset.pk %}?next={{ request.path|urlencode }}', method: 'post', confirmLabel: 'Executar', style: 'primary', busyMessage: 'Executando o preset {{ preset.name|escapejs }}…', stay: true})">
                 <i class="bi bi-play-fill"></i> Executar</button>
               <a href="{% url 'profiles:preset-detail' preset.pk %}" class="text-muted hover:text-ink text-[12px]" title="Editar preset"><i class="bi bi-pencil"></i></a>
             </div>

@@ -61,7 +61,8 @@
       <a href="{% url 'profiles:preset-detail' preset.pk %}" class="btn btn-secondary btn-sm flex-1 text-center">
         <i class="bi bi-gear"></i> Configurar
       </a>
-      <form method="post" action="{% url 'profiles:preset-execute' preset.pk %}" class="contents ik-run-form" hx-disabled-elt="find button">
+      <form method="post" action="{% url 'profiles:preset-execute' preset.pk %}" hx-post="{% url 'profiles:preset-execute' preset.pk %}"
+            hx-swap="none" hx-push-url="false" class="contents ik-run-form" hx-disabled-elt="find button">
         {% csrf_token %}
         <button type="submit" class="btn btn-primary btn-sm flex-1"
                 {% if not preset.account_count or not preset.action_count %}disabled title="Configure contas e ações primeiro"{% endif %}>

@@ -142,3 +142,44 @@ class PresetTests(Base):
         self.assertFalse(_already_there(self.ga, LOOP, self.loop("10", method_value=80), report))
         self.assertFalse(_already_there(self.ga, LOOP, self.loop("12"), report))
         self.assertEqual(report, {"skipped": 1, "alike": 1})
+
+
+class PresetCityTests(Base):
+    def test_a_city_picked_by_the_preset_is_the_same_job_where_the_city_is_a_setting(self):
+        from apps.profiles.services import _already_there
+
+        self.make(30, {"city_id": "10", "interval_minutes": 60, "notify_telegram": True})
+        report = {}
+        self.assertTrue(_already_there(self.ga, 30, {"city_id": "11", "interval_minutes": 60, "notify_telegram": True}, report))
+        self.assertFalse(_already_there(self.ga, 30, {"city_id": "11", "interval_minutes": 60, "notify_telegram": True}, report,
+                                        city_picked=False))
+        self.assertEqual(report, {"skipped": 1, "alike": 1})
+
+    def test_per_city_actions_still_count_the_city(self):
+        self.make(LOOP, self.loop("10"))
+        self.assertFalse(duplicates.check(self.ga, LOOP, self.loop("11"), city_picked=True).same)
+
+
+class ResultStaysOnThePageTests(Base):
+    def test_running_a_preset_from_htmx_answers_204_with_the_result_as_toasts(self):
+        from django.urls import reverse
+        from apps.profiles.models import Preset
+
+        preset = Preset.objects.create(name="Mensagens")
+        resp = self.client.post(reverse("profiles:preset-execute", args=[preset.pk]), HTTP_HX_REQUEST="true")
+        self.assertEqual(resp.status_code, 204)
+        self.assertIn("hubMessages", resp.get("HX-Trigger", ""))
+
+    def test_a_boosted_full_page_keeps_its_notices(self):
+        from django.contrib import messages
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+        from core.middleware import HtmxBoostMiddleware
+
+        page = ('<html><body><div id="page-content"><p>oi</p></div>'
+                '<div data-toast="3 j&#x27;existiam" data-toast-type="info" data-toast-duration="9000" class="hidden"></div></body></html>')
+        request = RequestFactory().get("/x", HTTP_HX_REQUEST="true", HTTP_HX_BOOSTED="true")
+        resp = HtmxBoostMiddleware(lambda r: HttpResponse(page)).process_response(request, HttpResponse(page))
+        self.assertEqual(resp.content.decode(), "<p>oi</p>")
+        trigger = json.loads(resp["HX-Trigger"])
+        self.assertEqual(trigger["hubMessages"]["items"], [{"type": "info", "message": "3 j'existiam", "duration": 9000}])

@@ -585,6 +585,8 @@ class PresetExecuteView(LoginRequiredMixin, View):
         if not jobs_created and not errors and not skipped:
             messages.warning(request, "Nenhum job criado. Verifique se o preset tem contas e ações configuradas.")
 
+        if request.headers.get("HX-Request") == "true":
+            return HttpResponse(status=204)     # N-321: stays on the page; the result comes as a toast (N-322)
         back = request.POST.get("next") or request.GET.get("next") or ""
         if back and url_has_allowed_host_and_scheme(back, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
             return redirect(back)               # N-142: run from Ações do Jogo, back to it

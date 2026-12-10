@@ -246,7 +246,7 @@ def execute_preset(preset: Preset, created_by=None, report: dict | None = None) 
 
             def _spawn(job_inputs: dict) -> None:
                 nonlocal jobs_created
-                if _already_there(ga, pa.action_code, job_inputs, report):
+                if _already_there(ga, pa.action_code, job_inputs, report, city_picked=city_mode != "per_account"):
                     return
                 try:
                     create_job_with_workflow(
@@ -285,13 +285,13 @@ def execute_preset(preset: Preset, created_by=None, report: dict | None = None) 
     return jobs_created, errors
 
 
-def _already_there(ga, action_code, inputs, report) -> bool:
+def _already_there(ga, action_code, inputs, report, city_picked=True) -> bool:
     """N-321: a preset run again does not repeat what is already running the same way; it counts what it skipped
     and what was made next to something alike."""
     from apps.jobs.services import duplicates
 
     try:
-        found = duplicates.check(ga, action_code, inputs)
+        found = duplicates.check(ga, action_code, inputs, city_picked=city_picked)
     except Exception:
         logger.exception("N-321: duplicate check failed for %s / ac=%s", ga, action_code)
         return False

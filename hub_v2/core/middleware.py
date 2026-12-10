@@ -21,6 +21,41 @@ _PAGE_CONTENT_START = re.compile(
 )
 
 
+_BRIDGE_TOAST = re.compile(
+    r'<div data-toast="([^"]*)"\s+data-toast-type="([^"]*)"(?:\s+data-toast-duration="(\d+)")?')
+
+
+def _bridge_toasts(html_text: str) -> list[dict]:
+    import html as _html
+
+    items = []
+    for message, kind, duration in _BRIDGE_TOAST.findall(html_text):
+        item = {"type": kind or "info", "message": _html.unescape(message)}
+        if duration:
+            item["duration"] = int(duration)
+        items.append(item)
+    return items
+
+
+def add_hub_messages(response, items) -> None:
+    """N-322: notices go in the HX-Trigger header as a hubMessages event (app.js shows them as toasts)."""
+    if not items:
+        return
+    import json
+
+    current = response.get("HX-Trigger", "").strip()
+    if current.startswith("{"):
+        try:
+            triggers = json.loads(current)
+        except ValueError:
+            triggers = {}
+    else:
+        triggers = {name.strip(): True for name in current.split(",") if name.strip()}
+    existing = (triggers.get("hubMessages") or {}).get("items") if isinstance(triggers.get("hubMessages"), dict) else None
+    triggers["hubMessages"] = {"items": (existing or []) + list(items)}
+    response["HX-Trigger"] = json.dumps(triggers)
+
+
 class HtmxBoostMiddleware(MiddlewareMixin):
     """
     For HX-Boosted requests, extract only the #page-content innerHTML
@@ -52,6 +87,10 @@ class HtmxBoostMiddleware(MiddlewareMixin):
         inner_html = self._extract_inner_html(content, start_pos)
 
         if inner_html is not None:
+            # N-321: a page that extends "base.html" by name renders the toast bridge, which consumes the
+            # messages and then is cut off with everything outside #page-content -- carry them in HX-Trigger
+            outside = content[:match.start()] + content[start_pos + len(inner_html):]
+            add_hub_messages(response, _bridge_toasts(outside))
             response.content = inner_html.encode(response.charset)
             response["Content-Length"] = len(response.content)
 
@@ -164,18 +203,5 @@ class HtmxMessagesMiddleware:
             if "long" in (message.extra_tags or "").split():
                 item["duration"] = 9000             # N-320: a result worth reading stays longer
             items.append(item)
-        if not items:
-            return response
-        import json
-
-        current = response.get("HX-Trigger", "").strip()
-        if current.startswith("{"):
-            try:
-                triggers = json.loads(current)
-            except ValueError:
-                triggers = {}
-        else:
-            triggers = {name.strip(): True for name in current.split(",") if name.strip()}
-        triggers["hubMessages"] = {"items": items}
-        response["HX-Trigger"] = json.dumps(triggers)
+        add_hub_messages(response, items)
         return response
