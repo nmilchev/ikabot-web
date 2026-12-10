@@ -300,11 +300,13 @@ class HubClient:
         """N-297: the addresses the game sessions left through, with how many jobs used each."""
         return self._post("/api/agent/exit-ips/", {"records": records})
 
-    def reserve_lobby_proxies(self, *, account_id: str, limit: int = 3) -> dict:
-        return self._post(
-            f"/api/agent/accounts/{account_id}/lobby-proxies",
-            {"limit": max(1, int(limit or 1))},
-        )
+    def reserve_lobby_proxies(self, *, account_id: str, limit: int = 3, failed: list[str] | None = None) -> dict:
+        """N-327: ``failed`` names the lobby proxies a login could not go through; the hub checks them and,
+        when none of the lobby's proxies works, attaches the next one (up to 3)."""
+        payload = {"limit": max(1, int(limit or 1))}
+        if failed:
+            payload["failed"] = list(failed)
+        return self._post(f"/api/agent/accounts/{account_id}/lobby-proxies", payload)
 
     def sync_construction_reservations(
         self,

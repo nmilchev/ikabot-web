@@ -163,7 +163,7 @@ def _heal_accounts(report: dict) -> list:
     """Replaces what must be replaced; returns the accounts that have a usable proxy now.
 
     N-298: a replaced proxy is only parked (it stays the account's, never another's), and the replacement is
-    on demand: one proxy, and only when the account has none that works."""
+    on demand: one proxy, and only when the account has none that works. N-327: the add-on follows the same rule."""
     from apps.accounts.models import Account
 
     from .models import AccountProxyReservation
@@ -176,8 +176,8 @@ def _heal_accounts(report: dict) -> list:
             AccountProxyReservation._base_manager.filter(account=account).select_related("proxy_profile").order_by("created_at", "proxy_profile__address")
         )
         if not reservations:
-            if account.platform_proxies and not account.platform_proxies_ends_at and lend(account, MAX_PROXIES_PER_ACCOUNT):
-                healthy_accounts.append(account)                                  # the add-on had nothing left: refill
+            if account.platform_proxies and not account.platform_proxies_ends_at and lend(account, 1):
+                healthy_accounts.append(account)                                  # the add-on had nothing left: one again
             continue                            # an account that never asked for proxies gets them when it does
         usable = [r for r in reservations if r.proxy_profile.active and r.proxy_profile.last_test_status is True]
         gone = [r for r in reservations if not r.proxy_profile.active]
@@ -185,8 +185,6 @@ def _heal_accounts(report: dict) -> list:
         # still listed but failing: the reservation stays (stable addresses), unless nothing else is left
         to_replace = gone + (failing if not usable else [])
         if not to_replace:
-            if account.platform_proxies and not account.platform_proxies_ends_at and len(reservations) < MAX_PROXIES_PER_ACCOUNT:
-                lend(account, MAX_PROXIES_PER_ACCOUNT - len(reservations))      # the add-on was short of proxies
             if usable:
                 healthy_accounts.append(account)
             continue
@@ -206,8 +204,9 @@ def _heal_accounts(report: dict) -> list:
                 if reserve(account, proxy):
                     added.append(proxy.pk)
                     keep += 1
-        if account.platform_proxies and not account.platform_proxies_ends_at and keep < MAX_PROXIES_PER_ACCOUNT:
-            added += [proxy.pk for proxy in lend(account, MAX_PROXIES_PER_ACCOUNT - keep)]   # the add-on refills from the platform
+        if (account.platform_proxies and not account.platform_proxies_ends_at and not usable and not added
+                and keep < MAX_PROXIES_PER_ACCOUNT):
+            added += [proxy.pk for proxy in lend(account, 1)]   # N-327: the add-on lends one, only when none works
         report["accounts_replaced"].append({"account": account.label, "removed": removed, "added": added})
         logger.warning("Proxy maintenance: account %s lost proxy profiles %s, got %s", account.label, removed, added)
         if usable or added:

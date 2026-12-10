@@ -1,4 +1,5 @@
-"""Platform proxies add-on (N-129): 3 proxies of the platform's pool, lent to one customer's GameForge account.
+"""Platform proxies add-on (N-129): up to 3 proxies of the platform's pool, lent to one customer's GameForge account
+(N-327: one at first, the others only on demand).
 
 While lent, a proxy belongs to the customer's organization (so the agent of that organization sees it)
 and is reserved for that account only; it is never handed to another account or organization. When
@@ -100,7 +101,8 @@ def give_back(proxy) -> None:
 
 
 def enable(account) -> list:
-    """Switch the add-on on (or keep it on): fill the account up to 3 proxies."""
+    """Switch the add-on on (or keep it on). N-327: the account starts with one proxy; the second and the
+    third are lent only on demand (when none of its proxies works), up to 3."""
     from .models import AccountProxyReservation
 
     if not account.platform_proxies:
@@ -108,7 +110,7 @@ def enable(account) -> list:
     account.platform_proxies, account.platform_proxies_ends_at = True, None
     account.save(update_fields=["platform_proxies", "platform_proxies_ends_at", "platform_proxies_billed", "updated_at"])
     have = AccountProxyReservation._base_manager.filter(account=account, proxy_profile__active=True).count()
-    return lend(account, PROXIES_PER_ACCOUNT - have)
+    return lend(account, 1 - have)
 
 
 def end(account) -> int:

@@ -87,26 +87,47 @@ class GameSessionService:
     def _normalize_proxy_url(proxy_url: str) -> str:
         return str(proxy_url or "").strip()
 
-    def _candidate_proxy_urls(self, *, account_id: str, log=None) -> list[str]:
-        seen: set[str] = set()
-        candidates: list[str] = []
-
+    def _lobby_proxy_urls(self, *, account_id: str, failed: list[str] | None = None, log=None) -> list[str]:
+        """The lobby's proxies from the hub. N-327: a lobby has one; the hub attaches the next (up to 3) only
+        when the ones reported in ``failed`` do not work."""
+        urls: list[str] = []
         try:
-            data = self.hub.reserve_lobby_proxies(account_id=account_id, limit=MAX_LOBBY_PROXY_ATTEMPTS)
+            kwargs = {"account_id": account_id, "limit": MAX_LOBBY_PROXY_ATTEMPTS}
+            if failed:
+                kwargs["failed"] = failed
+            data = self.hub.reserve_lobby_proxies(**kwargs)
             for item in data.get("proxies") or []:
                 proxy_url = self._normalize_proxy_url(item.get("proxy_url", ""))
-                if proxy_url and proxy_url not in seen:
-                    seen.add(proxy_url)
-                    candidates.append(proxy_url)
+                if proxy_url and proxy_url not in urls:
+                    urls.append(proxy_url)
         except Exception as exc:
             if log:
-                log("warn", f"Falha ao reservar proxies do lobby; usando proxy padrao. detalhe={exc}")
+                verb = "pedir outro proxy do lobby" if failed else "reservar proxies do lobby; usando proxy padrao"
+                log("warn", f"Falha ao {verb}. detalhe={exc}")
+        return urls
 
+    def _candidate_proxy_urls(self, *, account_id: str, log=None) -> list[str]:
+        candidates = self._lobby_proxy_urls(account_id=account_id, log=log)
         fallback = self._normalize_proxy_url(self.proxy_url)
-        if fallback and fallback not in seen:
+        if fallback and fallback not in candidates:
             candidates.append(fallback)
 
         return candidates[:MAX_LOBBY_PROXY_ATTEMPTS]
+
+    def _ask_next_proxy(self, *, account_id: str, failed_url: str, candidates: list[str], tried: int,
+                        lobby_urls: set, log=None) -> list[str]:
+        """N-327: a lobby proxy the login could not go through is reported; a new one the hub attaches is tried
+        next, before the node's default proxy."""
+        if failed_url not in lobby_urls:
+            return candidates
+        fresh = [url for url in self._lobby_proxy_urls(account_id=account_id, failed=[failed_url], log=log)
+                 if url not in candidates]
+        if not fresh:
+            return candidates
+        lobby_urls.update(fresh)
+        if log:
+            log("warn", "O hub atrelou outro proxy a este lobby; tentando por ele.")
+        return (candidates[:tried] + fresh + candidates[tried:])[:MAX_LOBBY_PROXY_ATTEMPTS]
 
     def _note_exit(self, game_account_id, proxy_url: str, client) -> None:
         """N-297: the hub keeps by which address each account leaves (measured at each login)."""
@@ -355,9 +376,14 @@ class GameSessionService:
         if not proxy_candidates:
             proxy_candidates = [""]
 
+        fallback = self._normalize_proxy_url(getattr(self, "proxy_url", ""))
+        lobby_urls = {url for url in proxy_candidates if url and url != fallback}
         last_exc: Exception | None = None
         max_attempts = min(len(proxy_candidates), MAX_LOBBY_PROXY_ATTEMPTS)
-        for attempt_no, proxy_url in enumerate(proxy_candidates[:max_attempts], start=1):
+        attempt_no = 0
+        while attempt_no < max_attempts:
+            proxy_url = proxy_candidates[attempt_no]
+            attempt_no += 1
             diagnostic = {}
             try:
                 client = self._get_or_login_game_client_with_proxy(
@@ -403,6 +429,11 @@ class GameSessionService:
                 if game_account_id and self._is_vacation_block(exc):
                     self._record_login_vacation(game_account_id=game_account_id, log=log)
                     raise exc from None
+                if is_proxy_failure and proxy_url:
+                    proxy_candidates = self._ask_next_proxy(account_id=account_id, failed_url=proxy_url,
+                                                            candidates=proxy_candidates, tried=attempt_no,
+                                                            lobby_urls=lobby_urls, log=log)
+                    max_attempts = min(len(proxy_candidates), MAX_LOBBY_PROXY_ATTEMPTS)
                 if is_proxy_failure and attempt_no < max_attempts:
                     if log:
                         log(

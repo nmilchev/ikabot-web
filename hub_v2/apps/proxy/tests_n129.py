@@ -79,7 +79,7 @@ class PlatformProxiesTests(TestCase):
         self.assertNotIn("10.0.0.1:", page)                                     # the platform's pool is not theirs
         self.assertNotIn("segredo", page)
 
-    def test_the_add_on_needs_a_subscription_and_lends_3_exclusive_proxies(self):
+    def test_the_add_on_needs_a_subscription_and_lends_one_exclusive_proxy_then_more_on_demand(self):
         # N-203: during the free trial they are free; after it, a subscription (or the administrator's courtesy)
         BillingAccount.objects.filter(pk=account_for(self.org).pk).update(trial_ends_at=timezone.now() - timedelta(days=1))
         self.client.post("/organizacao/proxies/", {"action": "addon", "account": str(self.account.pk), "on": "1"})
@@ -88,12 +88,12 @@ class PlatformProxiesTests(TestCase):
         with patch("apps.billing.asaas.update_subscription_value") as update:
             self.client.post("/organizacao/proxies/", {"action": "addon", "account": str(self.account.pk), "on": "1"})
         lent = list(ProxyProfile._base_manager.filter(lent_to=self.account))
-        self.assertEqual(len(lent), 3)
+        self.assertEqual(len(lent), 1)                                          # N-327: one; the others on demand
         self.assertTrue(all(p.organization_id == self.org.pk for p in lent))
-        self.assertEqual(AccountProxyReservation._base_manager.filter(account=self.account).count(), 3)
+        self.assertEqual(AccountProxyReservation._base_manager.filter(account=self.account).count(), 1)
         self.assertEqual(update.call_args.args[1], Decimal("29.90") + Decimal("4.90"))
         self.node.refresh_from_db()
-        self.assertIn(self.node.proxy, [p.proxy_url for p in lent])               # the node uses one of the 3
+        self.assertIn(self.node.proxy, [p.proxy_url for p in lent])               # the node uses the account's own
         # the customer's agent asks for its lobby proxies: exactly these, never another one of the pool
         from apps.orgs import scope
         from apps.proxy.services import reserve_lobby_proxies
@@ -101,6 +101,14 @@ class PlatformProxiesTests(TestCase):
         token = scope.activate(self.org)
         try:
             self.assertEqual({p.pk for p in reserve_lobby_proxies(account=self.account)}, {p.pk for p in lent})
+            # the agent could not log in through it, and the hub's test fails too: a second one is lent
+            self.account.refresh_from_db()
+            with patch("apps.proxy.services.test_proxy", return_value={"success": False}):
+                second = reserve_lobby_proxies(account=self.account, failed=[lent[0].proxy_url])
+            self.assertEqual(len(second), 1)
+            self.assertNotEqual(second[0].pk, lent[0].pk)
+            self.assertEqual(second[0].lent_to_id, self.account.pk)
+            self.assertEqual(AccountProxyReservation._base_manager.filter(account=self.account).count(), 2)
         finally:
             scope.deactivate(token)
 
@@ -117,7 +125,7 @@ class PlatformProxiesTests(TestCase):
         self.account.refresh_from_db()
         self.assertGreater(self.account.platform_proxies_ends_at, timezone.now() + timedelta(days=45))   # through the next period
         platform.end_due(now=timezone.now() + timedelta(days=21))
-        self.assertEqual(ProxyProfile._base_manager.filter(lent_to=self.account).count(), 3)          # still theirs
+        self.assertEqual(ProxyProfile._base_manager.filter(lent_to=self.account).count(), 1)          # still theirs
         platform.end_due(now=timezone.now() + timedelta(days=60))
         self.assertFalse(ProxyProfile._base_manager.filter(lent_to=self.account).exists())
         self.assertFalse(AccountProxyReservation._base_manager.filter(account=self.account).exists())
@@ -164,12 +172,12 @@ class PlatformProxiesTests(TestCase):
         with patch("apps.billing.asaas.update_subscription_value"):
             self.client.post("/organizacao/proxies/", {"action": "addon", "account": str(self.account.pk), "on": "1"})
         victim = ProxyProfile._base_manager.filter(lent_to=self.account).first()
-        ProxyProfile._base_manager.filter(lent_to=self.account).update(active=False)        # all three gone
+        ProxyProfile._base_manager.filter(lent_to=self.account).update(active=False)        # the only one gone
         maintenance._heal_accounts({"accounts_replaced": [], "without_proxy": [], "nodes_replaced": []})
         victim.refresh_from_db()
         self.assertIsNone(victim.lent_to_id)
         self.assertEqual(victim.organization_id, self.platform.pk)
-        self.assertEqual(ProxyProfile._base_manager.filter(lent_to=self.account, active=True).count(), 3)
+        self.assertEqual(ProxyProfile._base_manager.filter(lent_to=self.account, active=True).count(), 1)   # one again
 
 
 @override_settings(ASAAS_API_KEY="k", ASAAS_SANDBOX=True)
@@ -178,7 +186,7 @@ class CancelAndUnpaidTests(PlatformProxiesTests):
         self._subscribe()
         with patch("apps.billing.asaas.update_subscription_value"):
             self.client.post("/organizacao/proxies/", {"action": "addon", "account": str(self.account.pk), "on": "1"})
-        self.assertEqual(ProxyProfile._base_manager.filter(lent_to=self.account).count(), 3)
+        self.assertEqual(ProxyProfile._base_manager.filter(lent_to=self.account).count(), 1)
 
     def test_canceling_ends_the_add_ons_with_the_paid_period(self):
         self._with_addon()
@@ -205,4 +213,4 @@ class CancelAndUnpaidTests(PlatformProxiesTests):
         with patch("apps.billing.asaas.update_subscription_value"), patch("apps.billing.services._notify"):
             handle_event({"id": "evt_pay", "event": "PAYMENT_RECEIVED",
                           "payment": {"object": "payment", "id": "pay_1", "subscription": "sub_1", "dueDate": timezone.localdate().isoformat()}})
-        self.assertEqual(ProxyProfile._base_manager.filter(lent_to=self.account).count(), 3)
+        self.assertEqual(ProxyProfile._base_manager.filter(lent_to=self.account).count(), 1)

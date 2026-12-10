@@ -67,8 +67,10 @@ class _HubStub:
         self.clear_calls = []
         self.proxy_cooldown_calls = []
         self.login_400_calls = []
+        self.failed_reports = []
 
-    def reserve_lobby_proxies(self, *, account_id, limit=3):
+    def reserve_lobby_proxies(self, *, account_id, limit=3, failed=None):
+        self.failed_reports.append(list(failed or []))
         return {
             "ok": True,
             "account_id": account_id,
@@ -89,6 +91,18 @@ class _HubStub:
     def record_login_400(self, *, game_account_id, reason=""):
         self.login_400_calls.append((game_account_id, reason))
         return {"blocked_until": "", "backoff_hours": 1, "reason": reason}
+
+
+class _OnDemandHubStub(_HubStub):
+    """N-327: one proxy at first; the next one only after the one in use is reported."""
+
+    def reserve_lobby_proxies(self, *, account_id, limit=3, failed=None):
+        self.failed_reports.append(list(failed or []))
+        self.attached = getattr(self, "attached", 1)
+        if failed and failed[-1] == self._proxies[self.attached - 1] and self.attached < 3:
+            self.attached += 1
+        usable = [p for p in self._proxies[:self.attached] if p not in sum(self.failed_reports, [])]
+        return {"ok": True, "account_id": account_id, "proxies": [{"proxy_url": p} for p in usable]}
 
 
 class GameSessionServiceProxyFailoverTests(unittest.TestCase):
@@ -184,6 +198,34 @@ class GameSessionServiceProxyFailoverTests(unittest.TestCase):
 
         self.assertEqual(len(service.hub.proxy_cooldown_calls), 1)
         self.assertEqual(service.hub.login_400_calls, [])
+
+
+class OnDemandProxyTests(unittest.TestCase):
+    """N-327: the agent reports the lobby proxy it could not log in through and tries the one the hub attaches."""
+
+    def _creds(self):
+        return {"server": "s61-br", "email": "user@example.com", "password": "secret", "gf_token": "", "lobby_account_id": 123}
+
+    def test_a_failed_proxy_is_reported_and_the_new_one_is_tried_before_the_default(self):
+        hub = _OnDemandHubStub(["http://p1", "http://p2", "http://p3"])
+        service = GameSessionService(SessionManager(), hub, proxy_url="http://default-proxy")
+        _FakeClient.behavior_by_proxy = {
+            "http://p1": LoginError("Falha ao conectar ao lobby: Max retries exceeded (Caused by ProxyError('Tunnel connection failed: 502 Bad Gateway'))"),
+            "http://p2": "ok",
+        }
+        with patch("sessions.game_session_service.GameClient", _FakeClient):
+            client = service.get_or_login_game_client(account_id="acc-1", game_account_id="ga-1", creds=self._creds())
+        self.assertEqual(client.proxy_url, "http://p2")
+        self.assertEqual(hub.failed_reports, [[], ["http://p1"]])
+
+    def test_the_default_proxy_failing_is_not_reported_to_the_hub(self):
+        hub = _OnDemandHubStub([])
+        service = GameSessionService(SessionManager(), hub, proxy_url="http://default-proxy")
+        _FakeClient.behavior_by_proxy = {"http://default-proxy": requests.ConnectTimeout("timed out")}
+        with patch("sessions.game_session_service.GameClient", _FakeClient):
+            with self.assertRaises(LoginCooldownActive):
+                service.get_or_login_game_client(account_id="acc-1", game_account_id="ga-1", creds=self._creds())
+        self.assertEqual(hub.failed_reports, [[]])
 
 
 if __name__ == "__main__":

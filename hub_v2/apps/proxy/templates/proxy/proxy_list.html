@@ -152,7 +152,7 @@
 
 {% if lobby_cards %}
 <div class="px-card">
-  <h3><i class="bi bi-diagram-3"></i> Por lobby <small>novo proxy só quando nenhum dos reservados funciona</small></h3>
+  <h3><i class="bi bi-diagram-3"></i> Por lobby <small>1 por lobby; o 2º e o 3º só quando o anterior falha</small></h3>
   <div class="px-slots">
     {% for card in lobby_cards %}
     <div class="px-slot">

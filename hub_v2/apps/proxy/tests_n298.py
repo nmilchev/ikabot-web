@@ -307,3 +307,75 @@ class PreviewTests(TestCase):
         out.mkdir(exist_ok=True)
         (out / "real.html").write_text(self.client.get("/proxy/").content.decode(), encoding="utf-8")
         (out / "org.html").write_text(self.client.get("/organizacao/proxies/").content.decode(), encoding="utf-8")
+
+
+class OnDemandProxiesTests(TestCase):
+    """N-327: a lobby starts with one proxy; the second and third come only on demand, and stay its own."""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        from apps.accounts.models import Account, Node
+        from apps.orgs.services import default_organization
+        from apps.proxy.models import ProxyProfile
+
+        cache.clear()
+        org = default_organization()
+        self.account = Account._base_manager.create(node=Node.objects.create(name="no-n327"), label="Lobby", email="l@example.com",
+                                                    password_enc="x", organization=org)
+        self.other = Account._base_manager.create(node=Node.objects.create(name="no-n327-b"), label="Outro", email="o@example.com",
+                                                  password_enc="x", organization=org)
+        self.pool = [ProxyProfile._base_manager.create(organization=org, address=f"10.9.0.{i}", port=8000 + i, active=True,
+                                                       last_test_status=True, last_test_latency_ms=i) for i in range(1, 6)]
+
+    def _ask(self, failed=None, test_ok=False):
+        from unittest.mock import patch
+
+        from apps.proxy.services import reserve_lobby_proxies
+
+        with patch("apps.proxy.services.test_proxy", return_value={"success": test_ok}):
+            return reserve_lobby_proxies(account=self.account, failed=failed)
+
+    def _reserved(self):
+        from apps.proxy.models import AccountProxyReservation
+
+        return list(AccountProxyReservation._base_manager.filter(account=self.account).values_list("proxy_profile_id", flat=True))
+
+    def test_one_at_first_and_asking_again_does_not_add(self):
+        first = self._ask()
+        self.assertEqual(len(first), 1)
+        self.assertEqual(len(self._ask()), 1)
+        self.assertEqual(len(self._reserved()), 1)
+
+    def test_a_failure_the_hub_confirms_attaches_the_next_one_and_the_first_stays(self):
+        first = self._ask()[0]
+        now = self._ask(failed=[first.proxy_url])
+        self.assertEqual(len(now), 1)
+        self.assertNotEqual(now[0].pk, first.pk)
+        self.assertEqual(set(self._reserved()), {first.pk, now[0].pk})          # attached, never handed to another
+        first.refresh_from_db()
+        self.assertEqual(first.owner_account_id, self.account.pk)
+
+    def test_a_failure_the_hub_does_not_see_needs_a_second_report(self):
+        first = self._ask()[0]
+        self.assertEqual([p.pk for p in self._ask(failed=[first.proxy_url], test_ok=True)], [first.pk])
+        self.assertEqual(len(self._reserved()), 1)
+        second = self._ask(failed=[first.proxy_url], test_ok=True)
+        self.assertNotEqual(second[0].pk, first.pk)
+        self.assertEqual(len(self._reserved()), 2)
+
+    def test_never_more_than_three_and_never_another_lobbys_proxy(self):
+        from apps.proxy.models import AccountProxyReservation
+
+        AccountProxyReservation._base_manager.create(account=self.other, proxy_profile=self.pool[0])
+        for _ in range(5):
+            current = self._ask()
+            self._ask(failed=[p.proxy_url for p in current])
+        reserved = self._reserved()
+        self.assertEqual(len(reserved), 3)
+        self.assertNotIn(self.pool[0].pk, reserved)
+
+    def test_a_report_about_a_proxy_that_is_not_the_lobbys_is_ignored(self):
+        self._ask()
+        self._ask(failed=[self.pool[4].proxy_url])
+        self.assertEqual(len(self._reserved()), 1)

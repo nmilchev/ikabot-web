@@ -285,8 +285,17 @@ def _point_node_to_proxy(account, node) -> None:
         return
     proxy = ProxyProfile._base_manager.filter(
         account_reservation__account=account, active=True, last_test_status=True, assigned_node__isnull=True).first()
-    if proxy is None:
-        return
+    if proxy is None:                              # N-327: the new node is the demand for one more (up to 3)
+        from apps.proxy.services import attach_one
+
+        attach_one(account)
+        if ProxyProfile._base_manager.filter(assigned_node=node).exists():   # lending already pointed the node at it
+            node.refresh_from_db(fields=["proxy"])
+            return
+        proxy = ProxyProfile._base_manager.filter(
+            account_reservation__account=account, active=True, last_test_status=True, assigned_node__isnull=True).first()
+        if proxy is None:
+            return
     proxy.assigned_node = node
     proxy.save(update_fields=["assigned_node"])
     node.proxy = proxy.proxy_url

@@ -98,18 +98,78 @@ def test_proxy(proxy_profile) -> dict:
     return result
 
 
-def reserve_lobby_proxies(*, account, limit: int = MAX_LOBBY_PROXIES_PER_ACCOUNT) -> list:
+FAILED_REPORT_WINDOW = 6 * 3600     # N-327: a proxy the agent reports twice in this window counts as failing
+
+
+def _confirm_failed(account, failed_urls) -> set:
+    """N-327: proxies of this lobby the agent could not log in through. One counts as failing when the hub's own
+    test fails too, or when the agent reports it a second time within 6 h (the game may refuse what an IP check
+    accepts). Returns the ids that count as failing now."""
+    from django.core.cache import cache
+
+    from .models import AccountProxyReservation
+
+    wanted = {str(url or "").strip() for url in failed_urls or [] if str(url or "").strip()}
+    if not wanted:
+        return set()
+    confirmed = set()
+    for reservation in AccountProxyReservation._base_manager.filter(account=account).select_related("proxy_profile"):
+        proxy = reservation.proxy_profile
+        if proxy.proxy_url not in wanted:
+            continue                            # only this lobby's own proxies; anything else is ignored
+        if not test_proxy(proxy)["success"]:
+            confirmed.add(proxy.pk)
+            continue
+        key = f"proxy_failed_report:{account.pk}:{proxy.pk}"
+        if cache.add(key, 1, FAILED_REPORT_WINDOW):
+            continue                            # first report: the next one in 6 h confirms it
+        cache.delete(key)
+        proxy.last_test_status = False          # the maintenance test brings it back when it works again
+        proxy.last_test_at = timezone.now()
+        proxy.save(update_fields=["last_test_status", "last_test_at"])
+        confirmed.add(proxy.pk)
+    return confirmed
+
+
+def attach_one(account):
+    """N-327: one more proxy for this lobby, on demand (up to 3): its own parked one, a never-used one, or one
+    borrowed from the platform with the add-on. Returns it, or None."""
+    from .models import AccountProxyReservation
+    from .ownership import pick_for_account, reserve
+
+    if AccountProxyReservation._base_manager.filter(account=account).count() >= MAX_LOBBY_PROXIES_PER_ACCOUNT:
+        return None
+    for proxy in pick_for_account(account, 1):
+        if reserve(account, proxy):
+            return proxy
+    if account.platform_proxies and not account.platform_proxies_ends_at:
+        from .platform import lend
+
+        lent = lend(account, 1)
+        return lent[0] if lent else None
+    return None
+
+
+def reserve_lobby_proxies(*, account, limit: int = MAX_LOBBY_PROXIES_PER_ACCOUNT, failed=None) -> list:
     """Return up to ``limit`` stable proxies reserved for one lobby account.
 
-    Existing reservations are reused. N-298: a new one is reserved on demand, only when none of the lobby's
-    proxies works (its own parked ones come back first, then a never-used one), up to 3 at a time. A proxy
-    a lobby used is never handed to another lobby.
+    N-298 / N-327: a lobby starts with one proxy. A second (and a third) is attached only on demand, when none
+    of the lobby's proxies works -- by the hub's test, or because the agent could not log in through it
+    (``failed``: the proxy URLs it reports). Its own parked ones come back first, then a never-used one; a
+    lobby with the platform add-on borrows one from the platform. At most 3, and a proxy a lobby used is
+    never handed to another lobby.
     """
     from .models import AccountProxyReservation
     from .ownership import pick_for_account, reserve
 
     limit = max(1, min(int(limit or MAX_LOBBY_PROXIES_PER_ACCOUNT), MAX_LOBBY_PROXIES_PER_ACCOUNT))
+    failing = _confirm_failed(account, failed)
 
+    def works(reservation):
+        proxy = reservation.proxy_profile
+        return proxy.active and proxy.last_test_status is True and proxy.pk not in failing
+
+    lend_one = False
     with transaction.atomic():
         reservations = list(
             AccountProxyReservation._base_manager.select_for_update()
@@ -117,19 +177,23 @@ def reserve_lobby_proxies(*, account, limit: int = MAX_LOBBY_PROXIES_PER_ACCOUNT
             .select_related("proxy_profile")
             .order_by("created_at", "proxy_profile__address")
         )
-        working = [r for r in reservations if r.proxy_profile.active and r.proxy_profile.last_test_status is True]
-        if not working and len(reservations) < MAX_LOBBY_PROXIES_PER_ACCOUNT:
+        if not any(works(r) for r in reservations) and len(reservations) < MAX_LOBBY_PROXIES_PER_ACCOUNT:
+            picked = False
             for proxy in pick_for_account(account, 1):
                 if reserve(account, proxy):
                     reservations.append(AccountProxyReservation._base_manager.get(proxy_profile=proxy))
+                    picked = True
+            lend_one = not picked and account.platform_proxies and not account.platform_proxies_ends_at
+    if lend_one:
+        from .platform import lend
+
+        for proxy in lend(account, 1):
+            reservations.append(AccountProxyReservation._base_manager.select_related("proxy_profile").get(proxy_profile=proxy))
+    if failing:
+        logger.warning("Proxy on demand: account %s reported %d failing proxy(s), now has %d", account.pk, len(failing), len(reservations))
 
     reservations.sort(key=lambda item: (item.created_at, item.proxy_profile.address))
-    usable = [
-        reservation.proxy_profile
-        for reservation in reservations[:limit]
-        if reservation.proxy_profile.active and reservation.proxy_profile.last_test_status is True
-    ]
-    return usable
+    return [reservation.proxy_profile for reservation in reservations if works(reservation)][:limit]
 
 
 def _platform_organization_id():

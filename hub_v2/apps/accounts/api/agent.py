@@ -401,7 +401,10 @@ class AccountLobbyProxiesView(APIView):
         except Exception:
             limit = 3
 
-        proxies = reserve_lobby_proxies(account=account, limit=limit)
+        failed = request.data.get("failed") or []                  # N-327: proxies the agent could not log in through
+        if not isinstance(failed, list):
+            failed = []
+        proxies = reserve_lobby_proxies(account=account, limit=limit, failed=[str(item) for item in failed[:3]])
         payload = []
         for proxy in proxies:
             payload.append({
