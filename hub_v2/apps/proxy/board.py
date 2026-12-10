@@ -37,6 +37,13 @@ def _merge(periods: list) -> list:
     return merged
 
 
+def _quota(quota: dict) -> dict:
+    """N-328: the month's Webshare replacements, with the period's end as a date."""
+    from .replacement import _parse
+
+    return {**quota, "until": _parse(quota.get("until"))} if quota else {}
+
+
 def board_context(*, tab="all", org="", lobby="", full=False, now=None) -> dict:
     from apps.accounts.models import Account, GameAccount
     from apps.diplomacy.models import ExitIPRecord
@@ -231,9 +238,14 @@ def board_context(*, tab="all", org="", lobby="", full=False, now=None) -> dict:
 
     # proxies more than one lobby went through
     alerts = []
+    from .replacement import month_summary
+
+    replacements = month_summary(now)
     for row in rows:
         if row["lobbies"] < 2:
             continue
+        if row["proxy"].pk in replacements["replaced_ids"] and not row["proxy"].active:
+            continue                            # N-328: Webshare replaced it; the address left the list
         people = sorted(row["users"], key=lambda a: row["spans"].get(a, (now, now))[0])
         alerts.append({
             "row": row,
@@ -259,4 +271,6 @@ def board_context(*, tab="all", org="", lobby="", full=False, now=None) -> dict:
             "replaced": len(result.get("nodes_replaced") or []) + len(result.get("accounts_replaced") or []),
             "without": result.get("without_proxy") or [],
         },
+        "webshare_quota": _quota(result.get("webshare_quota") or {}),
+        "replacements_held": (result.get("replacements") or {}).get("held", ""),
     }

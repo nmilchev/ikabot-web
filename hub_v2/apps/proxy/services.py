@@ -119,6 +119,7 @@ def _confirm_failed(account, failed_urls) -> set:
             continue                            # only this lobby's own proxies; anything else is ignored
         if not test_proxy(proxy)["success"]:
             confirmed.add(proxy.pk)
+            _queue_replacement(proxy, account)
             continue
         key = f"proxy_failed_report:{account.pk}:{proxy.pk}"
         if cache.add(key, 1, FAILED_REPORT_WINDOW):
@@ -128,7 +129,19 @@ def _confirm_failed(account, failed_urls) -> set:
         proxy.last_test_at = timezone.now()
         proxy.save(update_fields=["last_test_status", "last_test_at"])
         confirmed.add(proxy.pk)
+        _queue_replacement(proxy, account)
     return confirmed
+
+
+def _queue_replacement(proxy, account) -> None:
+    """N-328: a lobby proxy that failed goes in line for Webshare to replace (it never goes to another lobby)."""
+    try:
+        from .models import ProxyReplacement
+        from .replacement import queue
+
+        queue(proxy, reason=ProxyReplacement.LOGIN, account=account)
+    except Exception:  # noqa: BLE001 - the lobby gets its next proxy regardless
+        logger.warning("Replacement not queued for proxy %s", proxy.pk, exc_info=True)
 
 
 def attach_one(account):

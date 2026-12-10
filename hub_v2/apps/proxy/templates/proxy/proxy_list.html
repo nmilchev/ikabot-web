@@ -82,7 +82,7 @@
 <div class="px-head ik-responsive-header">
   <div>
     <h1>Proxies</h1>
-    <p>{% if proxy_maintenance.at %}Verificação automática: {{ proxy_maintenance.at|date:"d/m H:i" }} ({{ proxy_maintenance.passed }} de {{ proxy_maintenance.tested }} ok{% if proxy_maintenance.replaced %}, {{ proxy_maintenance.replaced }} troca{{ proxy_maintenance.replaced|pluralize }}{% endif %}){% if proxy_maintenance.without %} &middot; <span style="color: var(--ik-bad);">sem proxy livre para: {{ proxy_maintenance.without|join:", " }}</span>{% endif %}{% else %}a verificação automática ainda não rodou{% endif %}</p>
+    <p>{% if proxy_maintenance.at %}Verificação automática: {{ proxy_maintenance.at|date:"d/m H:i" }} ({{ proxy_maintenance.passed }} de {{ proxy_maintenance.tested }} ok{% if proxy_maintenance.replaced %}, {{ proxy_maintenance.replaced }} troca{{ proxy_maintenance.replaced|pluralize }}{% endif %}){% if proxy_maintenance.without %} &middot; <span style="color: var(--ik-bad);">sem proxy livre para: {{ proxy_maintenance.without|join:", " }}</span>{% endif %}{% else %}a verificação automática ainda não rodou{% endif %}{% if webshare_quota.total %} &middot; substituições Webshare: {{ webshare_quota.used }} de {{ webshare_quota.total }} usadas{% if webshare_quota.until %} até {{ webshare_quota.until|date:"d/m" }}{% endif %}{% endif %}</p>
   </div>
   <div class="px-acts ik-responsive-actions">
     <div x-data="{ filterOpen: false }" class="relative">

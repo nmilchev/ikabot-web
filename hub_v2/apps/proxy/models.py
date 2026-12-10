@@ -172,3 +172,31 @@ class ProxyPeriod(models.Model):
 
     def __str__(self):
         return f"{self.proxy_label} {self.address} {self.state} {self.account_label or self.node_label}"
+
+
+class ProxyReplacement(TimestampModel):
+    """N-328: a proxy the hub asked Webshare to replace (or one replaced by hand, kept for the month's count).
+
+    queued: waiting for the maintenance run (and the month's allowance); requested: Webshare is working on it;
+    completed / failed: its answer. The proxy itself stays its owner's: the new address comes as a new proxy."""
+    QUEUED, REQUESTED, COMPLETED, FAILED, DROPPED = "queued", "requested", "completed", "failed", "dropped"
+    STATES = [(QUEUED, "Na fila"), (REQUESTED, "Pedida"), (COMPLETED, "Concluída"), (FAILED, "Falhou"), (DROPPED, "Desistida")]
+    LOGIN, STUCK, MANUAL = "login", "stuck", "manual"
+    REASONS = [(LOGIN, "Falhou no login do lobby"), (STUCK, "Parado com dono e falhando"), (MANUAL, "Pedida à mão")]
+
+    proxy = models.ForeignKey(ProxyProfile, on_delete=models.SET_NULL, null=True, blank=True, related_name="replacements")
+    proxy_label = models.CharField(max_length=16)
+    address = models.CharField(max_length=255)
+    account = models.ForeignKey("accounts.Account", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    reason = models.CharField(max_length=10, choices=REASONS)
+    state = models.CharField(max_length=10, choices=STATES, default=QUEUED, db_index=True)
+    webshare_id = models.BigIntegerField(null=True, blank=True)
+    error = models.CharField(max_length=200, blank=True, default="")
+    requested_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+
+    def __str__(self) -> str:
+        return f"{self.proxy_label} ({self.get_state_display()})"

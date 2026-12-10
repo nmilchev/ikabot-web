@@ -315,6 +315,12 @@ def run_proxy_maintenance(*, reason: str = "") -> dict:
     healthy_accounts = _heal_accounts(report)
     _clear_proxy_login_blocks(healthy_accounts, report, now)
     try:
+        from .replacement import run as run_replacements
+
+        run_replacements(report, now)           # N-328: Webshare replaces the failed and the stuck ones
+    except Exception:  # noqa: BLE001 - the repair above already happened
+        logger.warning("Proxy replacements failed", exc_info=True)
+    try:
         from .ownership import sweep
 
         sweep(now)                              # N-298: whatever changed without telling (bulk updates)

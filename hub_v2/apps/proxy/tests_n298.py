@@ -379,3 +379,110 @@ class OnDemandProxiesTests(TestCase):
         self._ask()
         self._ask(failed=[self.pool[4].proxy_url])
         self.assertEqual(len(self._reserved()), 1)
+
+
+class WebshareReplacementTests(TestCase):
+    """N-328: Webshare replaces a lobby's failed proxy or a stuck one, within the month's allowance."""
+
+    def setUp(self):
+        from django.core.cache import cache
+
+        from apps.accounts.models import Account, Node
+        from apps.orgs.services import default_organization
+        from apps.proxy.models import AccountProxyReservation, ProxyProfile
+
+        cache.clear()
+        org = default_organization()
+        self.account = Account._base_manager.create(node=Node.objects.create(name="no-n328"), label="Lobby", email="r@example.com",
+                                                    password_enc="x", organization=org)
+        self.proxies = [ProxyProfile._base_manager.create(organization=org, address=f"10.8.0.{i}", port=9000 + i, active=True,
+                                                          last_test_status=True, webshare_id=str(500 + i)) for i in range(1, 5)]
+        AccountProxyReservation._base_manager.create(account=self.account, proxy_profile=self.proxies[0])
+        AccountProxyReservation._base_manager.create(account=self.account, proxy_profile=self.proxies[1])
+
+    def _client(self, available=10):
+        from unittest.mock import MagicMock
+
+        client = MagicMock()
+        client.subscription_plan.return_value = {"id": 7, "proxy_replacements_total": 10, "proxy_replacements_used": 10 - available,
+                                                 "proxy_replacements_available": available,
+                                                 "period_start": "2026-12-10T00:00:00Z", "period_end": "2027-01-09T00:00:00Z"}
+        client.replace_proxies.return_value = {"id": 99, "state": "validating"}
+        client.replacement.return_value = {"id": 99, "state": "completed"}
+        return client
+
+    def _run(self, client):
+        from unittest.mock import patch
+
+        from apps.proxy import replacement
+
+        report = {}
+        with patch("core.webshare.WebshareClient", return_value=client), \
+             patch("apps.settings_app.views._get_encrypted_setting", return_value="k"), \
+             patch("apps.proxy.services.sync_webshare") as sync, patch("time.sleep"):
+            replacement.run(report)
+        return report, sync
+
+    def test_a_failed_lobby_proxy_is_replaced_while_the_lobby_has_another(self):
+        from unittest.mock import patch
+
+        from apps.proxy.models import ProxyReplacement
+        from apps.proxy.services import reserve_lobby_proxies
+
+        with patch("apps.proxy.services.test_proxy", return_value={"success": False}):
+            reserve_lobby_proxies(account=self.account, failed=[self.proxies[0].proxy_url])
+        item = ProxyReplacement._base_manager.get()
+        self.assertEqual((item.reason, item.state, item.account_id), ("login", "queued", self.account.pk))
+        client = self._client()
+        report, sync = self._run(client)
+        client.replace_proxies.assert_called_once_with(["10.8.0.1"], country="BR", plan_id=7)
+        item.refresh_from_db()
+        self.assertEqual(item.state, "completed")
+        sync.assert_called()
+        self.assertEqual(report["webshare_quota"]["available"], 10)
+
+    def test_the_manual_margin_is_always_kept(self):
+        from apps.proxy.models import ProxyReplacement
+        from apps.proxy.replacement import queue
+
+        queue(self.proxies[0], reason=ProxyReplacement.LOGIN, account=self.account)
+        client = self._client(available=3)
+        report, _ = self._run(client)
+        client.replace_proxies.assert_not_called()
+        self.assertIn("margem", report["replacements"]["held"])
+
+    def test_a_node_proxy_and_a_lobbys_only_working_proxy_are_never_replaced(self):
+        from apps.proxy.models import ProxyReplacement
+        from apps.proxy.replacement import queue
+
+        node = self.account.node
+        self.proxies[2].assigned_node = node
+        self.proxies[2].save(update_fields=["assigned_node"])
+        self.assertIsNone(queue(self.proxies[2], reason=ProxyReplacement.STUCK))
+        self.proxies[1].last_test_status = False                    # the lobby's other one fails too
+        self.proxies[1].save(update_fields=["last_test_status"])
+        queue(self.proxies[0], reason=ProxyReplacement.LOGIN, account=self.account)
+        self.proxies[0].last_test_status = True
+        self.proxies[0].save(update_fields=["last_test_status"])
+        ProxyProfile = type(self.proxies[0])
+        ProxyProfile._base_manager.filter(pk=self.proxies[0].pk).update(last_test_status=False)
+        client = self._client()
+        self._run(client)
+        client.replace_proxies.assert_not_called()                  # nothing else works for the lobby: keep it
+
+    def test_a_stuck_proxy_waits_a_day_and_leaves_the_line_if_it_recovers(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from apps.proxy.models import ProxyReplacement
+
+        stuck = self.proxies[3]
+        type(stuck)._base_manager.filter(pk=stuck.pk).update(owner_account=self.account, owned_since=timezone.now(), last_test_status=False)
+        client = self._client()
+        self._run(client)
+        client.replace_proxies.assert_not_called()                  # queued, not a day yet
+        item = ProxyReplacement._base_manager.get(proxy=stuck)
+        type(item)._base_manager.filter(pk=item.pk).update(created_at=timezone.now() - timedelta(hours=25))
+        self._run(client)
+        client.replace_proxies.assert_called_once()
