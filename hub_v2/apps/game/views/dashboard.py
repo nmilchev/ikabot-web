@@ -42,7 +42,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        cache_key = get_dashboard_cache_key(self.request.user.pk)
+        cache_key = get_dashboard_cache_key(self.request.user.pk, getattr(getattr(self.request, "organization", None), "pk", None))
         cached = cache.get(cache_key)
         if cached is not None:
             ctx.update(cached)
@@ -707,7 +707,7 @@ class DashboardHistoryView(LoginRequiredMixin, View):
 
     def get(self, request, *args, **kwargs):
         period = clean_period(request.GET.get("period"))
-        cache_key = f"{get_dashboard_cache_key(request.user.pk)}:history:{period}"
+        cache_key = f"{get_dashboard_cache_key(request.user.pk, getattr(getattr(request, 'organization', None), 'pk', None))}:history:{period}"
         cached = cache.get(cache_key)
         if cached is not None:
             return JsonResponse({"history": cached, "period": period})

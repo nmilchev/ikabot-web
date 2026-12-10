@@ -101,7 +101,11 @@ function gameDashboardModals() {
       const wantedServer = String(this.filterServer || '');
       const wantedCity = this.normalize(this.filterCity);
 
-      return (this.resourceModalData || [])
+      if (!Array.isArray(this.resourceModalData) || !this.resourceModalData.length) {
+        const rows = this.loadResourceData ? this.loadResourceData() : [];   // N-319: the block may have arrived after init
+        if (rows.length || !Array.isArray(this.resourceModalData)) this.resourceModalData = rows;
+      }
+      return this.resourceModalData
         .filter((account) => {
           const matchNode = !wantedNode || String(account.node_id || '') === wantedNode;
           const matchAccount = !wantedAccount || String(account.account_id || '') === wantedAccount;

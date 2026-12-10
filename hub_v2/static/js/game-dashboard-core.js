@@ -61,7 +61,7 @@ function gameDashboard() {
     init() {
       this.historyMap = this.loadHistoryMap();
       this.historyLoaded = Object.keys(this.historyMap || {}).length > 0;
-      this.resourceModalData = this.loadJsonScript('game-dashboard-resource-data');
+      this.resourceModalData = this.loadResourceData();
       this.accountDetailData = this.loadJsonScript('game-dashboard-account-detail-data');
       this.$watch('kpiModal', async (value) => {
         this.syncModalScrollLock(Boolean(value));
@@ -233,6 +233,13 @@ function gameDashboard() {
       this._historyPromise = null;
       await this.ensureHistoryLoaded();
       this.$nextTick(() => this.renderKpiCharts());
+    },
+
+    // N-319: the resource rows are always a list — the KPI cards read them as soon as the page mounts, and
+    // after a navigation inside the hub the data block may not be there yet
+    loadResourceData() {
+      const rows = this.loadJsonScript('game-dashboard-resource-data');
+      return Array.isArray(rows) ? rows : [];
     },
 
     loadJsonScript(id) {
