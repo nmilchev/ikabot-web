@@ -161,38 +161,48 @@ def _parse_duration_seconds(text: str) -> int:
     return total
 
 
+_QUEUE_BLOCK = re.compile(r'<div class="unitConstructionBlock">', re.IGNORECASE)
+_QUEUE_UNIT = re.compile(r'class="army [^"]*\bs(\d+)"[^>]*>\s*</div>\s*<div class="unitcounttextlabel">\s*(\d+)\s*<', re.IGNORECASE)
+_QUEUE_COUNTER = re.compile(r'id="(counter\d+)"[^>]*>([^<]+)<', re.IGNORECASE)
+_QUEUE_COUNTDOWN = re.compile(
+    r"getCountdown\(\{\s*enddate:\s*'(\d+)',\s*currentdate:\s*'(\d+)',(?:\s*startdate:\s*'\d+',)?\s*el:\s*[\"']([\w-]+)[\"']"
+)
+
+
 def _parse_training_queue(html: str, building_type: str) -> list[dict[str, Any]]:
+    """Every unit of every order in the barracks/shipyard queue (N-329).
+
+    The queue holds several orders, one after the other ("(1) Em espera - 04h 08m", "(2) Em espera - 05h 50m"); an
+    order holds several units (Hoplita 300 + Espadachim 180), and ships use the same "army fleet_small" markup as
+    troops. Each order's time is when that order ends, exact from its countdown script: the first order's script
+    points at "unitBuildCountDown", the others' at their own "counterNNN". Only the first order is training now; every
+    order repeats the progress bar markup, so that markup says nothing. One entry per unit of each order.
+    """
+    start = html.find('id="unitConstructionList"')
+    if start < 0:
+        return []
+    end = html.find('<div class="footer">', start)
+    section = html[start:end if end > 0 else len(html)]
+    ends_by_el = {el: max(0, int(enddate) - int(now)) for enddate, now, el in _QUEUE_COUNTDOWN.findall(html)}
     entries: list[dict[str, Any]] = []
-    class_prefix = "fleet" if building_type == "fleet" else "army"
-
-    active_match = re.search(
-        rf'id="unitBuildCountDown">([^<]+)</div>.*?class="{class_prefix} [^"]* s(\d+)".*?'
-        r'class="unitcounttextlabel">(\d+)</div>',
-        html,
-        re.DOTALL | re.IGNORECASE,
-    )
-    if active_match:
-        entries.append({
-            "status": "active",
-            "remaining_text": active_match.group(1).strip(),
-            "remaining_seconds": _parse_duration_seconds(active_match.group(1)),
-            "unit_id": int(active_match.group(2)),
-            "quantity": int(active_match.group(3)),
-        })
-
-    waiting_pattern = re.compile(
-        rf'Em espera\s*-\s*<span[^>]*>([^<]+)</span>.*?class="{class_prefix} [^"]* s(\d+)".*?'
-        r'class="unitcounttextlabel">(\d+)</div>',
-        re.DOTALL | re.IGNORECASE,
-    )
-    for remaining_text, unit_id, quantity in waiting_pattern.findall(html):
-        entries.append({
-            "status": "waiting",
-            "remaining_text": str(remaining_text or "").strip(),
-            "remaining_seconds": _parse_duration_seconds(remaining_text),
-            "unit_id": int(unit_id),
-            "quantity": int(quantity),
-        })
+    for order, block in enumerate(_QUEUE_BLOCK.split(section)[1:], start=1):
+        counter = _QUEUE_COUNTER.search(block)
+        text = counter.group(2).strip() if counter else ""
+        seconds = _parse_duration_seconds(text)
+        exact = ends_by_el.get(counter.group(1)) if counter else None
+        if exact is None and order == 1:
+            exact = ends_by_el.get("unitBuildCountDown")
+        if exact is not None:
+            seconds = exact
+        for unit_id, quantity in _QUEUE_UNIT.findall(block):
+            entries.append({
+                "status": "active" if order == 1 else "waiting",
+                "order": order,
+                "remaining_text": text,
+                "remaining_seconds": seconds,
+                "unit_id": int(unit_id),
+                "quantity": int(quantity),
+            })
     return entries
 
 

@@ -1,0 +1,175 @@
+<div id="unitConstructionList" class="dynamic">
+    <h3 class="header">Construção em espera </h3>
+    <div class="content">
+                        <div class="unitConstructionBlock">
+                    <h4 class="smallFont">
+                        (1) Em espera - <span class="bold red"
+                                                                                      id="counter6730912">04h 08m</span>:
+                    </h4>
+
+                                                <div class="margin10_10_0 running">
+                                <div class="unitProgressBarWrapper">
+                                    <div class="progressbar">
+                                        <div class="bar" id="unitBuildProgress"></div>
+                                    </div>
+                                                                    </div>
+                                <div class="time smallFont"
+                                     id="unitBuildCountDown">04h 08m</div>
+                            </div>
+                            <div class="clearboth"></div>
+                                                    <div class="army_wrapper" title="Hoplita">
+                            <div
+                                class="army army_small normal s303">
+                            </div>
+                            <div class="unitcounttextlabel">300</div>
+                        </div>
+                                                <div class="army_wrapper" title="Espadachim">
+                            <div
+                                class="army army_small normal s302">
+                            </div>
+                            <div class="unitcounttextlabel">180</div>
+                        </div>
+                                            <div class="clearboth"></div>
+                    <div class="centerButton">
+                        <a class="button"
+                           href="javascript:createAbortPopup(6730912, 'army');">Abortar</a>
+                    </div>
+                </div>
+                                <div class="unitConstructionBlock">
+                    <h4 class="smallFont">
+                        (2) Em espera - <span class="bold red"
+                                                                                      id="counter6731157">05h 50m</span>:
+                    </h4>
+
+                                                <div class="margin10_10_0 running">
+                                <div class="unitProgressBarWrapper">
+                                    <div class="progressbar">
+                                        <div class="bar" id="unitBuildProgress"></div>
+                                    </div>
+                                                                    </div>
+                                <div class="time smallFont"
+                                     id="unitBuildCountDown">05h 50m</div>
+                            </div>
+                            <div class="clearboth"></div>
+                                                    <div class="army_wrapper" title="Hoplita">
+                            <div
+                                class="army army_small normal s303">
+                            </div>
+                            <div class="unitcounttextlabel">30</div>
+                        </div>
+                                                <div class="army_wrapper" title="Gigante a Vapor">
+                            <div
+                                class="army army_small normal s308">
+                            </div>
+                            <div class="unitcounttextlabel">30</div>
+                        </div>
+                                                <script type="text/javascript">
+                            $(document).ready(function () {
+                                getCountdown({
+                                    enddate: '1796964877',
+                                    currentdate: '1796943820',
+                                    el: "counter6731157",
+                                    timeoutAjaxRequest: '?view=' + ikariam.templateView.id +
+                                        "&cityId=98022&position=9"
+                                });
+                            });
+                        </script>
+                                        <div class="clearboth"></div>
+                    <div class="centerButton">
+                        <a class="button"
+                           href="javascript:createAbortPopup(6731157, 'army');">Abortar</a>
+                    </div>
+                </div>
+                    </div>
+    <div class="footer"></div>
+</div>
+<script type="text/javascript">
+
+    $(document).ready(function () {
+        getCountdown({
+            enddate: '1796958701',
+            currentdate: '1796943820',
+            startdate: '1796942311',
+            el: 'unitBuildCountDown',
+            timeoutAjaxRequest: '?view=' + ikariam.templateView.id +
+                "&cityId=98022&position=9",
+            progressBar: '#unitBuildProgress'
+        });
+    });
+
+    function createAbortPopup(eventId, armyType) {
+        let target = armyType === 'spy' ?
+            '?action=Espionage&function=abortSpyTraining&cityId=98022&eid=' + eventId +
+            '&actionRequest=REDACTED&position=9' :
+            '?action=CityScreen&function=abortMilitaryConstruction&cityId=98022&actionRequest=REDACTED&position=9&eid=' + eventId + '&type=' + armyType;
+
+        ikariam.createPopup("abortPopup", '',
+            ['Tem certeza que quer cancelar a construção deste edifício? Perderá todos os recursos que investiu!',
+                target,
+                'Sim', 'Abortar'], 1);
+    }
+
+    function recruitmentSpeedUpCall() {
+        var selectedValue = $('.js_reduceItemSelect').val();
+        var inventory = [];
+        if (parseInt(selectedValue) === 0 || !inventory[selectedValue]) {
+            return;
+        }
+        var url = inventory[selectedValue]['activationUrl'];
+        ajaxHandlerCall(url);
+    }
+</script>
+<div id="mainview">
+    <div id="buildUnits">
+        <div class="buildingDescription">
+            <h1>Quartel</h1>
+                            <p>No Quartel, os jovens mais tempestuosos são convertidos em hábeis lutadores. Os teus soldados sabem usar espadas, lanças e catapultas e também conseguem conduzir as mais poderosas máquinas de guerra.
+
+Quanto maior for o Quartel, mais rapidamente as tropas são instruídas. O tempo de treino mínimo das unidades é de 1 segundo por cada unidade e 10 segundos por cada ordem de treino</p>
+                    </div>
+
+        <div class="notices" id="js_barracksOccupyNotice">
+            <div class="warning red_box">
+                <h5>Desvantagem da ocupação</h5>
+                <p>Esta cidade foi ocupada por tropas forasteiras. Novas unidades só podem ser treinadas pelo dobro do custo!</p>
+            </div>
+        </div>
+
+        <form onsubmit="ajaxHandlerCallFromForm(this);return false;" id="buildForm" action="index.php" method="POST">
+            <input type=hidden name="action" value="BuildUnits"/>
+            <input type="hidden" name="actionRequest" value="REDACTED"/>
+            <input type=hidden name="cityId" value="98022"/>
+            <input type=hidden name="position" value="9"/>
+
+            <div class="contentBox01h" id="selected_units">
+                <h3 class="header">Unidades previstas para formação</h3>
+                <div class="content">
+                    <p id="js_noUnitsSelected"
+                       class="bold center margin10 red unit_selection_spacer">Não foram escolhidas unidades</p>
+                    <div id="js_unitCountIcons" class="left margin10"></div>
+                    <div class="divider clearfloat"></div>
+                    <div id="cost_wrapper">
+                        <div id="accumulatedUnitCosts"></div>
+                        <div id="button_purchase"><input class="button" title="" type="submit" id="button_recruit"
+                                                         value="recrutar"></div>
+                    </div>
+                </div>
+                <div class="footer"></div>
+            </div>
+
+                            <div class="contentBox01h" id="premium_btn">
+                    <h3 class="header">Pacote de População</h3>
+                    <div class="content">
+                        <div class="contentBoxIcon premiumCitizens"></div>
+                        <table class="table01">
+                            <tr>
+                                <td>
+                                    <div class="premiumOffer">
+                                                <div id="js_citizensPremiumOffer">
+            <div class="offerBox">
+                <div class="offerWrapper">
+                    <div class="offer">
+                        <div class="offerIcon"></div>
+                                                    <div class="tooltip">
+                                <span class="textLabel"></span>
+             

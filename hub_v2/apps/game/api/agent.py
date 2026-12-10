@@ -153,6 +153,10 @@ class UpdateSnapshotView(APIView):
         # check_status payload does not include them.
         if "unit_improvements" not in base_snapshot and existing_base_snapshot.get("unit_improvements"):
             base_snapshot["unit_improvements"] = existing_base_snapshot["unit_improvements"]
+        # N-329: the barracks/shipyard queues come only from the training jobs (the military view has no queue)
+        for key in ("training_queue_troops", "training_queue_fleet"):
+            if key not in base_snapshot and existing_base_snapshot.get(key):
+                base_snapshot[key] = existing_base_snapshot[key]
 
         # Upsert current snapshot
         snapshot, created = AccountSnapshot.objects.update_or_create(

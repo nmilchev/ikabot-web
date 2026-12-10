@@ -762,7 +762,28 @@
     {# Production tab removed — finance/production info is in header tooltips and city tooltips #}
 
     {# ══ TAB: Military ══ #}
-    <div x-show="tab==='military'" x-transition>
+    {# N-329: under each count, what trains (+), arrives (↘) and leaves (↗); the hover card lists each order and move with its clock #}
+    <div x-show="tab==='military'" x-transition
+         x-data="{ mt: null, mtX: 0, mtY: 0, nowSec: Math.floor(Date.now()/1000),
+           live(list) { return (list || []).filter(o => !o.e || o.e > this.nowSec); },
+           sumLive(list) { return this.live(list).reduce((a, o) => a + o.q, 0); },
+           fmtN(n) { return new Intl.NumberFormat('pt-BR').format(n); },
+           eta(e) {
+             if (!e) return 'carregando';
+             let s = e - this.nowSec; if (s <= 0) return 'chegou';
+             if (s < 60) return s + 's';
+             let m = Math.ceil(s / 60); if (m < 60) return m + 'm';
+             let h = Math.floor(m / 60); m = m % 60;
+             return h < 24 ? h + 'h' + String(m).padStart(2, '0') : Math.floor(h / 24) + 'd' + String(h % 24).padStart(2, '0') + 'h';
+           },
+           showMT(ev, d) {
+             this.mt = d;
+             const r = ev.target.closest('td').getBoundingClientRect();
+             this.mtX = Math.max(8, Math.min(r.left - 120, window.innerWidth - 280));
+             this.mtY = r.bottom + 4;
+           },
+           hideMT() { this.mt = null; } }"
+         x-init="setInterval(() => { nowSec = Math.floor(Date.now()/1000); }, 1000)">
       {% if card.troops or card.ships or card.cities %}
       <div class="gm-tab">
         {# the two totals, like the panel's summary cards #}
@@ -772,7 +793,7 @@
             <div class="min-w-0">
               <p class="gm-stat-l">Tropas</p>
               <p class="gm-stat-v">{{ card.troop_total|intcomma }}</p>
-              <p class="gm-stat-s">{% if card.transit.troops %}{{ card.garrison_troops|intcomma }} nas cidades · {{ card.transit.troops|intcomma }} em trânsito{% endif %}</p>
+              <p class="gm-stat-s">{% if card.transit.troops %}{{ card.garrison_troops|intcomma }} nas cidades · {{ card.transit.troops|intcomma }} em trânsito{% endif %}{% if card.troops_training %}{% if card.transit.troops %} · {% endif %}+{{ card.troops_training|intcomma }} em treino{% endif %}</p>
             </div>
           </div>
           <div class="gm-stat" style="--gm-c: var(--ik-sea); --gm-soft: rgba(79,134,185,.12);">
@@ -780,7 +801,7 @@
             <div class="min-w-0">
               <p class="gm-stat-l">Frotas</p>
               <p class="gm-stat-v">{{ card.ship_total|intcomma }}</p>
-              <p class="gm-stat-s">{% if card.transit.ships %}{{ card.garrison_ships|intcomma }} nas cidades · {{ card.transit.ships|intcomma }} em trânsito{% endif %}</p>
+              <p class="gm-stat-s">{% if card.transit.ships %}{{ card.garrison_ships|intcomma }} nas cidades · {{ card.transit.ships|intcomma }} em trânsito{% endif %}{% if card.ships_training %}{% if card.transit.ships %} · {% endif %}+{{ card.ships_training|intcomma }} em treino{% endif %}</p>
             </div>
           </div>
         </div>
@@ -867,18 +888,23 @@
                     {% if forloop.first %}<span class="gm-city ik-pv">{{ city.name|default:"Cidade" }}</span>{% if city.x and city.y %} <span class="gm-xy ik-pv">[{{ city.x }}:{{ city.y }}]</span>{% endif %}{% endif %}
                     {% if row.kind == 'enemy' %}<span class="gm-enemy"><i class="bi bi-flag-fill"></i> {{ row.label }}{% if row.owner_name %}: {{ row.owner_name }}{% endif %}</span>{% endif %}
                   </td>
-                  {% for count in row.counts %}
-                  <td>{% if count %}{{ count|intcomma }}{% else %}<span class="z">·</span>{% endif %}</td>
-                  {% endfor %}
+                  {% for cell in row.cells %}{% include "game/partials/military_cell.html" %}{% endfor %}
                   <td class="t">{{ row.total|intcomma }}</td>
                 </tr>
                 {% endfor %}
+                {% endfor %}
+                {% for row in card.troop_away %}
+                <tr class="away">
+                  <td class="l"><span class="gm-away"><i class="bi bi-arrow-right"></i> <span class="ik-pv">{{ row.name }}</span>{% if row.player %} · <span class="ik-pv">{{ row.player }}</span>{% endif %}</span></td>
+                  {% for cell in row.cells %}{% include "game/partials/military_cell.html" %}{% endfor %}
+                  <td class="t"><span class="gm-marks"><b class="i">↘{{ row.total|intcomma }}</b></span></td>
+                </tr>
                 {% endfor %}
               </tbody>
               <tfoot>
                 <tr>
                   <td class="l">Total</td>
-                  {% for unit in card.troop_columns %}<td>{{ unit.total|intcomma }}</td>{% endfor %}
+                  {% for unit in card.troop_columns %}<td>{{ unit.total|intcomma }}{% if unit.training %}<span class="gm-marks"><b class="t">+{{ unit.training|intcomma }}</b></span>{% endif %}</td>{% endfor %}
                   <td class="t">{{ card.troop_display_total|intcomma }}</td>
                 </tr>
               </tfoot>
@@ -911,18 +937,23 @@
                     {% if forloop.first %}<span class="gm-city ik-pv">{{ city.name|default:"Cidade" }}</span>{% if city.x and city.y %} <span class="gm-xy ik-pv">[{{ city.x }}:{{ city.y }}]</span>{% endif %}{% endif %}
                     {% if row.kind == 'enemy' %}<span class="gm-enemy"><i class="bi bi-anchor"></i> {{ row.label }}{% if row.owner_name %}: {{ row.owner_name }}{% endif %}</span>{% endif %}
                   </td>
-                  {% for count in row.counts %}
-                  <td>{% if count %}{{ count|intcomma }}{% else %}<span class="z">·</span>{% endif %}</td>
-                  {% endfor %}
+                  {% for cell in row.cells %}{% include "game/partials/military_cell.html" %}{% endfor %}
                   <td class="t">{{ row.total|intcomma }}</td>
                 </tr>
                 {% endfor %}
+                {% endfor %}
+                {% for row in card.fleet_away %}
+                <tr class="away">
+                  <td class="l"><span class="gm-away"><i class="bi bi-arrow-right"></i> <span class="ik-pv">{{ row.name }}</span>{% if row.player %} · <span class="ik-pv">{{ row.player }}</span>{% endif %}</span></td>
+                  {% for cell in row.cells %}{% include "game/partials/military_cell.html" %}{% endfor %}
+                  <td class="t"><span class="gm-marks"><b class="i">↘{{ row.total|intcomma }}</b></span></td>
+                </tr>
                 {% endfor %}
               </tbody>
               <tfoot>
                 <tr>
                   <td class="l">Total</td>
-                  {% for unit in card.fleet_columns %}<td>{{ unit.total|intcomma }}</td>{% endfor %}
+                  {% for unit in card.fleet_columns %}<td>{{ unit.total|intcomma }}{% if unit.training %}<span class="gm-marks"><b class="t">+{{ unit.training|intcomma }}</b></span>{% endif %}</td>{% endfor %}
                   <td class="t">{{ card.fleet_display_total|intcomma }}</td>
                 </tr>
               </tfoot>
@@ -938,6 +969,36 @@
         <i class="bi bi-shield"></i> Nenhum dado militar ainda; chega com o próximo Verificar Status
       </div>
       {% endif %}
+      <template x-if="mt">
+        <div class="fixed z-50 w-64 rounded border-2 p-2.5 text-xs shadow-lg gm-mt"
+             :style="`left:${mtX}px;top:${mtY}px;background:#f5e6c8;border-color:#b8976a;`" style="font-family: Arial, sans-serif;">
+          <p class="gm-mt-u" x-text="mt.unit"></p>
+          <template x-if="live(mt.train).length">
+            <div>
+              <p class="gm-mt-h">Em treino</p>
+              <template x-for="(o, i) in live(mt.train)" :key="'t' + i">
+                <div class="gm-mt-r"><b class="t" x-text="'+' + fmtN(o.q)"></b><span x-text="(o.o === 1 ? 'treinando' : 'na fila') + ' · ordem ' + o.o"></span><i x-text="eta(o.e)"></i></div>
+              </template>
+            </div>
+          </template>
+          <template x-if="live(mt.in).length">
+            <div>
+              <p class="gm-mt-h">Chegando</p>
+              <template x-for="(o, i) in live(mt.in)" :key="'i' + i">
+                <div class="gm-mt-r"><b class="i" x-text="'+' + fmtN(o.q)"></b><span x-text="'de ' + o.p + (o.l ? ' · ' + o.l : '')"></span><i x-text="eta(o.e)"></i></div>
+              </template>
+            </div>
+          </template>
+          <template x-if="live(mt.out).length">
+            <div>
+              <p class="gm-mt-h">Saindo</p>
+              <template x-for="(o, i) in live(mt.out)" :key="'o' + i">
+                <div class="gm-mt-r"><b class="o" x-text="fmtN(o.q)"></b><span x-text="'para ' + o.p + (o.l ? ' · ' + o.l : '')"></span><i x-text="eta(o.e)"></i></div>
+              </template>
+            </div>
+          </template>
+        </div>
+      </template>
     </div>
 
     {# ══ TAB: Buildings ══ #}

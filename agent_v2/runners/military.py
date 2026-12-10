@@ -864,6 +864,49 @@ class TrainUnitsRunner(BaseRunner):
         except Exception as exc:
             self.log(job_id, "warn", f"Snapshot militar nao atualizado com guarnicao real: {exc}")
 
+    def _save_training_queue(self, jid, game_account_id, snapshot, building_type, city_queue, catalog, now=None) -> None:
+        """N-329: what is in each city's barracks (or shipyard) queue, for the game panel's Military tab.
+
+        Only this job opens those pages (the city's military view, which Verificar Status reads, does not show the
+        queue), so it keeps the queue in the snapshot with each order's end time: the panel counts down from it with
+        no new reading. The troops job and the fleet job each own their key; a city not read this round keeps what
+        was there until its orders end.
+        """
+        if not game_account_id or not city_queue:
+            return
+        import time as _time
+
+        now = int(now if now is not None else _time.time())
+        key = "training_queue_fleet" if building_type == "fleet" else "training_queue_troops"
+        previous = (((snapshot or {}).get("base_snapshot") or {}).get(key) or {}).get("cities") or {}
+        cities: dict[str, list[dict[str, Any]]] = {}
+        for cid, entries in (previous.items() if isinstance(previous, dict) else []):
+            kept = [e for e in entries or [] if isinstance(e, dict) and _to_int(e.get("ends_at")) > now]
+            if kept:
+                cities[str(cid)] = kept
+        for city_id, entries in city_queue.items():
+            rows = []
+            for entry in entries or []:
+                unit_id = _to_int(entry.get("unit_id"))
+                quantity = _to_int(entry.get("quantity"))
+                remaining = _to_int(entry.get("remaining_seconds"))
+                if unit_id and quantity > 0 and remaining > 0:
+                    rows.append({
+                        "unit": catalog.get(unit_id, str(unit_id)),
+                        "unit_id": unit_id,
+                        "quantity": quantity,
+                        "order": _to_int(entry.get("order"), 1),
+                        "ends_at": now + remaining,
+                    })
+            if rows:
+                cities[str(city_id)] = rows
+            else:
+                cities.pop(str(city_id), None)
+        try:
+            self.hub.patch_snapshot_base(str(game_account_id), {key: {"read_at": now, "cities": cities}})
+        except Exception as exc:
+            self.log(jid, "warn", f"Fila de treino nao enviada ao painel: {exc}")
+
     def _handle_surplus(self, jid, inputs, surplus, city_target_map, city_current, city_names, catalog, ga_id=None) -> list:
         """N-159: what is left in each city after the targets — every unit above its target, and every unit the city
         has no target for (the city keeps only what was asked).
@@ -1005,6 +1048,7 @@ class TrainUnitsRunner(BaseRunner):
             # Build snapshot garrison map as fallback for live cityMilitary reads.
             snap_military = {}
             city_queued: dict[int, dict[str, int]] = {}
+            city_queue: dict[int, list[dict[str, Any]]] = {}    # N-329: the queue as read, for the panel
             queue_wait_seconds: list[int] = []
             for bc in ((snap or {}).get('military') or {}).get('by_city') or []:
                 if not isinstance(bc, dict):
@@ -1043,6 +1087,7 @@ class TrainUnitsRunner(BaseRunner):
                     try:
                         _time.sleep(0.25)
                         train_state = client.fetch_barracks_state(city_id, meta['position'], building_type)
+                        city_queue[city_id] = list(train_state.get('training_queue') or [])
                         for entry in train_state.get('training_queue') or []:
                             uid_str = str(entry.get('unit_id') or '')
                             qty = _to_int(entry.get('quantity'), 0)
@@ -1241,6 +1286,7 @@ class TrainUnitsRunner(BaseRunner):
                     try:
                         _time.sleep(0.25)
                         train_state = client.fetch_barracks_state(city_id, meta['position'], building_type)
+                        city_queue[city_id] = list(train_state.get('training_queue') or [])
                         for entry in train_state.get('training_queue') or []:
                             remaining = _to_int(entry.get('remaining_seconds'), 0)
                             if remaining > 0:
@@ -1253,6 +1299,7 @@ class TrainUnitsRunner(BaseRunner):
                     errors.append(str(city_id))
 
             self.save_game_client(ga_id or aid, client)
+            self._save_training_queue(jid, ga_id, snap or {}, building_type, city_queue, catalog)
 
             if at_target:
                 self.log(jid, 'info', f'{len(at_target)} cidade(s) no alvo')

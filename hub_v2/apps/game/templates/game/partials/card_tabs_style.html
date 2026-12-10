@@ -27,6 +27,18 @@
   .gm-tbl th img { width: 26px; height: 26px; object-fit: contain; display: inline-block; }
   .gm-tbl td { padding: 6px 4px; border-bottom: 1px solid var(--ik-line); text-align: right; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--ik-ink); white-space: nowrap; }
   .gm-tbl th:not(.l):not(.t), .gm-tbl td:not(.l):not(.t) { min-width: 44px; }
+  .gm-marks { display: inline; font-size: 10px; white-space: nowrap; }
+  .gm-marks b { font-weight: 600; margin-left: 5px; }
+  .gm-marks .t, .gm-mt .t { color: #2f7d4f; } .gm-marks .i, .gm-mt .i { color: #2f6fa3; } .gm-marks .o, .gm-mt .o { color: #b26a1d; }
+  .gm-tbl td.gm-has { cursor: help; }
+  .gm-tbl tr.away td { color: var(--ik-muted); background: rgba(79,134,185,.04); }
+  .gm-away { font-size: 11px; color: #2f6fa3; font-weight: 600; }
+  .gm-mt-u { font-weight: 700; color: #3a2a0a; margin-bottom: 2px; }
+  .gm-mt-h { font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: #8a7a60; margin: 6px 0 2px; }
+  .gm-mt-r { display: grid; grid-template-columns: auto 1fr auto; gap: 6px; align-items: baseline; padding: 1px 0; color: #5a4a2a; }
+  .gm-mt-r b { font-family: ui-monospace, monospace; }
+  .gm-mt-r span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .gm-mt-r i { font-style: normal; font-family: ui-monospace, monospace; color: #3a2a0a; }
   .gm-tbl .l { text-align: left; padding-left: 8px; font-family: inherit; white-space: normal; min-width: 120px; }
   .gm-tbl .t { padding-right: 8px; font-weight: 600; }
   .gm-tbl tbody tr { transition: background .15s; }

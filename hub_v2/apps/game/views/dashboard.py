@@ -428,8 +428,19 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                             "blockade_forces": city_military.get("blockade_forces") or [],
                         }
 
+                # N-329: what the training jobs last read in each barracks/shipyard queue
+                troops_training = _training_by_city(base, "training_queue_troops")
+                fleet_training = _training_by_city(base, "training_queue_fleet")
+
+                # N-329: one's own troops and warships on their way, to and from each city and to cities of others
+                troop_moves, fleet_moves, away_cities = _military_moves(moves, {str(c.get("id")) for c in enriched_cities})
+
                 for ec in enriched_cities:
                     city_military = military_by_city.get(_si(ec.get("id"), default=-1), {})
+                    ec["troop_training"] = troops_training.get(_si(ec.get("id"), default=-1), {})
+                    ec["fleet_training"] = fleet_training.get(_si(ec.get("id"), default=-1), {})
+                    ec["troop_moves"] = troop_moves.get(str(ec.get("id")), {})
+                    ec["fleet_moves"] = fleet_moves.get(str(ec.get("id")), {})
                     ec["troops"] = city_military.get("troops", [])
                     ec["fleet"] = city_military.get("fleet", [])
                     ec["troop_total"] = city_military.get("troop_total", 0)
@@ -441,16 +452,20 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                     ec["troop_rows"] = _build_city_military_rows(ec, "troop")
                     ec["fleet_rows"] = _build_city_military_rows(ec, "fleet")
 
-                troop_columns = _build_military_columns(enriched_cities, "troop")
-                fleet_columns = _build_military_columns(enriched_cities, "fleet")
+                troop_columns = _build_military_columns(enriched_cities + away_cities, "troop")
+                fleet_columns = _build_military_columns(enriched_cities + away_cities, "fleet")
+                troop_away = [_away_row(city, "troop", troop_columns) for city in away_cities if city["troop_moves"]]
+                fleet_away = [_away_row(city, "fleet", fleet_columns) for city in away_cities if city["fleet_moves"]]
 
                 for ec in enriched_cities:
                     ec["troop_counts"] = [ec["troop_map"].get(name, 0) for name in troop_columns]
                     ec["fleet_counts"] = [ec["fleet_map"].get(name, 0) for name in fleet_columns]
                     for row in ec["troop_rows"]:
                         row["counts"] = [row["unit_map"].get(name, 0) for name in troop_columns]
+                        row["cells"] = _military_cells(row, ec["troop_training"], ec["troop_moves"], troop_columns)
                     for row in ec["fleet_rows"]:
                         row["counts"] = [row["unit_map"].get(name, 0) for name in fleet_columns]
+                        row["cells"] = _military_cells(row, ec["fleet_training"], ec["fleet_moves"], fleet_columns)
 
                 # N-140: troops and warships on their way are in no garrison — counted apart, and in the totals
                 transit = units_in_transit(base)
@@ -535,13 +550,19 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                     "moves": moves,
                     # the totals are one's own forces: occupiers and blockaders have their own rows, never in the sum
                     "troop_columns": [
-                        {"name": name, "total": sum(row["unit_map"].get(name, 0) for city in enriched_cities for row in city.get("troop_rows", []) if row["kind"] == "own")}
+                        {"name": name, "total": sum(row["unit_map"].get(name, 0) for city in enriched_cities for row in city.get("troop_rows", []) if row["kind"] == "own"),
+                         "training": sum(_training_quantity(city.get("troop_training", {}), name) for city in enriched_cities)}
                         for name in troop_columns
                     ],
                     "fleet_columns": [
-                        {"name": name, "total": sum(row["unit_map"].get(name, 0) for city in enriched_cities for row in city.get("fleet_rows", []) if row["kind"] == "own")}
+                        {"name": name, "total": sum(row["unit_map"].get(name, 0) for city in enriched_cities for row in city.get("fleet_rows", []) if row["kind"] == "own"),
+                         "training": sum(_training_quantity(city.get("fleet_training", {}), name) for city in enriched_cities)}
                         for name in fleet_columns
                     ],
+                    "troop_away": troop_away,
+                    "fleet_away": fleet_away,
+                    "troops_training": sum(_training_quantity(city.get("troop_training", {})) for city in enriched_cities),
+                    "ships_training": sum(_training_quantity(city.get("fleet_training", {})) for city in enriched_cities),
                     "troop_display_total": sum(row["total"] for city in enriched_cities for row in city.get("troop_rows", []) if row["kind"] == "own"),
                     "fleet_display_total": sum(row["total"] for city in enriched_cities for row in city.get("fleet_rows", []) if row["kind"] == "own"),
                     "is_online": acct.node.is_online if acct.node else False,
@@ -769,6 +790,11 @@ def _build_military_columns(cities: list[dict], key: str) -> list[str]:
                 continue
             for name, count in (row.get("unit_map") or {}).items():
                 totals[name] = totals.get(name, 0) + count
+        training = city.get("troop_training" if key == "troop" else "fleet_training") or {}
+        for name in training:
+            totals[name] = totals.get(name, 0) + _training_quantity(training, name)
+        for name, sides in (city.get("troop_moves" if key == "troop" else "fleet_moves") or {}).items():
+            totals[name] = totals.get(name, 0) + sum(e["q"] for side in sides.values() for e in side)
     return [
         name for name, _ in sorted(
             totals.items(),
@@ -784,8 +810,10 @@ def _build_city_military_rows(city: dict[str, Any], key: str) -> list[dict[str, 
     enemy_forces = city.get("occupation_forces") if key == "troop" else city.get("blockade_forces")
     enemy_label = "Ocupantes" if key == "troop" else "Bloqueio"
 
+    training = city.get("troop_training") if key == "troop" else city.get("fleet_training")
     rows: list[dict[str, Any]] = []
-    if own_total > 0 or not enemy_forces:
+    moving = city.get("troop_moves") if key == "troop" else city.get("fleet_moves")
+    if own_total > 0 or training or moving or not enemy_forces:
         rows.append({
             "kind": "own",
             "label": "Próprias",
@@ -814,6 +842,143 @@ def _build_city_military_rows(city: dict[str, Any], key: str) -> list[dict[str, 
         })
 
     return rows
+
+
+def _training_by_city(base: dict, key: str, now: int | None = None) -> dict[int, dict[str, list[dict[str, Any]]]]:
+    """N-329: each order in the barracks/shipyard queue per city, as the training job last read it.
+
+    city id -> unit name -> [{"quantity", "ends_at", "eta"}], one item per order, soonest first. An order already
+    ended is left out (its units are in the garrison now). The page counts "eta" down from "ends_at".
+    """
+    import time
+
+    now = int(now if now is not None else time.time())
+    raw = ((base or {}).get(key) or {}).get("cities") if isinstance((base or {}).get(key), dict) else None
+    out: dict[int, dict[str, list[dict[str, Any]]]] = {}
+    for cid, entries in (raw.items() if isinstance(raw, dict) else []):
+        city_id = _si(cid, default=None)
+        if city_id is None:
+            continue
+        for entry in entries if isinstance(entries, list) else []:
+            if not isinstance(entry, dict):
+                continue
+            ends_at = _si(entry.get("ends_at"))
+            quantity = _si(entry.get("quantity"))
+            label = str(entry.get("unit") or entry.get("unit_id") or "").strip()
+            if ends_at <= now or quantity <= 0 or not label:
+                continue
+            name = next(iter(_named_units({label: 1})), label)
+            out.setdefault(city_id, {}).setdefault(name, []).append(
+                {"quantity": quantity, "ends_at": ends_at, "eta": _short_eta(ends_at - now)})
+    for units in out.values():
+        for orders in units.values():
+            orders.sort(key=lambda o: o["ends_at"])
+    return out
+
+
+def _training_quantity(training: dict[str, list[dict[str, Any]]], name: str | None = None) -> int:
+    return sum(o["quantity"] for unit, orders in (training or {}).items() if name is None or unit == name for o in orders)
+
+
+def _short_eta(seconds: int) -> str:
+    """4h08, 20m, 1d02h; under a minute is 1m. The page's countdown writes it the same way."""
+    minutes = max(1, (int(seconds) + 59) // 60)
+    if minutes < 60:
+        return f"{minutes}m"
+    hours, minutes = divmod(minutes, 60)
+    if hours < 24:
+        return f"{hours}h{minutes:02d}"
+    days, hours = divmod(hours, 24)
+    return f"{days}d{hours:02d}h"
+
+
+# movement names that differ from the military view's (N-329)
+_MOVE_ALIASES = {"Navio Aríete": "Trireme", "Navio Tender": "Reparador"}
+_CARGO_SHIPS = {"Barco mercante", "Cargueiro"}
+
+
+def _military_moves(moves: dict, own_ids: set[str]) -> tuple[dict, dict, list[dict[str, Any]]]:
+    """N-329: one's own troops and warships on their way, from the movements reading.
+
+    -> (troops, fleet, away): troops/fleet are city id -> unit -> {"in": [...], "out": [...]}, each item
+    {"q", "e" (arrival, 0 while the ships still load), "p" (the other city), "l" (the mission)}. Units leaving are no
+    longer in the city's garrison, so "out" says where they went; "away" holds the cities of others they go to.
+    """
+    troops: dict[str, dict] = {}
+    fleet: dict[str, dict] = {}
+    away: dict[str, dict[str, Any]] = {}
+
+    def place(p: dict, foreign: bool) -> str:
+        name = str(p.get("name") or "?")
+        return f"{name} ({p['player']})" if foreign and p.get("player") else name
+
+    for row in (moves or {}).get("military") or []:
+        returning = bool(row.get("returning"))
+        origin, target = row.get("origin") or {}, row.get("target") or {}
+        dest, src = (origin, target) if returning else (target, origin)
+        dest_id, src_id = str(dest.get("city_id") or ""), str(src.get("city_id") or "")
+        units = [("troop", troops, str(t.get("name") or ""), _si(t.get("amount"))) for t in row.get("troops") or []]
+        units += [("fleet", fleet, _MOVE_ALIASES.get(str(s.get("name") or ""), str(s.get("name") or "")), _si(s.get("amount")))
+                  for s in row.get("ships") or [] if str(s.get("name") or "") not in _CARGO_SHIPS]
+        for kind, bucket, name, quantity in units:
+            if not name or quantity <= 0:
+                continue
+            item = {"q": quantity, "e": _si(row.get("arrives_at")), "l": str(row.get("label") or "")}
+            if dest_id in own_ids:
+                bucket.setdefault(dest_id, {}).setdefault(name, {"in": [], "out": []})["in"].append(
+                    {**item, "p": place(src, src_id not in own_ids)})
+            elif not returning and dest_id:
+                city = away.setdefault(dest_id, {"id": dest_id, "name": str(dest.get("name") or "?"),
+                                                 "player": str(dest.get("player") or ""), "troop_moves": {}, "fleet_moves": {}})
+                city[f"{kind}_moves"].setdefault(name, {"in": [], "out": []})["in"].append(
+                    {**item, "p": place(src, src_id not in own_ids)})
+            if src_id in own_ids and not returning:
+                bucket.setdefault(src_id, {}).setdefault(name, {"in": [], "out": []})["out"].append(
+                    {**item, "p": place(dest, dest_id not in own_ids)})
+    for bucket in (troops, fleet, *[{"_": c["troop_moves"], "__": c["fleet_moves"]} for c in away.values()]):
+        for units in bucket.values():
+            for sides in units.values():
+                for side in sides.values():
+                    side.sort(key=lambda e: e["e"] or 0)
+    return troops, fleet, sorted(away.values(), key=lambda c: (c["player"], c["name"]))
+
+
+def _cell(count: int, name: str, training: list | None, moving: dict | None) -> dict[str, Any]:
+    """One table cell: the garrison count and, for the hover card, what trains and what moves with this unit.
+    The marks under the count are worked out here and again on the page, which drops what has ended."""
+    import json
+    import time
+
+    now = int(time.time())
+    train = [{"q": o["quantity"], "e": o["ends_at"], "o": i} for i, o in enumerate(training or [], start=1)]
+    came = list((moving or {}).get("in") or [])
+    went = list((moving or {}).get("out") or [])
+    tip = {"unit": name, "train": train, "in": came, "out": went} if (train or came or went) else None
+    return {
+        "count": count,
+        "tip": tip,
+        "tip_json": json.dumps(tip, ensure_ascii=False) if tip else "",
+        "train": sum(o["q"] for o in train if o["e"] > now),
+        "in": sum(e["q"] for e in came if not e["e"] or e["e"] > now),
+        "out": sum(e["q"] for e in went if not e["e"] or e["e"] > now),
+    }
+
+
+def _military_cells(row: dict[str, Any], training: dict, moving: dict, columns: list[str]) -> list[dict[str, Any]]:
+    """One cell per unit column; on one's own row, what trains and moves with that unit."""
+    own = row.get("kind") == "own"
+    return [
+        _cell(row["unit_map"].get(name, 0), name, (training or {}).get(name) if own else None,
+              (moving or {}).get(name) if own else None)
+        for name in columns
+    ]
+
+
+def _away_row(city: dict[str, Any], key: str, columns: list[str]) -> dict[str, Any]:
+    """A city of someone else that one's own units are going to (N-329): only what is on its way there."""
+    moving = city["troop_moves"] if key == "troop" else city["fleet_moves"]
+    cells = [_cell(0, name, None, moving.get(name)) for name in columns]
+    return {"name": city["name"], "player": city["player"], "cells": cells, "total": sum(c["in"] for c in cells)}
 
 
 def _duration_human(seconds: int) -> str:
