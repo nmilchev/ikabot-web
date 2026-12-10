@@ -89,3 +89,12 @@ class OwnScoreBreakdownTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_own_alliance_reads_the_tag_of_the_own_city():
+    from runners.check_status import _own_alliance
+
+    island = {"cities": [{"id": "5", "ally_tag": "OTH", "ally_id": "9"}, {"id": "98019", "ally_tag": "-DT-", "ally_id": "77"}]}
+    assert _own_alliance(island, 98019) == {"tag": "-DT-", "id": "77"}
+    assert _own_alliance({"cities": [{"id": "98019", "ally_tag": ""}]}, "98019") == {"tag": "", "id": ""}
+    assert _own_alliance(island, "1") is None

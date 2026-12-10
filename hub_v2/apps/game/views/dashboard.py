@@ -496,6 +496,8 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                     "vacation_mandatory_until": _vacation["mandatory_until"],
                     "vacation_mandatory_over": _vacation["mandatory_over"],
                     "gold": acct_gold,
+                    "ambrosia": base.get("ambrosia"),                                   # N-326
+                    "alliance_tag": str((base.get("alliance") or {}).get("tag") or ""),
                     "player_score": base.get("player_score") or {},
                     "score": acct_score,
                     "income": acct_income,

@@ -214,7 +214,10 @@
         </button>
         <div class="gc-title" style="min-width:0;overflow-wrap:anywhere;">
           <div class="flex flex-wrap items-center gap-2">
+            <span style="display: inline-flex; align-items: baseline; gap: .3rem; white-space: nowrap; flex-shrink: 0;">
             <h3 class="text-sm font-semibold text-ink ik-pv" data-gc="name" data-default="{{ card.player_name|default:card.account.label }}" title="{{ card.pref.display_name|default:card.player_name|default:card.account.label }}">{{ card.pref.display_name|default:card.player_name|default:card.account.label }}</h3>
+            {% if card.alliance_tag %}<span class="text-sm font-semibold ik-pv" style="color: var(--ik-muted);" title="Aliança">[{{ card.alliance_tag }}]</span>{% endif %}
+            </span>
             {% if card.ip_sharing_names %}<a @click.stop href="{% url 'diplomacy:ip-sharing' %}" class="ik-pv" style="font-size:13px;color:var(--ik-muted);" aria-label="Partilha de IP" title="Partilha de IP confirmada com {{ card.ip_sharing_names|join:', ' }}"><i class="bi bi-link-45deg"></i></a>{% endif %}
             {% if card.ip_sharing_warning %}<a @click.stop href="{% url 'diplomacy:ip-sharing' %}" style="font-size:12px;color:var(--ik-gold-dark);" aria-label="Revisar partilha de IP" title="IP de saída em comum confirmado, sem acordo na última consulta"><i class="bi bi-link-45deg"></i></a>{% endif %}
             <span class="gc-tag" data-gc="tag" {% if not card.pref.tag %}hidden{% endif %} style="background: {{ card.pref.accent|default:'var(--ik-sea)' }};">{{ card.pref.tag }}</span>
@@ -258,6 +261,11 @@
         {# Quick stats with Ikariam icons #}
         <div class="gc-statcol">
         <div class="gc-stats hidden md:flex items-center gap-3 text-xs">
+          {% if card.ambrosia is not None %}
+          <span class="flex items-center gap-1" title="Ambrosia" data-gc-ind="gold" {% if "gold" not in card.pref.indicators %}data-gc-off{% endif %}>
+            <img src="{% static 'game/resources/icon_ambrosia.png' %}" alt="" style="height: 16px; width: auto;"> {{ card.ambrosia|intcomma }}
+          </span>
+          {% endif %}
           <span class="flex items-center gap-1" title="Ouro" data-gc-ind="gold" {% if "gold" not in card.pref.indicators %}data-gc-off{% endif %}>
             <img src="{% static 'game/resources/icon_gold.png' %}" class="w-4 h-4"> {{ card.gold|intcomma }}
           </span>

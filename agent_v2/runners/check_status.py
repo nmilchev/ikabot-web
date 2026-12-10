@@ -186,6 +186,14 @@ def _parse_own_highscore(ajax_text: str) -> dict[str, int] | None:
     }
 
 
+def _own_alliance(island: dict[str, Any], own_city_id: int | str) -> dict[str, str] | None:
+    """N-326: {tag, id} of the player's alliance from an island view; tag "" = no alliance; None = city not found."""
+    for city in (island or {}).get("cities") or []:
+        if isinstance(city, dict) and str(city.get("id") or "") == str(own_city_id):
+            return {"tag": str(city.get("ally_tag") or "").strip(), "id": str(city.get("ally_id") or "").strip()}
+    return None
+
+
 def _own_score_breakdown(island: dict[str, Any], own_city_id: int | str) -> dict[str, int] | None:
     """Building/research/army scores of the account, from an island view (avatarScores)."""
     owner_id = next(
@@ -447,6 +455,7 @@ class CheckStatusRunner(BaseRunner):
             # ── Pontuacao do jogador: total oficial + posicao (tela de Pontuacao)
             #    e detalhamento construcao/pesquisa/exercito (visao da ilha) ──
             player_score = existing_base.get("player_score") or {}
+            own_island = None
             try:
                 own = _parse_own_highscore(
                     session.get(f"{url_base}view=highscore&showMe=1&ajax=1", timeout=30).text
@@ -460,15 +469,32 @@ class CheckStatusRunner(BaseRunner):
                     )
                     if ref_city_id3:
                         try:
-                            breakdown = _own_score_breakdown(
-                                client.fetch_island_by_city_id(ref_city_id3), ref_city_id3
-                            ) or {}
+                            own_island = client.fetch_island_by_city_id(ref_city_id3)
+                            breakdown = _own_score_breakdown(own_island, ref_city_id3) or {}
                         except Exception as _be:
                             self.log(jid, "info", f"Detalhamento da pontuacao ignorado: {_be}")
                     player_score = {**breakdown, **own, "updated_at": datetime.now(timezone.utc).isoformat()}
                     self.log(jid, "info", f"Pontuacao total: {own['total']:,} (ranking #{own['place']:,})")
             except Exception as _se:
                 self.log(jid, "info", f"Leitura da pontuacao ignorada: {_se}")
+
+            # ── N-326: alliance tag of the player (the own city on the island view) ──
+            alliance = existing_base.get("alliance") or {}
+            try:
+                ref_city_id4 = next(
+                    (str(_c.get("id")).strip() for _c in cities_data
+                     if isinstance(_c, dict) and str(_c.get("id") or "").strip()),
+                    None,
+                )
+                if ref_city_id4:
+                    if own_island is None:
+                        own_island = client.fetch_island_by_city_id(ref_city_id4)
+                    found = _own_alliance(own_island, ref_city_id4)
+                    if found is not None:
+                        alliance = {**found, "updated_at": datetime.now(timezone.utc).isoformat()}
+                        self.log(jid, "info", f"Aliança: {found['tag'] or 'nenhuma'}")
+            except Exception as _ae:
+                self.log(jid, "info", f"Leitura da aliança ignorada: {_ae}")
 
             snapshot = {
                 "base_snapshot": {
@@ -479,6 +505,9 @@ class CheckStatusRunner(BaseRunner):
                     "upkeep": global_data.get("upkeep", 0),
                     "scientists_upkeep": global_data.get("scientistsUpkeep", 0),
                     "god_gold_result": global_data.get("godGoldResult", 0),
+                    "ambrosia": (global_data.get("ambrosia") if global_data.get("ambrosia") is not None
+                                 else existing_base.get("ambrosia")),
+                    "alliance": alliance,
                     "bad_tax_accountant": global_data.get("badTaxAccountant", 0),
                     "free_transporters": global_data.get("freeTransporters", 0),
                     "max_transporters": global_data.get("maxTransporters", 0),
@@ -720,6 +749,8 @@ class CheckStatusRunner(BaseRunner):
                 # N-76: the two bonuses the game adds to the income in its own gold tooltip
                 # ("Deuses (Pluto)" and "Recibos de Ouro Aumentados"); zero when not active
                 "godGoldResult": _safe_num_like(header_data.get("godGoldResult")),
+                # N-326: the player's Ambrosia, from the same header (None when the game does not send it)
+                "ambrosia": None if header_data.get("ambrosia") is None else _safe_num_like(header_data.get("ambrosia")),
                 "badTaxAccountant": _safe_num_like(header_data.get("badTaxAccountant")),
                 "freeTransporters": _safe_num_like(header_data.get("freeTransporters")),
                 "maxTransporters": _safe_num_like(header_data.get("maxTransporters")),
