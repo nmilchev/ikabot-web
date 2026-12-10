@@ -210,7 +210,9 @@ def board_context(*, tab="all", org="", lobby="", full=False, now=None) -> dict:
     for account in sorted(accounts.values(), key=lambda a: (a.organization_id != platform_id, a.label.lower())):
         held = by_account.get(account.pk, [])
         parked = [r for r in rows if r["kind"] == "parked" and r["proxy"].owner_account_id == account.pk]
-        left = [r for r in rows if account.pk in r["users"] and r["holder_id"] and r["holder_id"] != account.pk]
+        # a proxy replaced or out of the provider's list is nobody's any more: no "→ hoje de" line for it
+        left = [r for r in rows if r["kind"] != "gone" and account.pk in r["users"]
+                and r["holder_id"] and r["holder_id"] != account.pk]
         if not (held or parked or left):
             continue
         if lobby and str(account.pk) != lobby:

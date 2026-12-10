@@ -486,3 +486,28 @@ class WebshareReplacementTests(TestCase):
         type(item)._base_manager.filter(pk=item.pk).update(created_at=timezone.now() - timedelta(hours=25))
         self._run(client)
         client.replace_proxies.assert_called_once()
+
+
+class ReplacedProxyHistoryLineTests(OwnershipTests):
+    """A proxy another lobby holds shows "→ hoje de" on the lobby that used it, until it is replaced (N-328)."""
+
+    def _left(self, active):
+        from .board import board_context
+        proxy = self.proxy(active=active)
+        ProxyPeriod._base_manager.create(proxy=proxy, proxy_label=f"P{proxy.pk}", address=proxy.address,
+                                         account=self.rho, state=ProxyPeriod.RESERVED,
+                                         started_at=timezone.now() - timezone.timedelta(days=30),
+                                         ended_at=timezone.now() - timezone.timedelta(days=20))
+        proxy.owner_account = self.aplic
+        proxy.owned_since = timezone.now() - timezone.timedelta(days=5)
+        proxy.save(update_fields=["owner_account", "owned_since"])
+        AccountProxyReservation._base_manager.create(account=self.rho, proxy_profile=self.proxy())
+        return proxy, {c["account"].label: c for c in board_context()["lobby_cards"]}
+
+    def test_a_proxy_still_in_the_list_shows_where_it_went(self):
+        proxy, cards = self._left(active=True)
+        self.assertEqual(cards["rho2307"]["left"], [{"label": f"P{proxy.pk}", "now": "aplic.pmg"}])
+
+    def test_a_replaced_proxy_is_nobodys_any_more(self):
+        proxy, cards = self._left(active=False)
+        self.assertEqual(cards["rho2307"]["left"], [])
