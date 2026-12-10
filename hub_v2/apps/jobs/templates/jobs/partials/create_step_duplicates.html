@@ -1,76 +1,97 @@
 {# N-321: the same action already exists for this character -- the person chooses #}
-<div class="p-5 space-y-4">
-  <div class="flex items-start gap-3">
-    <span class="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full"
+<style>
+  .dup-card { border: 1px solid var(--ik-line); border-radius: .75rem; padding: .7rem .85rem; }
+  .dup-card.is-same { border-color: rgba(201,156,78,.55); background: rgba(201,156,78,.06); }
+  .dup-tag { display: inline-flex; align-items: center; gap: .3rem; font-size: 10px; font-weight: 700; letter-spacing: .04em;
+             text-transform: uppercase; padding: .1rem .45rem; border-radius: 999px; flex-shrink: 0; }
+  .dup-tag.same { background: rgba(201,156,78,.18); color: #8a6220; }
+  .dup-tag.alike { background: rgba(62,132,168,.13); color: var(--ik-sea); }
+  .dup-diff { display: grid; grid-template-columns: minmax(0,1fr) auto; gap: .2rem .75rem; margin-top: .55rem;
+              padding-top: .5rem; border-top: 1px dashed var(--ik-line); font-size: 12px; }
+  .dup-diff .old { opacity: .6; text-decoration: line-through; }
+  .dup-diff .new { font-weight: 700; }
+  .dup-tile { flex: 1; border-radius: .75rem; padding: .6rem .75rem; text-align: center; min-width: 0; }
+  .dup-tile b { display: block; font-size: 1.5rem; line-height: 1.1; }
+</style>
+
+<div class="p-5 space-y-3">
+  <div class="flex items-center gap-3">
+    <span class="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-xl"
           style="background: {% if same %}rgba(201,156,78,.16){% else %}rgba(62,132,168,.12){% endif %};">
-      <i class="bi {% if same %}bi-files{% else %}bi-info-circle{% endif %} text-lg"
-         style="color: {% if same %}#a8782a{% else %}var(--ik-sea){% endif %};"></i>
+      <i class="bi {{ action_icon|default:'bi-files' }} text-xl" style="color: {% if same %}#a8782a{% else %}var(--ik-sea){% endif %};"></i>
     </span>
     <div class="min-w-0">
-      <p class="text-sm font-bold text-ink">{% if same %}Já existe{% else %}Já existe parecida{% endif %}</p>
-      <p class="text-xs text-muted">{{ action_name }} · {{ game_account.name }}</p>
+      <p class="text-base font-bold text-ink leading-tight">{% if same %}Já existe{% else %}Já existe uma parecida{% endif %}</p>
+      <p class="text-xs text-muted truncate">{{ action_name }} · {{ game_account.name }}</p>
     </div>
   </div>
 
-  {% if same %}
-  <div class="rounded-lg border px-3 py-2" style="border-color: rgba(201,156,78,.45); background: rgba(201,156,78,.07);">
-    <p class="text-xs font-semibold text-ink mb-1">
-      Igual{{ same|length|pluralize }} · {{ same|length }} de {{ total }}
-    </p>
-    <ul class="space-y-1">
-      {% for item in same %}
-      <li class="flex items-center justify-between gap-2 text-xs">
-        <span class="truncate">{{ item.label|default:"toda a subconta" }}</span>
-        <a href="{% url 'jobs:job-detail' item.job.pk %}" target="_blank" rel="noopener" class="link-sea flex-shrink-0">
-          {{ item.job.get_status_display }}{% if item.job.scheduled_for %} · {{ item.job.scheduled_for|date:"d/m H:i" }}{% endif %} <i class="bi bi-box-arrow-up-right"></i>
-        </a>
-      </li>
-      {% endfor %}
-    </ul>
+  {% if same and new_count %}
+  <div class="flex gap-2">
+    <div class="dup-tile" style="background: rgba(201,156,78,.10);">
+      <b style="color:#a8782a;">{{ same|length }}</b><span class="text-[11px] text-muted">já existe{{ same|length|pluralize:"m" }}</span>
+    </div>
+    <div class="dup-tile" style="background: rgba(95,140,78,.10);">
+      <b style="color: var(--ik-good);">{{ new_count }}</b><span class="text-[11px] text-muted">nova{{ new_count|pluralize }}</span>
+      {% if new %}<span class="block text-[11px] text-ink truncate mt-0.5">{{ new|join:", " }}</span>{% endif %}
+    </div>
   </div>
   {% endif %}
 
-  {% if new and same %}
-  <div class="rounded-lg border px-3 py-2" style="border-color: rgba(95,140,78,.4); background: rgba(95,140,78,.06);">
-    <p class="text-xs font-semibold text-ink mb-1">Nova{{ new|length|pluralize }} · {{ new|length }}</p>
-    <p class="text-xs">{% for item in new %}{{ item.label|default:"toda a subconta" }}{% if not forloop.last %}, {% endif %}{% endfor %}</p>
-  </div>
-  {% endif %}
-
-  {% if alike %}
-  <div class="rounded-lg border px-3 py-2" style="border-color: var(--ik-line); background: rgba(62,132,168,.05);">
-    <p class="text-xs font-semibold text-ink mb-1">Com outra configuração · {{ alike|length }}</p>
-    <ul class="space-y-1">
-      {% for item in alike %}
-      <li class="flex items-center justify-between gap-2 text-xs">
-        <span class="truncate">{{ item.label|default:"toda a subconta" }}</span>
-        <a href="{% url 'jobs:job-detail' item.job.pk %}" target="_blank" rel="noopener" class="link-sea flex-shrink-0">
+  <div class="space-y-2 overflow-y-auto pr-1" style="max-height: 18rem;">
+    {% for item in same %}
+    <div class="dup-card is-same">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0 flex items-center gap-2">
+          <span class="dup-tag same"><i class="bi bi-files"></i> igual</span>
+          {% if item.label %}<span class="text-xs font-semibold text-ink truncate"><i class="bi bi-house-door text-muted"></i> {{ item.label }}</span>{% endif %}
+        </div>
+        <a href="{% url 'jobs:job-detail' item.job.pk %}" target="_blank" rel="noopener" class="link-sea text-xs flex-shrink-0 whitespace-nowrap">
           {{ item.job.get_status_display }}{% if item.job.scheduled_for %} · {{ item.job.scheduled_for|date:"d/m H:i" }}{% endif %} <i class="bi bi-box-arrow-up-right"></i>
         </a>
-      </li>
-      {% endfor %}
-    </ul>
+      </div>
+    </div>
+    {% endfor %}
+
+    {% for item in alike %}
+    <div class="dup-card">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0 flex items-center gap-2">
+          <span class="dup-tag alike"><i class="bi bi-shuffle"></i> parecida</span>
+          {% if item.label %}<span class="text-xs font-semibold text-ink truncate"><i class="bi bi-house-door text-muted"></i> {{ item.label }}</span>{% endif %}
+        </div>
+        <a href="{% url 'jobs:job-detail' item.job.pk %}" target="_blank" rel="noopener" class="link-sea text-xs flex-shrink-0 whitespace-nowrap">
+          {{ item.job.get_status_display }}{% if item.job.scheduled_for %} · {{ item.job.scheduled_for|date:"d/m H:i" }}{% endif %} <i class="bi bi-box-arrow-up-right"></i>
+        </a>
+      </div>
+      {% if item.diffs %}
+      <div class="dup-diff">
+        {% for diff in item.diffs %}
+        <span class="text-muted truncate">{{ diff.label }}</span>
+        <span class="text-right whitespace-nowrap"><span class="old">{{ diff.old }}</span> <i class="bi bi-arrow-right text-muted"></i> <span class="new text-ink">{{ diff.new }}</span></span>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
   </div>
-  {% endif %}
 
   <form hx-post="{% url 'jobs:job-submit' %}" hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false"
-        class="flex flex-wrap justify-end gap-2 pt-3" style="border-top: 1px solid var(--ik-line);" hx-disabled-elt="find button">
+        hx-disabled-elt="find button"
+        class="flex flex-wrap items-center justify-end gap-2 pt-3" style="border-top: 1px solid var(--ik-line);">
     {% csrf_token %}
     {% for key, value in hidden %}<input type="hidden" name="{{ key }}" value="{{ value }}">{% endfor %}
-    <button type="button" class="btn btn-secondary btn-sm" @click="$dispatch('close-modal')">Cancelar</button>
-    <button type="submit" name="dup_decision" value="all" class="btn btn-secondary btn-sm">Criar mesmo assim</button>
-    <button type="submit" name="dup_decision" value="replace" class="btn btn-secondary btn-sm"
-            title="Cancela as que já existem ({{ replaceable }}) e cria as novas">
-      <i class="bi bi-arrow-repeat"></i> Substituir
-    </button>
-    {% if same and new %}
-    <button type="submit" name="dup_decision" value="new_only" class="btn btn-primary btn-sm">
-      <i class="bi bi-plus-lg"></i> Criar só a{{ new|length|pluralize }} nova{{ new|length|pluralize }}
-    </button>
-    {% elif not same %}
-    <button type="submit" name="dup_decision" value="all" class="btn btn-primary btn-sm">
-      <i class="bi bi-plus-lg"></i> Criar
-    </button>
+    <button type="button" class="btn btn-secondary btn-sm" style="margin-right:auto;" @click="$dispatch('close-modal')">Cancelar</button>
+    {% if same and new_count %}
+      <button type="submit" name="dup_decision" value="all" class="btn btn-secondary btn-sm">Criar todas</button>
+      <button type="submit" name="dup_decision" value="replace" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-repeat"></i> Substituir</button>
+      <button type="submit" name="dup_decision" value="new_only" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Criar só a{{ new_count|pluralize }} nova{{ new_count|pluralize }}</button>
+    {% elif same %}
+      <button type="submit" name="dup_decision" value="all" class="btn btn-secondary btn-sm">Criar mesmo assim</button>
+      <button type="submit" name="dup_decision" value="replace" class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat"></i> Substituir</button>
+    {% else %}
+      <button type="submit" name="dup_decision" value="all" class="btn btn-secondary btn-sm"><i class="bi bi-plus-lg"></i> Criar também</button>
+      <button type="submit" name="dup_decision" value="replace" class="btn btn-primary btn-sm"><i class="bi bi-arrow-repeat"></i> Substituir</button>
     {% endif %}
   </form>
 </div>

@@ -3382,36 +3382,42 @@ class JobSubmitView(LoginRequiredMixin, View):
         return not (code == 35 and str(inputs.get("target_mode") or "") == "island_faith")
 
     def _render_duplicates(self, request, ga, action_meta, planned):
-        from apps.jobs.services.duplicates import city_names
+        from apps.jobs.services.duplicates import cities_of, city_names, differences
 
         names = city_names(ga)
 
         def city_label(inputs):
-            from apps.jobs.services.duplicates import cities_of
-
             labels = [names.get(c) or str((inputs or {}).get("city_name") or c) for c in sorted(cities_of(inputs))]
             return ", ".join(labels[:6]) + ("…" if len(labels) > 6 else "")
 
+        def job_inputs(job):
+            try:
+                data = json.loads(job.inputs_json or "{}")
+            except ValueError:
+                data = {}
+            return data if isinstance(data, dict) else {}
+
         same, alike, new = [], [], []
-        seen_alike = set()
+        seen = set()
         for item in planned:
             if item.same:
-                same.append({"label": city_label(item.inputs), "job": item.same[0]})
+                if item.same[0].pk not in seen:
+                    seen.add(item.same[0].pk)
+                    same.append({"label": city_label(item.inputs), "job": item.same[0]})
             else:
-                new.append({"label": city_label(item.inputs)})
+                new.append(city_label(item.inputs))
             for job in item.alike:
-                if job.pk not in seen_alike:
-                    seen_alike.add(job.pk)
-                    try:
-                        job_inputs = json.loads(job.inputs_json or "{}")
-                    except ValueError:
-                        job_inputs = {}
-                    alike.append({"label": city_label(job_inputs), "job": job})
+                if job.pk not in seen:
+                    seen.add(job.pk)
+                    theirs = job_inputs(job)
+                    alike.append({"label": city_label(theirs), "job": job,
+                                  "diffs": differences(item.action_code, item.inputs, theirs, names)})
         hidden = [(key, value) for key, values in request.POST.lists()
                   for value in values if key not in ("csrfmiddlewaretoken", "dup_decision")]
         return render_to_string("jobs/partials/create_step_duplicates.html", {
-            "game_account": ga, "action_name": action_meta.get("name", ""), "same": same, "alike": alike,
-            "new": new, "hidden": hidden, "total": len(planned), "replaceable": len(same) + len(alike),
+            "game_account": ga, "action_name": action_meta.get("name", ""), "action_icon": action_meta.get("icon", ""),
+            "same": same, "alike": alike, "new": [label for label in new if label], "new_count": len(new),
+            "hidden": hidden, "replaceable": len(same) + len(alike),
         }, request=request)
 
     # Chaves internas de estado que NUNCA devem ser sobrescritas pela edicao.

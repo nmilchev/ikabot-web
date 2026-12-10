@@ -7,8 +7,10 @@ counts as its default. Several cities in one form are compared job by job where 
 city, so asking again for "all cities" after a new one was founded finds the old ones the same and only the
 new city new.
 
-Two jobs are *alike* when they are for the same character and action, with other choices, and share a city
-(or the action has no city at all): not a repeat, but worth knowing before creating.
+Two jobs are *alike* when they are for the same character and action, with other choices: not a repeat, but
+worth knowing before creating. Where the hub makes one job per city (donations...) the city is what the job is
+about, so only jobs sharing a city are alike; where the city is one more setting (Login Diário's bonus city), any
+other job of the action is.
 
 Construction is left out: it has its own merge (N-180).
 """
@@ -19,6 +21,7 @@ from dataclasses import dataclass, field
 
 ACTIVE_STATUSES = ("queued", "scheduled", "running")
 EXCLUDED_ACTIONS = {1002, 1301}                 # construction plans merge on their own
+SINGLE_JOB_LIST_ACTIONS = {3, 27, 35, 601, 602, 810}   # a city list read by one job (JobSubmitView._create_jobs)
 CITY_KEYS = ("city_id", "city", "cities", "city_ids", "own_city_ids", "source_city_id", "buyer_city_id",
              "from_city", "from_city_id")
 
@@ -68,6 +71,41 @@ def config_of(action_code: int, inputs: dict) -> dict:
             if spec.get("multiple") and spec.get("key") in config and spec.get("key") not in inputs:
                 config.pop(spec["key"], None)                    # the list was split, the job keeps its city
     return {key: value for key, value in config.items() if value is not None and value != [] and value != ""}
+
+
+def city_is_scope(action_code: int) -> bool:
+    """One job per city: the form's city list is split and each job is about its city."""
+    code = int(action_code)
+    if code in SINGLE_JOB_LIST_ACTIONS:
+        return False
+    return any(spec.get("type") == "city_select" and spec.get("multiple") for spec in _catalog(code).get("inputs") or [])
+
+
+def differences(action_code: int, mine: dict, theirs: dict, names: dict | None = None) -> list[dict]:
+    """What the new one changes against an existing one: [{label, old, new}], in the form's order."""
+    names = names or {}
+    fields = {spec.get("key"): spec for spec in _catalog(action_code).get("inputs") or [] if spec.get("key")}
+    a, b = config_of(action_code, theirs), config_of(action_code, mine)
+    keys = [key for key in fields if key in a or key in b] + sorted((set(a) | set(b)) - set(fields))
+    out = []
+    for key in keys:
+        if a.get(key) == b.get(key):
+            continue
+        spec = fields.get(key) or {}
+        choices = {str(k): v for k, v in (spec.get("choices") or [])}
+
+        def show(value):
+            if value is None or value == []:
+                return "—"
+            if isinstance(value, bool):
+                return "sim" if value else "não"
+            items = value if isinstance(value, list) else [value]
+            if spec.get("type") == "city_select" or key in CITY_KEYS:
+                return ", ".join(names.get(str(item), str(item)) for item in items)
+            return ", ".join(str(choices.get(str(item), item)) for item in items)
+
+        out.append({"label": spec.get("label") or ("Cidade" if key in CITY_KEYS else key), "old": show(a.get(key)), "new": show(b.get(key))})
+    return out
 
 
 def cities_of(inputs: dict) -> set[str]:
@@ -121,7 +159,7 @@ def check(game_account, action_code: int, inputs: dict, *, existing=None) -> Pla
         theirs = _inputs(job)
         if config_of(action_code, theirs) == mine:
             planned.same.append(job)
-        elif not my_cities or not cities_of(theirs) or my_cities & cities_of(theirs):
+        elif not city_is_scope(action_code) or not my_cities or not cities_of(theirs) or my_cities & cities_of(theirs):
             planned.alike.append(job)
     return planned
 
@@ -163,17 +201,16 @@ def cancel(jobs, *, user=None) -> int:
 
 def city_names(game_account) -> dict[str, str]:
     """city id -> name, from the character's last reading (for the notice)."""
-    try:
-        snapshot = game_account.snapshot
-    except Exception:
-        return {}
-    raw = getattr(snapshot, "cities", None) or []
-    if isinstance(raw, dict):
-        raw = list(raw.values())
+    from apps.game.models import AccountSnapshot
+
+    snapshot = AccountSnapshot.objects.filter(game_account=game_account).only("cities").first()
+    raw = getattr(snapshot, "cities", None) or {}
+    pairs = raw.items() if isinstance(raw, dict) else ((None, city) for city in raw if isinstance(raw, list))
     names = {}
-    for city in raw if isinstance(raw, list) else []:
-        if isinstance(city, dict):
-            cid = city.get("id") or city.get("city_id")
-            if cid is not None:
-                names[str(cid)] = city.get("name") or str(cid)
+    for key, city in pairs:
+        if not isinstance(city, dict):
+            continue
+        cid = city.get("id") or city.get("city_id") or key
+        if cid is not None:
+            names[str(cid)] = city.get("name") or str(cid)
     return names

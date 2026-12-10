@@ -60,6 +60,15 @@ class ConfigTests(Base):
         other = duplicates.check(self.ga, LOOP, self.loop("11"))
         self.assertFalse(other.same or other.alike)
 
+    def test_where_the_city_is_a_setting_another_city_is_alike(self):
+        login = {"city": "10", "collect_favor": True}
+        self.make(6, login)
+        found = duplicates.check(self.ga, 6, {**login, "city": "11"})
+        self.assertFalse(found.same)
+        self.assertTrue(found.alike)
+        diffs = duplicates.differences(6, {**login, "city": "11"}, login, {"10": "Atenas", "11": "Esparta"})
+        self.assertEqual([(d["old"], d["new"]) for d in diffs], [("Atenas", "Esparta")])
+
     def test_an_action_without_city_is_alike_with_any_other_configuration(self):
         self.make(ALERT, {"interval_minutes": 10})
         self.assertTrue(duplicates.check(self.ga, ALERT, {"interval_minutes": 10}).same)
