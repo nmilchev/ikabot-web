@@ -7,7 +7,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('accounts', '0024_n328_replacements'),
+        ('accounts', '0023_host_component_usage'),
         ('proxy', '0006_n298_ownership_history'),
     ]
 
