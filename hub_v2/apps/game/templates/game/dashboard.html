@@ -214,8 +214,8 @@
         </button>
         <div class="gc-title" style="min-width:0;overflow-wrap:anywhere;">
           <div class="flex flex-wrap items-center gap-2">
-            <span style="display: inline-flex; align-items: baseline; gap: .3rem; white-space: nowrap; flex-shrink: 0;">
-            <h3 class="text-sm font-semibold text-ink ik-pv" data-gc="name" data-default="{{ card.player_name|default:card.account.label }}" title="{{ card.pref.display_name|default:card.player_name|default:card.account.label }}">{{ card.pref.display_name|default:card.player_name|default:card.account.label }}</h3>
+            <span style="display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: .3rem; max-width: 100%;">
+            <h3 class="text-sm font-semibold text-ink ik-pv" style="overflow-wrap: break-word;" data-gc="name" data-default="{{ card.player_name|default:card.account.label }}" title="{{ card.pref.display_name|default:card.player_name|default:card.account.label }}">{{ card.pref.display_name|default:card.player_name|default:card.account.label }}</h3>
             {% if card.alliance_tag %}<span class="text-sm font-semibold ik-pv" style="color: var(--ik-muted);" title="Aliança">[{{ card.alliance_tag }}]</span>{% endif %}
             </span>
             {% if card.ip_sharing_names %}<a @click.stop href="{% url 'diplomacy:ip-sharing' %}" class="ik-pv" style="font-size:13px;color:var(--ik-muted);" aria-label="Partilha de IP" title="Partilha de IP confirmada com {{ card.ip_sharing_names|join:', ' }}"><i class="bi bi-link-45deg"></i></a>{% endif %}
