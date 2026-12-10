@@ -55,7 +55,7 @@ class IncidentTests(TestCase):
         self.assertNotContains(self.client.get('/situacao/'),data['title'])
         self.assertEqual(self.client.get(f'/situacao/{i.pk}/').status_code,404)
         self.assertEqual(self.client.get(self.path(i)).status_code,404)
-        self.assertNotContains(self.client.get('/avisos/'),data['title'])
+        self.assertNotContains(self.client.get('/avisos/sino/'),data['title'])
 
     def test_explicit_confirmation_required_for_publication(self):
         data=self.data(action='publish')
@@ -75,9 +75,11 @@ class IncidentTests(TestCase):
             self.assertContains(r,i.title)
             self.assertNotContains(r,'Rascunho sigiloso')
             self.assertContains(self.client.get(f'/situacao/{i.pk}/'),'Estamos investigando')
-            bell=self.client.get('/avisos/')
-            self.assertContains(bell,f'/situacao/{i.pk}/')
+            bell=self.client.get('/avisos/sino/')             # N-235: each person's notice, opened through /avisos/<id>/abrir/
+            self.assertContains(bell,i.title)
             self.assertNotContains(bell,'Rascunho sigiloso')
+            from apps.notifications.models import Notification
+            self.assertEqual(Notification.objects.get(user=user,kind='incident').url,f'/situacao/{i.pk}/')
         self.client.logout()
         self.assertEqual(self.client.get('/situacao/').status_code,302)
         self.assertEqual(self.client.get(f'/situacao/{i.pk}/').status_code,302)
@@ -170,10 +172,13 @@ class IncidentTests(TestCase):
         self.assertEqual(self.publish(i).status_code,302)
         self.client.force_login(self.customer)
         self.assertNotContains(self.client.get(f'/situacao/{i.pk}/'),'Texto interno')
-        self.client.get('/avisos/')
+        self.client.get('/avisos/sino/')
+        self.client.post('/avisos/lidos/',{'state':'unread'})          # N-235: read only when opened or marked
         self.assertNotContains(self.client.get('/avisos/contador/'),'ik-bell-dot')
         self.client.force_login(self.root); i.refresh_from_db();self.publish(i,status='identified')
         self.client.force_login(self.customer)
+        from django.core.cache import cache
+        cache.clear()                                                    # the bell looks again (at most once a minute)
         self.assertContains(self.client.get('/avisos/contador/'),'1')
 
 

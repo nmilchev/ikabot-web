@@ -1,0 +1,113 @@
+{% extends base_template|default:"base.html" %}
+{% load static hub_tags %}
+
+{% block title %}Avisos{% endblock %}
+
+{% block breadcrumb_items %}
+  <span class="mx-1">/</span>
+  <span class="text-ink">Avisos</span>
+{% endblock %}
+
+{% block content %}
+<style>
+  .nc-wrap { display: grid; grid-template-columns: 200px minmax(0, 1fr); background: var(--ik-paper); border: 1px solid var(--ik-line);
+             border-radius: 14px; box-shadow: 0 6px 18px rgba(60,45,20,.08); }
+  .nc-side { padding: .9rem .6rem; display: grid; gap: 2px; align-content: start; align-self: start; position: sticky; top: .75rem; }
+  .nc-list { border-left: 1px solid var(--ik-line); }
+  .nc-side a { display: flex; align-items: center; gap: .5rem; padding: .45rem .6rem; border-radius: 9px; font-size: .82rem; color: var(--ik-ink); text-decoration: none; }
+  .nc-side a:hover { background: rgba(62,132,168,.06); }
+  .nc-side a.on { background: rgba(62,132,168,.12); font-weight: 700; }
+  .nc-side .k { margin-left: auto; font-size: .7rem; font-weight: 700; color: #fff; background: var(--ik-sea); border-radius: 999px; padding: 0 .4rem; }
+  .nc-tabs { display: flex; gap: .35rem; }
+  .nc-tabs a { font-size: .76rem; font-weight: 600; padding: .25rem .7rem; border-radius: 999px; color: var(--ik-muted); text-decoration: none; }
+  .nc-tabs a.on { background: var(--ik-sea); color: #fff; }
+  .nc-item { display: flex; gap: .75rem; align-items: center; padding: .7rem .25rem; border-bottom: 1px solid rgba(0,0,0,.05); }
+  .nc-item:last-child { border-bottom: 0; }
+  .nc-item.read { opacity: .7; }
+  .nc-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ik-sea); flex-shrink: 0; }
+  .nc-dot.off { background: transparent; box-shadow: inset 0 0 0 1px #c9c0ae; }
+  .nc-ico { width: 36px; height: 36px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; font-size: 1.05rem; }
+  .nc-when { font-size: .7rem; color: #a39a8a; white-space: nowrap; }
+  .nc-act { display: flex; gap: .3rem; flex-shrink: 0; }
+  .nc-act button { background: none; border: 0; cursor: pointer; color: var(--ik-muted); padding: .25rem .35rem; border-radius: 7px; }
+  .nc-act button:hover { background: rgba(0,0,0,.05); color: var(--ik-ink); }
+  @media (max-width: 760px) {
+    .nc-wrap { grid-template-columns: minmax(0, 1fr); }
+    .nc-side { position: static; border-bottom: 1px solid var(--ik-line); display: flex; flex-wrap: wrap; gap: .25rem; }
+    .nc-list { border-left: 0; }
+    .nc-when { display: none; }
+  }
+</style>
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <h1 class="text-xl font-bold text-ink" style="font-family: 'Rajdhani', sans-serif;"><i class="bi bi-bell" style="color: var(--ik-sea);"></i> Avisos</h1>
+  <a href="{% url 'notifications:preferences' %}" class="btn btn-secondary btn-sm"><i class="bi bi-sliders"></i> Preferências</a>
+</div>
+
+<div class="nc-wrap">
+  <nav class="nc-side">
+    <a href="?state={{ state }}" class="{% if not category %}on{% endif %}"><i class="bi bi-inbox"></i> Todos {% if unread_total %}<span class="k">{{ unread_total }}</span>{% endif %}</a>
+    {% for cat in categories %}
+    <a href="?state={{ state }}&cat={{ cat.key }}" class="{% if category == cat.key %}on{% endif %}">
+      <i class="bi {{ cat.icon }}" style="color: {{ cat.color }};"></i> {{ cat.label }} {% if cat.unread %}<span class="k">{{ cat.unread }}</span>{% endif %}
+    </a>
+    {% endfor %}
+    <a href="?state=archived{% if category %}&cat={{ category }}{% endif %}" class="{% if state == 'archived' %}on{% endif %}" style="margin-top: .6rem;"><i class="bi bi-archive"></i> Arquivados</a>
+  </nav>
+
+  <div class="min-w-0 nc-list">
+    <div class="flex flex-wrap items-center justify-between gap-2 px-4 pt-4 pb-2">
+      <div class="nc-tabs">
+        <a href="?state=unread{% if category %}&cat={{ category }}{% endif %}" class="{% if state == 'unread' %}on{% endif %}">Não lidos</a>
+        <a href="?state=all{% if category %}&cat={{ category }}{% endif %}" class="{% if state == 'all' %}on{% endif %}">Todos</a>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <form method="get" class="flex items-center gap-1">
+          <input type="hidden" name="state" value="{{ state }}">{% if category %}<input type="hidden" name="cat" value="{{ category }}">{% endif %}
+          <input type="search" name="q" value="{{ query }}" placeholder="Buscar" class="form-input text-xs" style="min-width: 170px; padding: .3rem .6rem;">
+        </form>
+        {% if state != 'archived' %}
+        <form method="post" action="{% url 'notifications:read-all' %}">
+          {% csrf_token %}
+          <input type="hidden" name="state" value="{{ state }}"><input type="hidden" name="cat" value="{{ category }}">
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
+          <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-check2-all"></i> Marcar lidos</button>
+        </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="px-4 pb-2">
+      {% for row in rows %}
+      <div class="nc-item {% if row.n.read_at %}read{% endif %}">
+        <span class="nc-dot {% if row.n.read_at %}off{% endif %}"></span>
+        <span class="nc-ico" style="background: {{ row.soft }}; color: {{ row.color }};"><i class="bi {{ row.icon }}"></i></span>
+        <a href="{% url 'notifications:open' row.n.pk %}" hx-boost="false" class="flex-1 min-w-0" style="text-decoration: none; color: inherit;">
+          <b class="text-sm text-ink {% if row.n.category == 'suporte' %}ik-pv{% endif %}">{{ row.n.title }}</b>{% if row.n.count > 1 %}<span class="ik-bell-n">{{ row.n.count }}×</span>{% endif %}
+          <div class="text-xs text-muted truncate"><span class="ik-chip" style="background: {{ row.soft }}; color: {{ row.color }};">{{ row.category_label }}</span> {{ row.n.body }}</div>
+        </a>
+        <span class="nc-when" title="{{ row.n.created_at|date:'d/m/Y H:i' }}">{{ row.n.created_at|timesince }}</span>
+        <div class="nc-act">
+          {% if not row.n.read_at %}
+          <form method="post" action="{% url 'notifications:read' row.n.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button type="submit" title="Marcar como lido"><i class="bi bi-check2"></i></button></form>
+          {% endif %}
+          <form method="post" action="{% url 'notifications:archive' row.n.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.get_full_path }}">
+            <button type="submit" title="{% if row.n.archived_at %}Tirar do arquivo{% else %}Arquivar{% endif %}"><i class="bi {% if row.n.archived_at %}bi-inbox{% else %}bi-archive{% endif %}"></i></button></form>
+        </div>
+      </div>
+      {% empty %}
+      <div class="text-center py-12 text-muted text-sm"><i class="bi bi-bell-slash text-2xl block mb-2"></i>{% if state == 'unread' %}Tudo lido{% else %}Nada por aqui{% endif %}</div>
+      {% endfor %}
+
+      {% if page.has_other_pages %}
+      <div class="flex justify-center gap-2 pt-3 text-xs">
+        {% if page.has_previous %}<a class="btn btn-secondary btn-sm" href="?state={{ state }}{% if category %}&cat={{ category }}{% endif %}{% if query %}&q={{ query|urlencode }}{% endif %}&page={{ page.previous_page_number }}"><i class="bi bi-chevron-left"></i></a>{% endif %}
+        <span class="self-center text-muted">{{ page.number }} / {{ page.paginator.num_pages }}</span>
+        {% if page.has_next %}<a class="btn btn-secondary btn-sm" href="?state={{ state }}{% if category %}&cat={{ category }}{% endif %}{% if query %}&q={{ query|urlencode }}{% endif %}&page={{ page.next_page_number }}"><i class="bi bi-chevron-right"></i></a>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -63,6 +63,16 @@ def notify(
     """
     from apps.telegram.services.config import config_for, platform_bot
 
+    # N-235: the same event reaches the bell of the organization's people (a resend from a page does not)
+    if extra.pop("bell", True):
+        try:
+            from apps.notifications.services import from_game_event
+
+            from_game_event(event_key, game_account=game_account, account=account, title=title, body=body, job=job,
+                            city_name=extra.get("city_name", ""))
+        except Exception:  # noqa: BLE001
+            logger.warning("Bell notice for %s failed", event_key, exc_info=True)
+
     # 1. The platform's bot must be on; the chat and the choices are the organization's (N-106)
     if not platform_bot().is_active:
         return False

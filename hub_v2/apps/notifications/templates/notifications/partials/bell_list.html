@@ -1,0 +1,31 @@
+{# N-235: the open bell #}
+<div class="ik-bell-head">
+  <b>Avisos</b>
+  {% if unread %}
+  <button type="button" hx-post="{% url 'notifications:read-all' %}" hx-vals='{"from": "bell", "state": "unread", "tab": "{{ tab }}"}'
+          hx-target="#ik-bell-list" hx-swap="innerHTML" hx-push-url="false"><i class="bi bi-check2-all"></i> Marcar tudo como lido</button>
+  {% endif %}
+</div>
+<div class="ik-bell-tabs">
+  <button type="button" class="{% if tab == 'unread' %}on{% endif %}" hx-get="{% url 'notifications:bell' %}?tab=unread" hx-target="#ik-bell-list" hx-swap="innerHTML" hx-push-url="false">Não lidos{% if unread %} {{ unread }}{% endif %}</button>
+  <button type="button" class="{% if tab == 'all' %}on{% endif %}" hx-get="{% url 'notifications:bell' %}?tab=all" hx-target="#ik-bell-list" hx-swap="innerHTML" hx-push-url="false">Todos</button>
+</div>
+<div class="ik-bell-scroll">
+  {% for row in rows %}
+  {% ifchanged row.day %}<div class="ik-bell-day">{{ row.day }}</div>{% endifchanged %}
+  <a href="{% url 'notifications:open' row.n.pk %}" hx-boost="false" class="ik-bell-row{% if not row.n.read_at %} new{% endif %}">
+    <span class="ik-bell-ico" style="background: {{ row.soft }}; color: {{ row.color }};"><i class="bi {{ row.icon }}"></i></span>
+    <span class="ik-bell-main">
+      <b class="{% if row.n.category == 'suporte' %}ik-pv{% endif %}">{{ row.n.title }}{% if row.n.count > 1 %}<span class="ik-bell-n">{{ row.n.count }}×</span>{% endif %}</b>
+      <small><span class="ik-chip" style="background: {{ row.soft }}; color: {{ row.color }};">{{ row.category_label }}</span> {% if row.n.body %}{{ row.n.body }} · {% endif %}{{ row.n.created_at|timesince }}</small>
+    </span>
+  </a>
+  {% empty %}
+  <div class="ik-bell-empty"><i class="bi bi-bell-slash"></i> {% if tab == 'unread' %}Tudo lido{% else %}Nada por aqui{% endif %}</div>
+  {% endfor %}
+</div>
+<div class="ik-bell-foot">
+  <a href="{% url 'notifications:center' %}">Abrir central <i class="bi bi-arrow-right"></i></a>
+  <a href="{% url 'notifications:preferences' %}" class="muted"><i class="bi bi-gear"></i> Preferências</a>
+</div>
+<span id="ik-bell-count" hx-swap-oob="innerHTML">{% include "notifications/partials/bell_count.html" with new=unread %}</span>

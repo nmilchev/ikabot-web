@@ -1,8 +1,9 @@
 """Read-only organizations (N-124): 30 days past due, a customer can look but not change anything."""
 from django.shortcuts import render
 
-ALWAYS = ("/organizacao/", "/logout/", "/login/", "/api/", "/settings/tour/", "/stats/", "/conta/", "/suporte/")
-VIEWER_ALWAYS = ("/logout/", "/login/", "/api/", "/settings/tour/", "/stats/", "/conta/", "/organizacao/selecionar/")
+ALWAYS = ("/organizacao/", "/logout/", "/login/", "/api/", "/settings/tour/", "/stats/", "/conta/", "/suporte/", "/avisos/")
+VIEWER_ALWAYS = ("/logout/", "/login/", "/api/", "/settings/tour/", "/stats/", "/conta/", "/organizacao/selecionar/",
+                 "/avisos/")   # N-235: a person's own notices
 
 
 class ReadOnlyOrganizationMiddleware:

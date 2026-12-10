@@ -297,6 +297,14 @@ def _parse_day(value) -> date | None:
 
 def _notify(account: BillingAccount, text: str) -> None:
     """The organization's own Telegram chat, when it has one. Never breaks the notice."""
+    try:                                     # N-235: and the bell (and e-mail) of its people
+        from apps.notifications.services import for_organization
+
+        plain = text.split(":", 1)[1].strip() if text.startswith(("ℹ️ IkaHub:", "✅ IkaHub:", "⚠️ IkaHub:")) else text
+        title = plain.split(". ")[0][:170]
+        for_organization(account.organization, "billing", title[:1].upper() + title[1:], plain, url="/organizacao/plano/")
+    except Exception:  # noqa: BLE001
+        logger.warning("Billing notice to the bell failed for organization %s", account.organization_id)
     try:
         from apps.telegram.services.bot_api import send_message
         from apps.telegram.services.config import organization_config, platform_bot

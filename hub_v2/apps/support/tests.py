@@ -154,13 +154,17 @@ class SupportTests(TestCase):
     def test_bell_contains_support_link_without_exposing_other_tenants_and_handles_resolution(self):
         ticket,_=self.create()
         self.client.force_login(self.agent)
-        self.assertContains(self.client.get('/avisos/'),ticket.code)
+        self.assertContains(self.client.get('/avisos/sino/'),ticket.code)
         self.assertEqual(self.client.post(self.detail(ticket,True),self.action(ticket,'status',status='resolved')).status_code,302)
         self.client.force_login(self.owner)
-        response=self.client.get('/avisos/')
-        self.assertContains(response,self.detail(ticket))
+        response=self.client.get('/avisos/sino/')
+        self.assertContains(response,ticket.code)
+        from apps.notifications.models import Notification
+        self.assertEqual(Notification.objects.get(user=self.owner,kind='ticket').url,self.detail(ticket))
         self.client.get(self.detail(ticket))
-        self.assertNotContains(self.client.get('/avisos/'),ticket.code)
+        from django.core.cache import cache
+        cache.clear()                                     # the bell looks again (at most once a minute)
+        self.assertNotContains(self.client.get('/avisos/sino/'),ticket.code)   # read: out of "Não lidos"
 
     def test_rendering_escapes_messages_and_paginates_threads_history_and_lists(self):
         ticket,_=self.create(body='<script>alert("xss")</script> Descrição do problema.')
@@ -194,7 +198,7 @@ class SupportTests(TestCase):
         self.assertContains(page,'class="ik-pv"')
         self.assertIn('ik-private',page.content.decode().split('<body',1)[1].split('>',1)[0])
         self.client.force_login(self.agent)
-        self.assertContains(self.client.get('/avisos/'),'class="ik-pv"')
+        self.assertContains(self.client.get('/avisos/sino/'),'class="ik-pv"')
 
     def test_audit_records_ticket_actions_without_copying_conversation_content(self):
         from apps.audit.models import AuditEvent

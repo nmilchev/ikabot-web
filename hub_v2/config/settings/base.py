@@ -94,6 +94,7 @@ INSTALLED_APPS = [
     "apps.access_control",
     "apps.support",
     "apps.service_status",
+    "apps.notifications",
 ]
 
 MIDDLEWARE = [

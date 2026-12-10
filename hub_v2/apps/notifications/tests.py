@@ -1,0 +1,160 @@
+"""N-235: notices per person -- who gets them, repeats adding up, preferences, reading, the pages."""
+from unittest import mock
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase, override_settings
+
+from apps.accounts.models import Account, GameAccount, Node
+from apps.audit.models import AuditEvent
+from apps.orgs.models import Membership
+from apps.orgs.services import default_organization
+
+from . import catalog, services
+from .models import Notification, NotificationPreference
+from .signals import device_of
+
+WIN_CHROME = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36"
+ANDROID_FF = "Mozilla/5.0 (Android 14; Mobile; rv:130.0) Gecko/130.0 Firefox/130.0"
+
+
+class Base(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.org = default_organization()
+        self.user = User.objects.create_user("n235", "n235@example.com", "x")
+        self.other = User.objects.create_user("n235b", "n235b@example.com", "x")
+        self.stranger = User.objects.create_user("n235c", "n235c@example.com", "x")
+        for user in (self.user, self.other):
+            Membership.objects.update_or_create(organization=self.org, user=user, defaults={"role": Membership.OWNER})
+        Membership.objects.filter(user=self.stranger).delete()      # someone of another organization
+        node = Node.objects.create(name="node-235")
+        self.account = Account.objects.create(node=node, label="lobby", email="l@example.com", password_enc="enc")
+        self.ga = GameAccount.objects.create(account=self.account, lobby_account_id=1, server_id="s1-br",
+                                             server_language="br", server_number=1, name="Greed")
+
+
+class DeliveryTests(Base):
+    def test_a_game_event_reaches_every_member_of_the_organization(self):
+        services.from_game_event("attack_alert", game_account=self.ga, title="Ataque chegando", body="Polis\nmais")
+        got = Notification.objects.filter(kind="attack_alert")
+        self.assertEqual(sorted(got.values_list("user__username", flat=True)), ["n235", "n235b"])
+        notice = got.get(user=self.user)
+        self.assertEqual((notice.category, notice.url, notice.tone), ("jogo", "/game/", "bad"))
+        self.assertIn("Greed", notice.body)
+
+    def test_the_same_event_again_while_unread_adds_up(self):
+        for _ in range(3):
+            services.from_game_event("raid_alert", game_account=self.ga, title="Piratas")
+        notice = Notification.objects.get(user=self.user, kind="raid_alert")
+        self.assertEqual(notice.count, 3)
+        notice.read_at = notice.created_at
+        notice.save()
+        services.from_game_event("raid_alert", game_account=self.ga, title="Piratas")
+        self.assertEqual(Notification.objects.filter(user=self.user, kind="raid_alert").count(), 2)
+
+    def test_a_source_becomes_one_notice_only(self):
+        for _ in range(2):
+            services.deliver([self.user], kind="incident", title="Lentidão", source_key="incident:1")
+        self.assertEqual(Notification.objects.filter(user=self.user).count(), 1)
+
+    def test_turned_off_in_the_bell_keeps_nothing(self):
+        NotificationPreference.objects.create(user=self.user, data={"attack_alert": {"bell": False, "email": False}})
+        services.from_game_event("attack_alert", game_account=self.ga, title="Ataque")
+        self.assertFalse(Notification.objects.filter(user=self.user).exists())
+        self.assertTrue(Notification.objects.filter(user=self.other).exists())
+
+    def test_locked_kinds_cannot_be_turned_off(self):
+        data = {"login": {"bell": False, "email": False}}
+        self.assertTrue(catalog.wants(data, "login", "bell"))
+        self.assertTrue(catalog.wants(data, "login", "email"))
+
+    @override_settings(EMAIL_READY=True)
+    def test_email_goes_only_to_who_wants_it(self):
+        with mock.patch("apps.notifications.services._email_later") as email:
+            services.deliver([self.user], kind="ticket", title="Resposta")      # e-mail on by default
+            services.deliver([self.user], kind="attack_alert", title="Ataque")  # off by default
+        self.assertEqual(email.call_count, 1)
+
+    def test_an_unknown_event_falls_into_others_of_the_game(self):
+        NotificationPreference.objects.create(user=self.user, data={"game_other": {"bell": True}})
+        services.from_game_event("market_sold", game_account=self.ga, title="Vendido")
+        self.assertEqual(Notification.objects.get(user=self.user).kind, "game_other")
+
+    def test_the_telegram_dispatcher_feeds_the_bell_and_a_resend_does_not(self):
+        from apps.telegram.services.notifications import notify
+
+        notify(event_key="attack_alert", game_account=self.ga, account=self.account, title="Ataque", body="x")
+        notify(event_key="attack_alert", game_account=self.ga, account=self.account, title="Ataque", body="x", bell=False)
+        self.assertEqual(Notification.objects.get(user=self.user, kind="attack_alert").count, 1)
+
+
+class SecurityTests(Base):
+    def login(self, ua):
+        return AuditEvent.objects.create(actor=self.user, actor_label="n235", action="login", category="acesso",
+                                         user_agent=ua)
+
+    def test_device_of_names_system_and_browser(self):
+        self.assertEqual(device_of(WIN_CHROME), "Windows · Chrome")
+        self.assertEqual(device_of(ANDROID_FF), "Android · Firefox")
+
+    def test_only_a_new_device_warns(self):
+        self.login(WIN_CHROME)                       # first ever
+        self.login(WIN_CHROME)                       # same device
+        self.assertFalse(Notification.objects.filter(kind="login").exists())
+        self.login(ANDROID_FF)
+        notice = Notification.objects.get(kind="login")
+        self.assertEqual(notice.user, self.user)
+        self.assertIn("Android · Firefox", notice.body)
+
+    def test_password_change_warns_the_person(self):
+        AuditEvent.objects.create(actor=self.user, action="user.password", category="usuarios")
+        self.assertEqual(Notification.objects.get(user=self.user).kind, "account_change")
+        self.assertFalse(Notification.objects.filter(user=self.other).exists())
+
+
+class PageTests(Base):
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(self.user)
+        services.from_game_event("attack_alert", game_account=self.ga, title="Ataque chegando")
+        self.notice = Notification.objects.get(user=self.user)
+
+    def test_count_and_bell(self):
+        self.assertContains(self.client.get("/avisos/contador/"), "ik-bell-dot")
+        response = self.client.get("/avisos/sino/")
+        self.assertContains(response, "Ataque chegando")
+        self.assertContains(response, "Marcar tudo como lido")
+
+    def test_opening_reads_and_goes_to_the_subject(self):
+        response = self.client.get(f"/avisos/{self.notice.pk}/abrir/")
+        self.assertRedirects(response, "/game/", fetch_redirect_response=False)
+        self.notice.refresh_from_db()
+        self.assertIsNotNone(self.notice.read_at)
+
+    def test_someone_else_cannot_open_or_archive_it(self):
+        self.client.force_login(self.stranger)
+        self.assertEqual(self.client.get(f"/avisos/{self.notice.pk}/abrir/").status_code, 404)
+        self.assertEqual(self.client.post(f"/avisos/{self.notice.pk}/arquivar/").status_code, 404)
+
+    def test_mark_all_read_from_the_bell(self):
+        response = self.client.post("/avisos/lidos/", {"from": "bell", "state": "unread"})
+        self.assertContains(response, "Tudo lido")
+        self.assertEqual(services.unread_count(self.user, self.org), 0)
+
+    def test_center_filters_and_archive(self):
+        self.assertContains(self.client.get("/avisos/?state=unread&cat=jogo"), "Ataque chegando")
+        self.assertNotContains(self.client.get("/avisos/?state=unread&cat=plano"), "Ataque chegando")
+        self.client.post(f"/avisos/{self.notice.pk}/arquivar/", {"next": "/avisos/"})
+        self.assertNotContains(self.client.get("/avisos/?state=all"), "Ataque chegando")
+        self.assertContains(self.client.get("/avisos/?state=archived"), "Ataque chegando")
+
+    def test_unsafe_next_stays_on_the_hub(self):
+        response = self.client.post(f"/avisos/{self.notice.pk}/lido/", {"next": "https://example.org/"})
+        self.assertRedirects(response, "/avisos/", fetch_redirect_response=False)
+
+    def test_preferences_save(self):
+        self.assertContains(self.client.get("/avisos/preferencias/"), "Onde cada aviso chega")
+        self.client.post("/avisos/preferencias/", {"attack_alert:email": "on"})
+        data = NotificationPreference.objects.get(user=self.user).data
+        self.assertEqual(data["attack_alert"], {"bell": False, "email": True})
+        self.assertNotIn("login", data)

@@ -204,6 +204,7 @@ class CombatSendView(LoginRequiredMixin, View):
             # the last round of a combat that is over goes with the outcome, like the notice the hub sends by itself
             final = report.finished and number == numbers[-1]
             sent = notify(
+                bell=False,                 # N-235: sent again from the page, not a new event
                 event_key="combat_report", game_account=report.game_account, account=report.game_account.account,
                 title="Combate — enviado pela página", phase="final" if final else "round", combat_id=report.combat_id,
                 result=report.result, city_name=report.target_city_name, owner_name=report.target_owner, round=number,

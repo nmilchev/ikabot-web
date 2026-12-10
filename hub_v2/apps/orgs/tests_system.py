@@ -266,18 +266,20 @@ class BetaPlanClosedTests(Base):
 
 class BellTests(Base):
     def test_the_bell_counts_what_is_new_and_opening_it_sees_everything(self):
-        from apps.telegram.models import MessageAudit
+        # N-235: the bell keeps each person's notices; read only when opened or marked
+        from apps.accounts.models import GameAccount
+        from apps.notifications.services import from_game_event
 
         self.client.force_login(self.tester)
-        MessageAudit._base_manager.create(title="Ataque chegando em Polis", body="x", status="sent", game_account=None)
-        self.assertEqual(self.client.get("/avisos/contador/").content.decode().strip(), "")   # the platform's, not its
-        from apps.accounts.models import GameAccount
-
+        from_game_event("attack_alert", title="Ataque chegando em Polis")       # the platform's own, not its
+        self.assertEqual(self.client.get("/avisos/contador/").content.decode().strip(), "")
         world = GameAccount._base_manager.create(account=self.account, lobby_account_id=9, server_id="s9-br", name="J9",
                                                  server_language="br", server_number=9)
-        MessageAudit._base_manager.create(title="Job falhou na conta", body="x", status="sent", game_account=world)
+        from_game_event("attack_alert", game_account=world, title="Ataque na conta")
         self.assertIn(">1<", self.client.get("/avisos/contador/").content.decode())
-        listing = self.client.get("/avisos/").content.decode()
-        self.assertIn("Job falhou na conta", listing)
+        listing = self.client.get("/avisos/sino/").content.decode()
+        self.assertIn("Ataque na conta", listing)
         self.assertNotIn("Ataque chegando", listing)
+        self.assertIn(">1<", self.client.get("/avisos/contador/").content.decode())
+        self.client.post("/avisos/lidos/", {"state": "unread"})
         self.assertEqual(self.client.get("/avisos/contador/").content.decode().strip(), "")

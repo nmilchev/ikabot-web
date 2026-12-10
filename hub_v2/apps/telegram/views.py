@@ -562,6 +562,7 @@ class TelegramAuditRetryView(LoginRequiredMixin, View):
             return resp
 
         ok = notify(
+            bell=False,                     # N-235: a resend, not a new event
             event_key=audit.channel,
             game_account=audit.game_account,
             account=audit.account,

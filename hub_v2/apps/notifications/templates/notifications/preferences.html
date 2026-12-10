@@ -1,0 +1,70 @@
+{% extends base_template|default:"base.html" %}
+{% load static hub_tags %}
+
+{% block title %}Preferências de avisos{% endblock %}
+
+{% block breadcrumb_items %}
+  <span class="mx-1">/</span>
+  <a href="{% url 'notifications:center' %}" class="hover:text-ink">Avisos</a>
+  <span class="mx-1">/</span>
+  <span class="text-ink">Preferências</span>
+{% endblock %}
+
+{% block content %}
+<style>
+  .np { width: 100%; border-collapse: collapse; font-size: .85rem; }
+  .np th { font-size: .62rem; letter-spacing: .08em; text-transform: uppercase; color: #8b8172; font-weight: 700; padding: .55rem .6rem; text-align: center; white-space: nowrap; }
+  .np th:first-child { text-align: left; }
+  .np td { padding: .5rem .6rem; border-top: 1px solid rgba(0,0,0,.05); text-align: center; }
+  .np td:first-child { text-align: left; padding-left: 2rem; color: #4f4839; }
+  .np tr.cat td { padding: .85rem .6rem .35rem; border-top: 0; text-align: left; }
+  .np-sw { position: relative; display: inline-block; width: 34px; height: 19px; vertical-align: middle; }
+  .np-sw input { opacity: 0; width: 0; height: 0; position: absolute; }
+  .np-sw span { position: absolute; inset: 0; border-radius: 999px; background: #d8d0c0; transition: background .15s; cursor: pointer; }
+  .np-sw span::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff;
+                       box-shadow: 0 1px 2px rgba(0,0,0,.2); transition: left .15s; }
+  .np-sw input:checked + span { background: var(--ik-sea); }
+  .np-sw input:checked + span::after { left: 17px; }
+  .np-sw input:disabled + span { background: #9fb6c4; cursor: not-allowed; }
+  .np-tg { font-size: .7rem; font-weight: 700; }
+  @media (max-width: 480px) {
+    .np th span { display: none; }
+    .np th, .np td { padding-left: .3rem; padding-right: .3rem; }
+    .np td:first-child { padding-left: .5rem; }
+  }
+</style>
+
+<div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+  <h1 class="text-xl font-bold text-ink" style="font-family: 'Rajdhani', sans-serif;"><i class="bi bi-sliders" style="color: var(--ik-sea);"></i> Onde cada aviso chega</h1>
+  <a href="{% url 'notifications:center' %}" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-left"></i> Avisos</a>
+</div>
+
+<form method="post" class="card" style="padding: .4rem .6rem .9rem; max-width: 760px;">
+  {% csrf_token %}
+  <table class="np">
+    <thead>
+      <tr><th></th><th title="Sino"><i class="bi bi-bell"></i><span> Sino</span></th><th title="E-mail"><i class="bi bi-envelope"></i><span> E-mail</span></th><th title="Telegram"><i class="bi bi-telegram"></i><span> Telegram</span></th></tr>
+    </thead>
+    <tbody>
+      {% for group in groups %}
+      <tr class="cat"><td colspan="4"><span class="ik-chip" style="background: {{ group.soft }}; color: {{ group.color }}; font-size: .66rem;"><i class="bi {{ group.icon }}"></i> {{ group.label }}</span></td></tr>
+      {% for row in group.rows %}
+      <tr>
+        <td>{{ row.label }}{% if row.locked %} <i class="bi bi-lock-fill text-muted" title="Sempre ligado" style="font-size: .7rem;"></i>{% endif %}</td>
+        <td><label class="np-sw"><input type="checkbox" name="{{ row.kind }}:bell" {% if row.bell %}checked{% endif %} {% if row.locked %}disabled{% endif %}><span></span></label></td>
+        <td><label class="np-sw"><input type="checkbox" name="{{ row.kind }}:email" {% if row.email %}checked{% endif %} {% if row.locked %}disabled{% endif %}><span></span></label></td>
+        <td>{% if row.telegram is None %}<span class="text-muted">—</span>{% elif row.telegram %}<span class="np-tg" style="color: var(--ik-sea);">ligado</span>{% else %}<span class="np-tg text-muted">desligado</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+      {% endfor %}
+    </tbody>
+  </table>
+  <div class="flex flex-wrap items-center justify-between gap-2 mt-4 pt-3" style="border-top: 1px solid var(--ik-line);">
+    <p class="text-xs text-muted">
+      {% if not email_ready %}<i class="bi bi-exclamation-circle"></i> Envio de e-mail desligado no hub.{% elif not email %}<i class="bi bi-exclamation-circle"></i> Sua conta não tem e-mail.{% else %}<i class="bi bi-envelope"></i> {{ email }}{% endif %}
+      · Telegram: <a href="/organizacao/telegram/" class="link-sea">ajustar na página do Telegram</a>
+    </p>
+    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check-lg"></i> Salvar</button>
+  </div>
+</form>
+{% endblock %}
