@@ -20,6 +20,7 @@ from apps.accounts.models import GameAccount
 from .models import CombatReport
 from .services.board import GEOMETRY, round_board, tile
 from .services.report_parser import RESOURCE_LABELS, parse_rounds, parse_summary, unit_name
+from apps.jobs.services.eligibility import enabled_game_accounts, shown_records
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +80,7 @@ class CombatListView(LoginRequiredMixin, TemplateView):
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
-        reports = CombatReport.objects.select_related("game_account").defer("summary_html", "detailed_html").order_by("-updated_at")
+        reports = CombatReport.objects.filter(shown_records()).select_related("game_account").defer("summary_html", "detailed_html").order_by("-updated_at")
         account = self.request.GET.get("account") or ""
         state = self.request.GET.get("state") or ""
         if _is_uuid(account):
@@ -99,7 +100,7 @@ class CombatListView(LoginRequiredMixin, TemplateView):
         ctx.update({
             "cards": [card(report) for report in page],
             "page": page,
-            "accounts": GameAccount.objects.filter(pk__in=list(with_reports)).order_by("name"),
+            "accounts": GameAccount.objects.filter(enabled_game_accounts(), pk__in=list(with_reports)).order_by("name"),
             "account": account,
             "state": state,
             "live_count": totals["live"] or 0,

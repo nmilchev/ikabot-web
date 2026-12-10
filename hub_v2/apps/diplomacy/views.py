@@ -16,6 +16,7 @@ from core.mixins.views import FilterSortListView
 
 from .filters import DiplomacyMessageFilter
 from .models import DiplomacyMessage
+from apps.jobs.services.eligibility import enabled_game_accounts, shown_records
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,9 @@ class DiplomacyInboxView(FilterSortListView):
     queryset = DiplomacyMessage.objects.select_related(
         "game_account", "game_account__account"
     )
+
+    def get_queryset(self):
+        return super().get_queryset().filter(shown_records())     # N-324: a disabled character's messages are not shown
 
 
 class IPSharingView(LoginRequiredMixin, View):

@@ -28,6 +28,7 @@ from apps.game import city_map
 from apps.game.services import construction_board as board
 from apps.jobs.models import ConstructionResourceReservation, Job, JobLog
 from core.catalogs import get_building_info
+from apps.jobs.services.eligibility import enabled_game_accounts
 
 
 RESOURCE_KEYS = ("wood", "wine", "marble", "crystal", "sulfur")
@@ -177,7 +178,7 @@ class ConstructionPanelView(LoginRequiredMixin, TemplateView):
             .prefetch_related(
                 Prefetch(
                     "game_accounts",
-                    queryset=GameAccount.objects.filter(active=True).select_related("snapshot"),
+                    queryset=GameAccount.objects.filter(enabled_game_accounts()).select_related("snapshot"),
                     to_attr="active_game_accounts",
                 ),
             )

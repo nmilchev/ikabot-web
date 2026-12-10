@@ -31,6 +31,7 @@ from apps.game.services.transit import units_in_transit
 from apps.game.services.movements import account_movements, add_job_sends, decorate, link_hostile_players, merge_routes, movement_routes
 from apps.jobs.models import ConstructionResourceReservation, Job
 from apps.jobs.services.construction_preview import construction_window, plan_support_in_transit, window_label
+from apps.jobs.services.eligibility import enabled_game_accounts
 
 logger = logging.getLogger(__name__)
 
@@ -56,7 +57,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
             .prefetch_related(
                 Prefetch(
                     "game_accounts",
-                    queryset=GameAccount.objects.filter(active=True).select_related("snapshot"),
+                    queryset=GameAccount.objects.filter(enabled_game_accounts()).select_related("snapshot"),
                     to_attr="active_game_accounts",
                 ),
             )
@@ -713,7 +714,7 @@ class DashboardHistoryView(LoginRequiredMixin, View):
             return JsonResponse({"history": cached, "period": period})
 
         game_account_ids = list(
-            GameAccount.objects.filter(active=True, account__active=True, snapshot__isnull=False)
+            GameAccount.objects.filter(enabled_game_accounts(), snapshot__isnull=False)
             .values_list("pk", flat=True)
         )
         history_map = build_history_map(game_account_ids, period)

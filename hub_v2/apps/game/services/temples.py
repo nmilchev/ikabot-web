@@ -16,6 +16,7 @@ from dataclasses import dataclass, field
 
 from apps.accounts.models import GameAccount
 from apps.game.models import AccountSnapshot
+from apps.jobs.services.eligibility import enabled_game_accounts
 
 STRENGTH = re.compile(r"^(.*?)\s*\(N[ií]vel\s*(\d+)\s*/\s*(\d+)\)\s*$")
 
@@ -271,7 +272,7 @@ def balance_jobs(islands: list[Island], *, target: float = FAITH_TARGET, reserve
             if t.target is not None and t.target != t.priests:
                 by_account.setdefault(t.game_account_id, {})[t.city_id] = t.target
     created = 0
-    for ga in GameAccount.objects.filter(pk__in=list(by_account)).select_related("account__node"):
+    for ga in GameAccount.objects.filter(enabled_game_accounts(), pk__in=list(by_account)).select_related("account__node"):
         create_job_with_workflow(
             account=ga.account, game_account=ga, node=ga.account.node, action_code=35,
             inputs={"target_mode": "city_targets", "city_targets": by_account[str(ga.pk)], "reserve_citizens": max(0, int(reserve or 0))},

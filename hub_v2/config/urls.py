@@ -21,11 +21,15 @@ from apps.website import views as site_views  # noqa: E402
 from apps.billing import views as billing_views  # noqa: E402
 from apps.website import password as site_password  # noqa: E402
 from apps.users.account_views import AccountView, AccountAvatarView, EmailConfirmView, PrivacyToggleView, SignupResendView  # noqa: E402
+from core import pwa  # noqa: E402
 
 urlpatterns = [
     # Django admin
     path("django-admin/", admin.site.urls),
     # Authentication
+    # N-323: the hub as an installable app
+    path("manifest.webmanifest", pwa.manifest, name="pwa-manifest"),
+    path("sw.js", pwa.service_worker, name="pwa-service-worker"),
     path("login/", auth_views.LoginView.as_view(template_name="registration/login.html"), name="login"),
     path("logout/", HtmxLogoutView.as_view(), name="logout"),
     # N-125: forgot my password, by e-mail

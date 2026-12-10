@@ -13,6 +13,7 @@ from apps.accounts.models import GameAccount
 from apps.game.services import miracle_rules
 from apps.game.services.shrine import shrines_for_organization
 from apps.orgs.views import can_change
+from apps.jobs.services.eligibility import enabled_game_accounts
 from apps.game.services.temples import (attach_miracle_timers, balance_jobs, faith_settings, islands_for_organization,
                                        plan_faith, projected_faith, save_faith_settings)
 
@@ -101,7 +102,7 @@ class TemplesView(LoginRequiredMixin, TemplateView):
 
             created = 0
             account_ids = {t.game_account_id for i in islands_for_organization() for t in i.own}
-            for ga in GameAccount.objects.filter(pk__in=account_ids).select_related("account__node"):
+            for ga in GameAccount.objects.filter(enabled_game_accounts(), pk__in=account_ids).select_related("account__node"):
                 create_job_with_workflow(account=ga.account, game_account=ga, node=ga.account.node, action_code=35,
                                          inputs={"target_mode": "keep"}, status="queued", created_by=request.user,
                                          trigger_type="manual")

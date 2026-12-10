@@ -133,3 +133,49 @@ class MemoryWatchMiddleware:
             except Exception:  # noqa: BLE001
                 pass
         return response
+
+
+_TOAST_TYPES = {"error": "error", "warning": "warning", "success": "success"}
+
+
+class HtmxMessagesMiddleware:
+    """N-322: the hub's notices show up when the action happens, not on the next full page load.
+
+    A full page shows Django messages through the toast bridge in base.html; an HTMX response (a boosted
+    navigation renders base_partial.html, a partial renders no bridge at all) used to leave them stored
+    until some later full load. Here what is still unread goes in the HX-Trigger header as a hubMessages
+    event, which app.js turns into toasts."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        response = self.get_response(request)
+        if request.headers.get("HX-Request") != "true" or 300 <= response.status_code < 400:
+            return response
+        if response.has_header("HX-Redirect") or response.has_header("HX-Refresh"):
+            return response                     # the page reloads and the bridge shows them
+        storage = getattr(request, "_messages", None)
+        if storage is None or storage.used:
+            return response                     # the page already showed them itself
+        items = []
+        for message in storage:
+            item = {"type": _TOAST_TYPES.get(message.level_tag, "info"), "message": str(message)}
+            if "long" in (message.extra_tags or "").split():
+                item["duration"] = 9000             # N-320: a result worth reading stays longer
+            items.append(item)
+        if not items:
+            return response
+        import json
+
+        current = response.get("HX-Trigger", "").strip()
+        if current.startswith("{"):
+            try:
+                triggers = json.loads(current)
+            except ValueError:
+                triggers = {}
+        else:
+            triggers = {name.strip(): True for name in current.split(",") if name.strip()}
+        triggers["hubMessages"] = {"items": items}
+        response["HX-Trigger"] = json.dumps(triggers)
+        return response

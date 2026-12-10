@@ -155,6 +155,7 @@
       <div class="flex gap-3">
         <form method="post" action="{% if note.status == 'pending_approval' %}{% url 'notes:approve' note.pk %}{% else %}{% url 'notes:done' note.pk %}{% endif %}" class="pt-1">
           {% csrf_token %}
+          <input type="hidden" name="next" value="{{ request.get_full_path }}">
           {% if note.status == "pending_approval" %}
             <button type="submit" class="h-6 w-6 rounded-full border text-amber-700 hover:text-emerald-700 hover:border-emerald-700" title="Aprovar e concluir">
               <i class="bi bi-check2-circle"></i>

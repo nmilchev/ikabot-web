@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#3a3225">
+  <title>Sem conexão — ikabot hub</title>
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+           background: linear-gradient(#3a3225, #2d2a24); color: #e8dcc2; font-family: system-ui, sans-serif; }
+    .box { text-align: center; padding: 2rem; }
+    img { width: 72px; height: 72px; border-radius: 16px; }
+    h1 { font-size: 1.15rem; margin: 1rem 0 .4rem; color: #e0b56a; }
+    p { margin: 0 0 1.2rem; font-size: .9rem; color: #c4b99a; }
+    button { background: #c99c4e; color: #2d2a24; border: 0; border-radius: 8px; padding: .6rem 1.2rem;
+             font-weight: 700; font-size: .9rem; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <img src="/static/pwa/icon-192.png" alt="">
+    <h1>Sem conexão</h1>
+    <p>O hub precisa de internet para mostrar as contas.</p>
+    <button type="button" onclick="location.reload()">Tentar de novo</button>
+  </div>
+</body>
+</html>

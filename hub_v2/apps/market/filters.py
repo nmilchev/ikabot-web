@@ -7,6 +7,7 @@ import django_filters
 from apps.accounts.models import GameAccount
 
 from .models import InternalMarketOrder
+from apps.jobs.services.eligibility import enabled_game_accounts
 
 
 class MarketOrderFilter(django_filters.FilterSet):
@@ -18,8 +19,8 @@ class MarketOrderFilter(django_filters.FilterSet):
     )
 
     # N-111: the purchases and the sales of one account
-    buyer = django_filters.ModelChoiceFilter(field_name="buyer_game_account", queryset=GameAccount.objects.all(), label="Comprador")
-    seller = django_filters.ModelChoiceFilter(field_name="seller_game_account", queryset=GameAccount.objects.all(), label="Vendedor")
+    buyer = django_filters.ModelChoiceFilter(field_name="buyer_game_account", queryset=GameAccount.objects.filter(enabled_game_accounts()), label="Comprador")
+    seller = django_filters.ModelChoiceFilter(field_name="seller_game_account", queryset=GameAccount.objects.filter(enabled_game_accounts()), label="Vendedor")
 
     class Meta:
         model = InternalMarketOrder

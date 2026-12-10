@@ -16,6 +16,7 @@ from django.views import View
 
 from apps.accounts.models import Account, GameAccount
 from apps.jobs.services.workflows import create_job_with_workflow
+from apps.jobs.services.eligibility import enabled_game_accounts
 
 ACTION_NAMES = {
     100: "Check Status",
@@ -39,7 +40,7 @@ class CheckAllStatusView(LoginRequiredMixin, View):
 
     def post(self, request):
         wanted = {part.strip() for part in (request.POST.get("game_account_ids") or "").split(",") if part.strip()}
-        game_accounts = (GameAccount.objects.filter(active=True, account__active=True)
+        game_accounts = (GameAccount.objects.filter(enabled_game_accounts())
                          .select_related("account__node").order_by("account__label", "name"))
         if wanted:
             game_accounts = game_accounts.filter(pk__in=wanted)

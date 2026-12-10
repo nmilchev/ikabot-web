@@ -72,14 +72,15 @@
     {% elif preset.source_id %}
     <span class="text-[12px] text-muted" title="Veio dos presets comuns da plataforma"><i class="bi bi-people"></i> preset comum</span>
     {% endif %}
-    <form method="post" action="{% url 'profiles:preset-execute' preset.pk %}">
+    <form method="post" action="{% url 'profiles:preset-execute' preset.pk %}" hx-disabled-elt="find button" class="ik-run-form">
       {% csrf_token %}
       <button type="submit"
               class="btn btn-primary btn-sm"
               {% if not preset.account_count or not preset.action_count %}
               onclick="return confirm('Preset sem contas ou ações configuradas. Continuar?')"
               {% endif %}>
-        <i class="bi bi-play-fill"></i> Executar Preset
+        <span class="ik-run-idle"><i class="bi bi-play-fill"></i> Executar Preset</span>
+        <span class="ik-run-busy"><i class="bi bi-arrow-repeat"></i> Executando…</span>
       </button>
     </form>
     <button type="button"

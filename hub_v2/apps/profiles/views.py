@@ -568,8 +568,9 @@ class PresetExecuteView(LoginRequiredMixin, View):
         preset = get_object_or_404(Preset, pk=pk)
         jobs_created, errors = execute_preset(preset, created_by=request.user)
 
-        if jobs_created:
-            messages.success(request, f"{jobs_created} job(s) criado(s) pelo preset '{preset.name}'.")
+        if jobs_created:      # N-320: says it ran, how much, and where to follow it
+            messages.success(request, f"Preset '{preset.name}' executado: {jobs_created} job{'s' if jobs_created != 1 else ''} "
+                                      f"na fila. Acompanhe em Fila de Jobs.", extra_tags="long")
         if errors:
             for err in errors[:5]:
                 messages.warning(request, err)

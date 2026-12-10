@@ -164,12 +164,23 @@ class NoteClaimView(LoginRequiredMixin, View):
         return redirect("notes:detail", pk=note.pk)
 
 
+def _back_or_detail(request, note):
+    """N-322: a button on the notes list stays on the list (it used to open the note)."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    target = request.POST.get("next") or ""
+    if target and url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()},
+                                                  require_https=request.is_secure()):
+        return redirect(target)
+    return redirect("notes:detail", pk=note.pk)
+
+
 class NoteDoneView(LoginRequiredMixin, View):
     def post(self, request, pk):
         note = get_object_or_404(Note, pk=pk)
         if note.status == "done":
             messages.info(request, "Nota já concluída.")
-            return redirect("notes:detail", pk=note.pk)
+            return _back_or_detail(request, note)
         note.status = "pending_approval"
         note.completed_at = None
         note.save(update_fields=["status", "completed_at", "updated_at"])
@@ -179,8 +190,8 @@ class NoteDoneView(LoginRequiredMixin, View):
             "Entrega enviada para aprovação. Revise as informações, validações e pendências registradas antes de concluir.",
             _actor_label(request),
         )
-        messages.success(request, "Nota enviada para aprovação.")
-        return redirect("notes:detail", pk=note.pk)
+        messages.success(request, f"{note.code} enviada para aprovação.")
+        return _back_or_detail(request, note)
 
 
 class NoteApproveView(LoginRequiredMixin, View):
@@ -192,8 +203,8 @@ class NoteApproveView(LoginRequiredMixin, View):
         note.completed_at = timezone.now()
         note.save(update_fields=["status", "completed_at", "updated_at"])
         _record_note_event(note, "completed", "Nota concluída após aprovação.", actor)
-        messages.success(request, "Nota concluída.")
-        return redirect("notes:detail", pk=note.pk)
+        messages.success(request, f"{note.code} concluída.")
+        return _back_or_detail(request, note)
 
 
 class NoteEventCreateView(LoginRequiredMixin, View):

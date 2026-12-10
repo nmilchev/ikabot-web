@@ -15,6 +15,7 @@ from core.mixins.views import FilterSortListView
 
 from .filters import SpyReportFilter
 from .models import SpyReport
+from apps.jobs.services.eligibility import enabled_game_accounts, shown_records
 
 
 class SpyReportListView(FilterSortListView):
@@ -33,6 +34,9 @@ class SpyReportListView(FilterSortListView):
     queryset = SpyReport.objects.select_related(
         "game_account", "game_account__account"
     )
+
+    def get_queryset(self):
+        return super().get_queryset().filter(shown_records())     # N-324: a disabled character's reports are not shown
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)

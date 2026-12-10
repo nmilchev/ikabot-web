@@ -3,11 +3,12 @@ import django_filters
 from apps.accounts.models import GameAccount
 
 from .models import DiplomacyMessage
+from apps.jobs.services.eligibility import enabled_game_accounts
 
 
 class DiplomacyMessageFilter(django_filters.FilterSet):
     game_account = django_filters.ModelChoiceFilter(
-        queryset=GameAccount.objects.order_by("name"),
+        queryset=GameAccount.objects.filter(enabled_game_accounts()).order_by("name"),
         label="Subconta",
         empty_label="Todas as subcontas",
     )

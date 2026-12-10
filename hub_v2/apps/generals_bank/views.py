@@ -12,6 +12,7 @@ from django.utils import timezone
 from django.views import View
 from django.views.generic import DetailView, ListView
 
+from apps.jobs.services.eligibility import enabled_game_accounts
 from apps.accounts.models import GameAccount
 from apps.game.models import AccountSnapshot
 from apps.jobs.models import Job
@@ -122,6 +123,7 @@ class BankListView(LoginRequiredMixin, ListView):
     def get_queryset(self):
         return (
             GeneralsBankConfig.objects
+            .filter(enabled_game_accounts("bank_game_account__"))      # N-324: a disabled character's bank is not shown
             .select_related("bank_game_account", "bank_game_account__account__node")
             .prefetch_related("producers")
             .order_by("-created_at")
@@ -185,7 +187,7 @@ class BankDetailView(LoginRequiredMixin, DetailView):
         bank_node = bank.bank_game_account.account.node
         eligible_producers = (
             GameAccount.objects
-            .filter(active=True)
+            .filter(enabled_game_accounts())
             .exclude(account__node=bank_node)
             .exclude(pk=bank.bank_game_account_id)
             .select_related("account", "account__node")
@@ -202,9 +204,9 @@ class BankDetailView(LoginRequiredMixin, DetailView):
             "buyer_city_options": buyer_city_options,
             "eligible_producers": eligible_producers,
             "existing_producer_ids": existing_producer_ids,
-            "producers": bank.producers.select_related("producer_game_account").filter(is_active=True),
+            "producers": bank.producers.select_related("producer_game_account").filter(enabled_game_accounts("producer_game_account__"), is_active=True),
             # N-184: a producer switched off stays visible, to be switched on again
-            "inactive_producers": bank.producers.select_related("producer_game_account").filter(is_active=False),
+            "inactive_producers": bank.producers.select_related("producer_game_account").filter(enabled_game_accounts("producer_game_account__"), is_active=False),
             "liquidation_available": services.LIQUIDATION_AVAILABLE,
             "liquidation_mode": False,          # N-184: the liquidation is not built; the start window only accumulates
             "unit_names_json": json.dumps({str(u["id"]): u["name"] for u in
@@ -226,7 +228,7 @@ class BankCreateView(LoginRequiredMixin, View):
         bank_node_id = request.GET.get("node")
         eligible_accounts = (
             GameAccount.objects
-            .filter(active=True)
+            .filter(enabled_game_accounts())
             .exclude(generals_bank_config__isnull=False)
             .select_related("account", "account__node")
             .order_by("name")
@@ -243,7 +245,7 @@ class BankCreateView(LoginRequiredMixin, View):
         notes = request.POST.get("notes", "")
 
         try:
-            ga = GameAccount.objects.get(pk=bank_ga_id, active=True)
+            ga = GameAccount.objects.filter(enabled_game_accounts()).get(pk=bank_ga_id)
         except GameAccount.DoesNotExist:
             return HttpResponse("Conta não encontrada.", status=400)
 
@@ -287,7 +289,7 @@ class BankProducerAddView(LoginRequiredMixin, View):
         production_template = _parse_template_payload(request.POST.get("production_template"))
 
         try:
-            ga = GameAccount.objects.get(pk=producer_ga_id, active=True)
+            ga = GameAccount.objects.filter(enabled_game_accounts()).get(pk=producer_ga_id)
         except GameAccount.DoesNotExist:
             return HttpResponse("Conta não encontrada.", status=400)
 

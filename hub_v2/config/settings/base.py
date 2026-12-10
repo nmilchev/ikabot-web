@@ -116,6 +116,7 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     "django_htmx.middleware.HtmxMiddleware",
     "core.middleware.HtmxBoostMiddleware",
+    "core.middleware.HtmxMessagesMiddleware",   # N-322: notices on HTMX responses, right away
     "apps.telemetry.middleware.TelemetryMiddleware",
 ]
 

@@ -147,6 +147,7 @@ function confirmDialog() {
       this.confirmLabel = detail.confirmLabel || "Confirmar";
       this.confirmStyle = detail.style || "danger";
       this._onConfirm = detail.onConfirm || null;
+      this.busyMessage = detail.busyMessage || "";
       this.visible = true;
     },
     submit() {
@@ -173,6 +174,9 @@ function confirmDialog() {
         }
 
         document.body.appendChild(form);
+        if (this.busyMessage) {     // N-320: the page reloads with the result; until then, say it is running
+          window.dispatchEvent(new CustomEvent("toast", { detail: { type: "info", message: this.busyMessage, duration: 15000 } }));
+        }
         this.close();
         form.submit();
         return;
@@ -192,6 +196,7 @@ function confirmDialog() {
       this.confirmLabel = "Confirmar";
       this.confirmStyle = "danger";
       this._onConfirm = null;
+      this.busyMessage = "";
     },
   };
 }
@@ -412,10 +417,22 @@ function initClock() {
 function initDjangoMessages() {
   document.querySelectorAll("[data-toast]").forEach((el) => {
     window.dispatchEvent(new CustomEvent("toast", {
-      detail: { type: el.dataset.toastType || "info", message: el.dataset.toast }
+      detail: { type: el.dataset.toastType || "info", message: el.dataset.toast,
+                duration: el.dataset.toastDuration ? Number(el.dataset.toastDuration) : undefined }
     }));
     el.remove();
   });
+}
+
+// N-322: notices of an HTMX response (HX-Trigger: hubMessages) show right away, not on the next full load
+document.addEventListener("hubMessages", (e) => {
+  const items = (e.detail && e.detail.items) || [];
+  items.forEach((item) => window.dispatchEvent(new CustomEvent("toast", { detail: item })));
+});
+
+// N-323: installable app -- the service worker only shows a "sem conexão" page, it caches no data
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+  window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {}));
 }
 
 // ── Init on DOM Ready ──

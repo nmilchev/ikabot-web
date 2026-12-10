@@ -75,6 +75,16 @@
           </div>
         </div>
 
+        {# N-324: excluir direto na lista, com a confirmação do hub #}
+        <form method="post" action="{% url 'generals_bank:delete' bank.pk %}" class="shrink-0"
+              hx-post="{% url 'generals_bank:delete' bank.pk %}" hx-target="#page-content"
+              hx-confirm="Excluir o banco {{ bank.bank_game_account.name }}? O histórico de ciclos é apagado junto{% if item.active_cycle %} e os jobs do ciclo ativo são cancelados{% endif %}.">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-sm" title="Excluir banco"
+                  style="background: transparent; border: 1px solid var(--ik-line); color: var(--ik-bad);">
+            <i class="bi bi-trash"></i>
+          </button>
+        </form>
         <a href="{% url 'generals_bank:detail' bank.pk %}" class="btn btn-sm shrink-0"
            style="background: transparent; border: 1px solid var(--ik-line); color: var(--ik-ink);">
           Abrir <i class="bi bi-chevron-right text-xs ml-0.5"></i>

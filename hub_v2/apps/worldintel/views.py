@@ -13,6 +13,7 @@ from django.views.generic import TemplateView
 from apps.accounts.models import GameAccount
 
 from .models import WorldDump, WorldDumpCity, WorldDumpIsland, WorldDumpPlayer
+from apps.jobs.services.eligibility import enabled_game_accounts
 
 
 class WorldIntelBaseView(LoginRequiredMixin, TemplateView):
@@ -21,7 +22,7 @@ class WorldIntelBaseView(LoginRequiredMixin, TemplateView):
     def _game_accounts(self):
         return (
             GameAccount.objects.select_related("account")
-            .filter(active=True)
+            .filter(enabled_game_accounts())
             .order_by("name", "server_id")
         )
 
