@@ -32,6 +32,16 @@ class PlatformAgentRequestTests(Base):
         self.assertIn(self.client.post("/accounts/nodes/plataforma/").status_code, (403, 404))
         self.assertFalse(Node._base_manager.filter(organization=self.org).exists())
 
+    def test_the_form_gets_the_node_without_reloading(self):
+        # what was typed in the account form stays: the button asks for the node and gets it back as JSON
+        self._work_in_org(self.tester)
+        response = self.client.post("/accounts/nodes/plataforma/", HTTP_ACCEPT="application/json")
+        node = Node._base_manager.get(organization=self.org)
+        self.assertEqual(response.json(), {"node": str(node.pk), "name": node.name})
+        page = self.client.get("/accounts/create/").content.decode()
+        self.assertIn("usePlatform()", page)
+        self.assertNotIn('type="submit" form="ac-platform-node"', page)
+
 
 class TokenPasteTests(Base):
     """N-318: the token pasted as it comes — only the value, the cookie, or the whole cookie line — keeps only the value."""

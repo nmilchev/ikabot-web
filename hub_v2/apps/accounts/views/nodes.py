@@ -9,7 +9,7 @@ from django.conf import settings
 from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
 from django.db import transaction
-from django.http import Http404, HttpResponse
+from django.http import JsonResponse, Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.urls import reverse_lazy
 from django.views import View
@@ -114,13 +114,18 @@ class PlatformNodeCreateView(LoginRequiredMixin, View):
         offer = platform_agent.offer(organization)
         if not offer["offered"]:
             raise Http404()
+        wants_json = "application/json" in request.headers.get("Accept", "")
         if offer["reason"]:
+            if wants_json:
+                return JsonResponse({"error": offer["reason"]}, status=400)
             messages.error(request, offer["reason"])
             return redirect("accounts:node-list")
         node = platform_agent.waiting_node(organization)
         from apps.audit.services import record
 
         record("node.platform_created", target=node, target_label=node.name)
+        if wants_json:      # N-318: the account form picks the node without reloading (what was typed stays)
+            return JsonResponse({"node": str(node.pk), "name": node.name})
         messages.success(request, f"Nó \"{node.name}\" pronto: cadastre a conta GameForge nele e o agente sobe sozinho.")
         return redirect(f"{reverse_lazy('accounts:account-create')}?node={node.pk}")
 
