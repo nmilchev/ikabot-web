@@ -75,10 +75,12 @@ class DeliveryTests(Base):
             services.deliver([self.user], kind="attack_alert", title="Ataque")  # off by default
         self.assertEqual(email.call_count, 1)
 
-    def test_an_unknown_event_falls_into_others_of_the_game(self):
-        NotificationPreference.objects.create(user=self.user, data={"game_other": {"bell": True}})
-        services.from_game_event("market_sold", game_account=self.ga, title="Vendido")
-        self.assertEqual(Notification.objects.get(user=self.user).kind, "game_other")
+    def test_each_game_event_has_its_own_name_and_an_unknown_one_stays_out(self):
+        NotificationPreference.objects.create(user=self.user, data={"job_done": {"bell": True}})
+        services.from_game_event("job_done", game_account=self.ga, title="Concluído: Login Diário")
+        self.assertEqual(Notification.objects.get(user=self.user).kind, "job_done")
+        services.from_game_event("something_new", game_account=self.ga, title="Algo novo")
+        self.assertEqual(Notification.objects.filter(user=self.user).count(), 1)
 
     def test_the_telegram_dispatcher_feeds_the_bell_and_a_resend_does_not(self):
         from apps.telegram.services.notifications import notify
@@ -159,7 +161,11 @@ class PageTests(Base):
         self.assertRedirects(response, "/avisos/", fetch_redirect_response=False)
 
     def test_preferences_save(self):
-        self.assertContains(self.client.get("/avisos/preferencias/"), "Onde cada aviso chega")
+        page = self.client.get("/avisos/preferencias/")
+        self.assertContains(page, "Onde cada aviso chega")
+        self.assertContains(page, "Bárbaros: reforço")
+        self.assertNotContains(page, "Aviso do jogo")
+        self.assertNotContains(page, "Outros do jogo")
         self.client.post("/avisos/preferencias/", {"attack_alert:email": "on"})
         data = NotificationPreference.objects.get(user=self.user).data
         self.assertEqual(data["attack_alert"], {"bell": False, "email": True})

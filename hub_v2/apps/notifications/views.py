@@ -156,7 +156,7 @@ class PreferencesView(LoginRequiredMixin, View):
         for key, meta in catalog.CATEGORIES.items():
             rows = []
             for kind, item in catalog.KINDS.items():
-                if item["category"] != key:
+                if item["category"] != key or item.get("hidden"):
                     continue
                 field = item.get("telegram") or ""
                 rows.append({
@@ -173,7 +173,7 @@ class PreferencesView(LoginRequiredMixin, View):
     def post(self, request):
         data = {}
         for kind, item in catalog.KINDS.items():
-            if item.get("locked"):
+            if item.get("locked") or item.get("hidden"):
                 continue
             data[kind] = {"bell": request.POST.get(f"{kind}:bell") == "on", "email": request.POST.get(f"{kind}:email") == "on"}
         NotificationPreference.objects.update_or_create(user=request.user, defaults={"data": data})
