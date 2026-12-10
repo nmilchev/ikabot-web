@@ -40,8 +40,9 @@
       <i class="bi" :class="hidden ? 'bi-eye-slash' : 'bi-eye'"></i>
     </button>
     {# N-207 / N-235: the bell -- a person's notices; read only when opened or marked #}
-    {# the list goes into an inner div: the panel itself keeps its Alpine state (app.js re-inits what htmx swaps);
-       it is fetched on the first hover (so a click opens it filled) and again on each opening, and closes before any navigation so the page kept for "back" has it closed #}
+    {% comment %}The list goes into an inner div: the panel keeps its Alpine state (app.js re-inits what htmx swaps).
+       Fetched on the first hover (a click opens it filled) and on each opening; closed before any navigation,
+       so the page kept for "back" has it closed.{% endcomment %}
     <div class="ik-bell" x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false"
          @htmx:before-history-save.window="open = false">
       <button type="button" class="ik-bell-btn" :class="open && 'on'" title="Avisos" aria-label="Avisos"

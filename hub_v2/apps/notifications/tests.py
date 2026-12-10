@@ -119,6 +119,12 @@ class PageTests(Base):
         services.from_game_event("attack_alert", game_account=self.ga, title="Ataque chegando")
         self.notice = Notification.objects.get(user=self.user)
 
+    def test_the_topbar_shows_no_template_comment(self):
+        page = self.client.get("/avisos/").content.decode()
+        self.assertNotIn("#}", page)                  # a {# #} comment over two lines is printed as text
+        self.assertNotIn("endcomment", page)
+        self.assertIn('id="ik-bell-list"', page)
+
     def test_count_and_bell(self):
         self.assertContains(self.client.get("/avisos/contador/"), "ik-bell-dot")
         response = self.client.get("/avisos/sino/")
