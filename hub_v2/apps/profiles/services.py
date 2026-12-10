@@ -73,7 +73,7 @@ def _spawn_training(ga, inputs: dict, created_by) -> int:
     return create_training_jobs(ga, inputs, cities, created_by=created_by)
 
 
-def execute_preset(preset: Preset, created_by=None) -> tuple[int, list[str]]:
+def execute_preset(preset: Preset, created_by=None, report: dict | None = None) -> tuple[int, list[str]]:
     """
     Execute a preset by creating one job per (game_account, preset_action) combination.
 
@@ -172,6 +172,8 @@ def execute_preset(preset: Preset, created_by=None) -> tuple[int, list[str]]:
                 inputs.pop("city_id", None)
                 inputs.pop("city", None)
                 inputs["game_account"] = str(ga.pk)
+                if _already_there(ga, 1203, inputs, report):
+                    continue
                 try:
                     create_job_with_workflow(account=account, game_account=ga, node=node, profile=None,
                                              action_code=1203, inputs=inputs, status="queued", start_new_run=True,
@@ -244,6 +246,8 @@ def execute_preset(preset: Preset, created_by=None) -> tuple[int, list[str]]:
 
             def _spawn(job_inputs: dict) -> None:
                 nonlocal jobs_created
+                if _already_there(ga, pa.action_code, job_inputs, report):
+                    return
                 try:
                     create_job_with_workflow(
                         account=account,
@@ -279,6 +283,24 @@ def execute_preset(preset: Preset, created_by=None) -> tuple[int, list[str]]:
                 _spawn_with_donation_types(inputs)
 
     return jobs_created, errors
+
+
+def _already_there(ga, action_code, inputs, report) -> bool:
+    """N-321: a preset run again does not repeat what is already running the same way; it counts what it skipped
+    and what was made next to something alike."""
+    from apps.jobs.services import duplicates
+
+    try:
+        found = duplicates.check(ga, action_code, inputs)
+    except Exception:
+        logger.exception("N-321: duplicate check failed for %s / ac=%s", ga, action_code)
+        return False
+    if report is not None:
+        if found.same:
+            report["skipped"] = report.get("skipped", 0) + 1
+        elif found.alike:
+            report["alike"] = report.get("alike", 0) + 1
+    return bool(found.same)
 
 
 def _seeded_key(organization) -> str:

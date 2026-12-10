@@ -111,6 +111,11 @@ class RunActionView(LoginRequiredMixin, View):
             if not node:
                 return self._toast("Conta sem nó atribuído.", "error")
 
+            from apps.jobs.services import duplicates
+
+            if duplicates.check(ga, action_code, inputs).same:      # N-321: a quick button does not stack up
+                return self._toast(f"'{action_name}' já está na fila para {ga.name or ga.server_id}.", "info")
+
             create_job_with_workflow(
                 account=account,
                 game_account=ga,

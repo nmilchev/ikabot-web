@@ -38,6 +38,8 @@
       {{ jobs_created }} job{{ jobs_created|pluralize }} criado{{ jobs_created|pluralize }}!
     </p>
     <p class="text-sm text-muted mt-1">{{ action_name }}</p>
+    {% if duplicates_skipped %}<p class="text-xs mt-2" style="color:#a8782a;"><i class="bi bi-files"></i> {{ duplicates_skipped }} já existia{{ duplicates_skipped|pluralize:"m" }} igual e não foi repetid{{ duplicates_skipped|pluralize:"o,os" }}</p>{% endif %}
+    {% if duplicates_replaced %}<p class="text-xs mt-1 text-muted"><i class="bi bi-arrow-repeat"></i> {{ duplicates_replaced }} job{{ duplicates_replaced|pluralize }} antigo{{ duplicates_replaced|pluralize }} cancelado{{ duplicates_replaced|pluralize }}</p>{% endif %}
     {% endif %}
     <p class="text-[10px] text-muted mt-3">
       <i class="bi bi-lightning-charge"></i> Será executado automaticamente pelo agent.

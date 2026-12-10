@@ -566,7 +566,9 @@ class PresetExecuteView(LoginRequiredMixin, View):
 
     def post(self, request, pk):
         preset = get_object_or_404(Preset, pk=pk)
-        jobs_created, errors = execute_preset(preset, created_by=request.user)
+        report = {}
+        jobs_created, errors = execute_preset(preset, created_by=request.user, report=report)
+        skipped, alike = report.get("skipped", 0), report.get("alike", 0)
 
         if jobs_created:      # N-320: says it ran, how much, and where to follow it
             messages.success(request, f"Preset '{preset.name}' executado: {jobs_created} job{'s' if jobs_created != 1 else ''} "
@@ -574,7 +576,13 @@ class PresetExecuteView(LoginRequiredMixin, View):
         if errors:
             for err in errors[:5]:
                 messages.warning(request, err)
-        if not jobs_created and not errors:
+        if skipped:      # N-321
+            messages.info(request, f"{skipped} já existia{'m' if skipped != 1 else ''} igual e não foi repetid{'os' if skipped != 1 else 'o'}.",
+                          extra_tags="long")
+        if alike:
+            messages.info(request, f"{alike} criado{'s' if alike != 1 else ''} ao lado de outro{'s' if alike != 1 else ''} da mesma ação "
+                                   f"com configuração diferente.", extra_tags="long")
+        if not jobs_created and not errors and not skipped:
             messages.warning(request, "Nenhum job criado. Verifique se o preset tem contas e ações configuradas.")
 
         back = request.POST.get("next") or request.GET.get("next") or ""

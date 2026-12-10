@@ -9,6 +9,8 @@ Flow:
   5. /jobs/new/form/?ga=X&action=901 → Step 2 (form)
   6. /jobs/new/submit/           → POST create job(s)
 """
+import copy
+import contextvars
 
 import json
 import logging
@@ -46,6 +48,34 @@ logger = logging.getLogger(__name__)
 # jobs, cada um com city_id). Ao editar um desses, a cidade fica fixa e so os
 # parametros mudam (nao mexe em cidade -> nao duplica doacao/execucao).
 _PER_CITY_SPLIT_ACTIONS = {902, 1006}
+
+# N-321: while a form is checked for repeats, each job about to be made passes through here
+_DUP_GUARD = contextvars.ContextVar("job_duplicate_guard", default=None)
+
+
+class _DuplicateGuard:
+    """plan: list what would be made, make nothing. apply: make it, as the person chose."""
+
+    def __init__(self, mode, decision="", user=None):
+        self.mode, self.decision, self.user = mode, decision, user
+        self.planned, self.skipped, self.replaced = [], 0, 0
+
+    def allow(self, ga, action_code, inputs) -> bool:
+        from apps.jobs.services import duplicates
+
+        if self.mode == "plan":
+            self.planned.append(duplicates.check(ga, action_code, inputs))
+            return False
+        if self.decision == "all":
+            return True
+        found = duplicates.check(ga, action_code, inputs)
+        if self.decision == "replace":
+            self.replaced += duplicates.cancel(found.same + found.alike, user=self.user)
+            return True
+        if found.same:                         # "new_only": the same thing is already there
+            self.skipped += 1
+            return False
+        return True
 _CITY_KEYS_IN_PATCH = {"cities", "city_id", "city", "city_name"}
 
 CONSTRUCTION_REPEATABLE_BUILDINGS = {"port", "warehouse", "dump"}
@@ -3298,21 +3328,91 @@ class JobSubmitView(LoginRequiredMixin, View):
         if edit_job_id:
             return self._apply_job_edit(request, edit_job_id, ga, action_code, action_meta, inputs)
 
-        jobs_created = self._create_jobs(ga, action_code, action_meta, inputs, construction_cities)
+        # N-321: the same action for this character -- ask before making it again
+        guard = None
+        if self._duplicates_checked(action_code, inputs):
+            decision = str(request.POST.get("dup_decision") or "")
+            if decision not in ("new_only", "replace", "all"):
+                plan = _DuplicateGuard("plan")
+                token = _DUP_GUARD.set(plan)
+                try:
+                    self._create_jobs(ga, action_code, action_meta, copy.deepcopy(inputs), construction_cities)
+                finally:
+                    _DUP_GUARD.reset(token)
+                if any(item.same or item.alike for item in plan.planned):
+                    return HttpResponse(self._render_duplicates(request, ga, action_meta, plan.planned))
+            else:
+                guard = _DuplicateGuard("apply", decision, request.user)
+        token = _DUP_GUARD.set(guard)
+        try:
+            jobs_created = self._create_jobs(ga, action_code, action_meta, inputs, construction_cities)
+        finally:
+            _DUP_GUARD.reset(token)
+        skipped = guard.skipped if guard else 0
+        replaced = guard.replaced if guard else 0
+        message = f"{jobs_created} job(s) criado(s)!"
+        if skipped:
+            message += f" {skipped} já existia{'m' if skipped != 1 else ''} igual e não foi repetid{'os' if skipped != 1 else 'o'}."
+        if replaced:
+            message += f" {replaced} substituído{'s' if replaced != 1 else ''}."
 
         trigger_data = json.dumps({
             "toast": {
                 "type": "success",
-                "message": f"{jobs_created} job(s) criado(s)!",
+                "message": message,
             },
             "jobsCreated": True,
         })
 
         resp = HttpResponse(
-            self._render_success(request, {"jobs_created": jobs_created, "action_name": action_meta["name"]})
+            self._render_success(request, {"jobs_created": jobs_created, "action_name": action_meta["name"],
+                                           "duplicates_skipped": skipped, "duplicates_replaced": replaced})
         )
         resp["HX-Trigger"] = trigger_data
         return resp
+
+    @staticmethod
+    def _duplicates_checked(action_code, inputs) -> bool:
+        """N-321: forms whose jobs all go through _create_single_job (the others make jobs their own way)."""
+        from apps.jobs.services.duplicates import EXCLUDED_ACTIONS
+
+        code = int(action_code)
+        if code in EXCLUDED_ACTIONS or code == 1005:
+            return False
+        return not (code == 35 and str(inputs.get("target_mode") or "") == "island_faith")
+
+    def _render_duplicates(self, request, ga, action_meta, planned):
+        from apps.jobs.services.duplicates import city_names
+
+        names = city_names(ga)
+
+        def city_label(inputs):
+            from apps.jobs.services.duplicates import cities_of
+
+            labels = [names.get(c) or str((inputs or {}).get("city_name") or c) for c in sorted(cities_of(inputs))]
+            return ", ".join(labels[:6]) + ("…" if len(labels) > 6 else "")
+
+        same, alike, new = [], [], []
+        seen_alike = set()
+        for item in planned:
+            if item.same:
+                same.append({"label": city_label(item.inputs), "job": item.same[0]})
+            else:
+                new.append({"label": city_label(item.inputs)})
+            for job in item.alike:
+                if job.pk not in seen_alike:
+                    seen_alike.add(job.pk)
+                    try:
+                        job_inputs = json.loads(job.inputs_json or "{}")
+                    except ValueError:
+                        job_inputs = {}
+                    alike.append({"label": city_label(job_inputs), "job": job})
+        hidden = [(key, value) for key, values in request.POST.lists()
+                  for value in values if key not in ("csrfmiddlewaretoken", "dup_decision")]
+        return render_to_string("jobs/partials/create_step_duplicates.html", {
+            "game_account": ga, "action_name": action_meta.get("name", ""), "same": same, "alike": alike,
+            "new": new, "hidden": hidden, "total": len(planned), "replaceable": len(same) + len(alike),
+        }, request=request)
 
     # Chaves internas de estado que NUNCA devem ser sobrescritas pela edicao.
     _EDIT_PROTECTED_KEYS = {"__recovery", "__campaign_root_id", "internal_order_id"}
@@ -4108,7 +4208,10 @@ class JobSubmitView(LoginRequiredMixin, View):
             enriched_inputs.pop("_city_objects", None)
         # Deduplication for recurring loop actions: skip if active job exists for same city
         _LOOP_ACTIONS = {901, 902, 1006, 1003, 17, 1018}
-        if int(action_code) in _LOOP_ACTIONS:
+        guard = _DUP_GUARD.get()
+        if guard is not None and not guard.allow(ga, action_code, enriched_inputs):
+            return 0                           # N-321: planned, or the same one already exists
+        if guard is None and int(action_code) in _LOOP_ACTIONS:
             city_key = str(enriched_inputs.get("city_id") or enriched_inputs.get("city") or "")
             donation_type = str(enriched_inputs.get("donation_type") or "")
             if city_key:
