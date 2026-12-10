@@ -41,14 +41,14 @@
     </button>
     {# N-207 / N-235: the bell -- a person's notices; read only when opened or marked #}
     {# the list goes into an inner div: the panel itself keeps its Alpine state (app.js re-inits what htmx swaps);
-       it is fetched only when opening, and closes before any navigation so the page kept for "back" has it closed #}
+       it is fetched on the first hover (so a click opens it filled) and again on each opening, and closes before any navigation so the page kept for "back" has it closed #}
     <div class="ik-bell" x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false"
          @htmx:before-history-save.window="open = false">
       <button type="button" class="ik-bell-btn" :class="open && 'on'" title="Avisos" aria-label="Avisos"
               @click="open = !open; if (open) htmx.trigger($el, 'ik-bell-open')"
-              hx-get="{% url 'notifications:bell' %}" hx-target="#ik-bell-list" hx-swap="innerHTML" hx-push-url="false" hx-trigger="ik-bell-open" hx-boost="false">
+              hx-get="{% url 'notifications:bell' %}" hx-target="#ik-bell-list" hx-swap="innerHTML" hx-push-url="false" hx-trigger="mouseenter once, focus once, ik-bell-open" hx-boost="false">
         <i class="bi" :class="open ? 'bi-bell-fill' : 'bi-bell'"></i>
-        <span id="ik-bell-count" hx-get="{% url 'notifications:count' %}" hx-trigger="load delay:800ms, every 60s" hx-target="this" hx-swap="innerHTML" hx-push-url="false"></span>
+        <span id="ik-bell-count" hx-get="{% url 'notifications:count' %}" hx-trigger="load, every 60s" hx-target="this" hx-swap="innerHTML" hx-push-url="false"></span>
       </button>
       <div class="ik-bell-panel" x-show="open" x-cloak>
         <div id="ik-bell-list" class="ik-bell-inner"><div class="ik-bell-empty">Carregando…</div></div>
