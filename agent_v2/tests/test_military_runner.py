@@ -454,6 +454,26 @@ class TrainingCapacityTests(unittest.TestCase):
         self.assertTrue(any("Savana: cabe Hoplita x10 agora; para Hoplita x40 faltam 40 cidadãos" in m for _, m in logs), logs)
         self.assertTrue(any("Duma: treinando Hoplita x40 a mais para redistribuir depois" in m for _, m in logs), logs)
 
+    def test_unit_costs_are_saved_even_when_the_page_says_occupied(self):
+        test = self
+        patches = []
+
+        class Client:
+            def fetch_stationed_units(self, city_id, building_type):
+                return {"counts": {"303": 50}}
+
+            def fetch_barracks_state(self, city_id, position, building_type):
+                state = test._state(10)
+                state["occupied"] = True          # the page's notice misfires; the snapshot says free
+                return state
+
+        logs = []
+        runner = self._runner(self._snapshot((2, "Savana")), Client(), logs)
+        runner.hub.patch_snapshot_base = lambda ga, patch: patches.append(patch)
+        runner._maintain_multi_city("job", "acc", "ga", {"city_ids": ["2"], "target_garrison": {"303": 50}},
+                                    "troops", "selected_uniform", 120)
+        self.assertEqual(patches[0]["unit_costs_troops"]["units"]["303"], {"citizens": 1, "wood": 20, "sulfur": 14})
+
     def test_no_room_anywhere_says_what_is_missing_and_trains_nothing(self):
         test = self
         trained = []

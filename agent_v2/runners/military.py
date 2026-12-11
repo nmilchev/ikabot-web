@@ -1230,6 +1230,8 @@ class TrainUnitsRunner(BaseRunner):
             city_queue: dict[int, list[dict[str, Any]]] = {}    # N-329: the queue as read, for the panel
             city_capacity: dict[int, dict[str, Any]] = {}       # N-332: free citizens/stock and unit costs per city
             unit_costs: dict[str, dict[str, int]] = {}
+            occupied_costs: dict[str, dict[str, int]] = {}
+            occupied_ids = {_to_int(c.get('id')) for c in city_list if c.get('city_occupied')}
             queue_wait_seconds: list[int] = []
             for bc in ((snap or {}).get('military') or {}).get('by_city') or []:
                 if not isinstance(bc, dict):
@@ -1272,9 +1274,11 @@ class TrainUnitsRunner(BaseRunner):
                         capacity = _training_capacity(train_state)
                         if capacity:
                             city_capacity[city_id] = capacity
-                            if not train_state.get('occupied'):
-                                for uid, info in capacity['units'].items():
-                                    unit_costs.setdefault(str(uid), dict(info['costs']))
+                            # an occupied city pays double: its costs only if no free city showed the unit. The
+                            # snapshot's occupation, as elsewhere here: the barracks page's notice is not reliable
+                            bucket = occupied_costs if city_id in occupied_ids else unit_costs
+                            for uid, info in capacity['units'].items():
+                                bucket.setdefault(str(uid), dict(info['costs']))
                         for entry in train_state.get('training_queue') or []:
                             uid_str = str(entry.get('unit_id') or '')
                             qty = _to_int(entry.get('quantity'), 0)
@@ -1291,7 +1295,7 @@ class TrainUnitsRunner(BaseRunner):
                     city_name = city_names.get(city_id, str(city_id))
                     self.log(jid, 'info', f'{city_name}: sem {bname} -- pode receber redistribuicao, mas nao treinar')
 
-            self._save_unit_costs(jid, ga_id, building_type, unit_costs)
+            self._save_unit_costs(jid, ga_id, building_type, {**occupied_costs, **unit_costs})
 
             self._patch_snapshot_city_garrisons(
                 job_id=jid,
