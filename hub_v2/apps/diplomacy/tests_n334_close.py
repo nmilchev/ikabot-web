@@ -94,6 +94,13 @@ class CloseAllTests(TestCase):
         self.assertContains(page, "3 acordos faltando")
         self.assertContains(page, 'data-mode="close"')
 
+    def test_same_proxy_keeps_the_pair_after_the_ip_reading_expires(self):
+        IPSharingSnapshot.objects.update(checked_at=timezone.now() - timezone.timedelta(minutes=20))
+        self.assertEqual(sharing.closable(sharing.pairs(list(sharing.accounts()))), [])   # agent in common only
+        self.node.proxy = "http://proxy.example:8000"
+        self.node.save(update_fields=["proxy"])
+        self.assertEqual(len(sharing.closable(sharing.pairs(list(sharing.accounts())))), 3)
+
     def test_page_button_queues_the_close(self):
         self.client.force_login(self.user)
         response = self.client.post("/diplomacy/ip-sharing/", {"mode": "close", "server": "s78-br"}, HTTP_HX_REQUEST="true")

@@ -268,8 +268,12 @@ def queue(ga_id, mode, target_id=None, user=None, peer_id=None):
 
 
 def closable(rows):
-    """N-334: pairs of the organization's own accounts that still miss an agreement (same IP, same world)."""
-    return [r for r in rows if r["b"].pk and r["state"] in OPEN_STATES and not r["suggestion"]]
+    """N-334: pairs of the organization's own accounts that still miss an agreement in the same world.
+
+    Same exit: the IP measured in the last 15 minutes or the same configured proxy. The IP reading expires
+    quickly, the proxy doesn't; an agent in common alone is not enough.
+    """
+    return [r for r in rows if r["b"].pk and r["state"] in OPEN_STATES and r["signals"] & {"ip", "proxy"}]
 
 
 def close(server_id, user):
@@ -426,7 +430,7 @@ def panel_context(user, organization):
             waiting.append({"account":ga, "status":status, "reason":reason, "checked_at":snap.checked_at if snap else None})
     counts = {key:sum(r["category"]==key for r in rows) for key in ("active","pending","attention")}
     worlds = defaultdict(lambda: {"count": 0, "busy": False})
-    for row in closable(rows):
+    for row in closable(rows + suggestions):
         worlds[row["server_id"]]["count"] += 1
         worlds[row["server_id"]]["busy"] |= row["busy"]
     closable_worlds = [{"server_id": server, **data} for server, data in sorted(worlds.items())]
