@@ -3,6 +3,14 @@
 {% if sharing_old_agents %}
   <div class="ip-share-notice" role="status"><i class="bi bi-cloud-arrow-up"></i><div><strong>Algumas contas ainda não enviam seus acordos</strong><p>O agente delas precisa ser atualizado. Essas contas estão identificadas nos detalhes de sincronização abaixo.</p></div></div>
 {% endif %}
+{% if can_manage_sharing %}{% for world in sharing_closable %}
+<div class="ip-share-close" data-close-world="{{ world.server_id }}">
+  <i class="bi bi-link-45deg" aria-hidden="true"></i>
+  <div><strong>{{ world.count }} acordo{{ world.count|pluralize }} faltando</strong><span class="ip-share-world">{{ world.server_id|world }}</span></div>
+  {% if world.busy %}<span class="badge badge-info ip-share-status"><i aria-hidden="true" class="bi bi-arrow-repeat ip-share-spin"></i>Fechando…</span>
+  {% else %}<button type="button" class="btn btn-primary btn-sm" data-mode="close" data-server="{{ world.server_id }}" data-players="{{ world.count }} acordo{{ world.count|pluralize }} em {{ world.server_id|world }}" @click="chooseAction($el)">Fechar os que faltam</button>{% endif %}
+</div>
+{% endfor %}{% endif %}
 <div class="ip-share-list" aria-label="Acordos de partilha de IP">
   {% for row in sharing_rows %}{% include "diplomacy/partials/ip_sharing_row.html" %}{% empty %}
   <div class="ip-share-empty">

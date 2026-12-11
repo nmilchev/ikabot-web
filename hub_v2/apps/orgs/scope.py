@@ -59,6 +59,7 @@ SCOPES: dict[str, tuple[str, str, bool]] = {
     # by game account (sub-account)
     "diplomacy.DiplomacyMessage": ("game_account", "game_account", False),
     "diplomacy.IPSharingSnapshot": ("game_account", "game_account", False),
+    "diplomacy.IPSharingPairResult": ("game_account", "game_account", False),   # N-334
     "diplomacy.ExitIPRecord": ("game_account", "game_account", False),          # N-297
     "diplomacy.ExitIPCrossing": ("game_account_a", "game_account", False),
     "game.DashboardCardPref": ("game_account", "game_account", False),   # N-274: a user's card of an account

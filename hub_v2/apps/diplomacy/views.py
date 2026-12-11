@@ -65,6 +65,11 @@ class IPSharingView(LoginRequiredMixin, View):
                 if request.POST.get("manual") == "1":
                     manual_sync_count = count
                     message = "Atualizando os acordos em segundo plano." if count else ""
+            elif mode == "close":
+                created, skipped = sharing.close(request.POST.get("server", ""), request.user)
+                message = f"Fechando {created} acordo{'s' if created != 1 else ''}. Aguarde a confirmação do jogo."
+                if skipped:
+                    kind, message = "warning", message + " Ficaram de fora: " + "; ".join(skipped) + "."
             else:
                 sharing.queue(request.POST.get("game_account"), mode, request.POST.get("target") or None,
                               request.user, peer_id=request.POST.get("peer_id"))

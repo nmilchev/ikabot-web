@@ -11,6 +11,7 @@
     {% if row.busy and row.operation_current %}<span class="badge badge-info ip-share-status"><i aria-hidden="true" class="bi bi-arrow-repeat ip-share-spin"></i>{{ row.busy_label }}…</span>
     {% else %}<span class="badge ip-share-status {% if row.state == 'active' %}badge-success{% elif row.state == 'incoming' or row.state == 'missing' and row.network_confirmed %}badge-warning{% elif row.state == 'pending' %}badge-info{% else %}badge-secondary{% endif %}"><span class="ip-share-status-dot"></span>{{ row.label }}</span>{% endif %}
     <span class="ip-share-state-detail">{% if row.state == 'active' %}Ativo na última consulta ao jogo{% elif row.state == 'incoming' %}Recebido por <span class="ik-pv">{{ row.acceptor.name }}</span>{% elif row.state == 'pending' %}Enviado por <span class="ik-pv">{{ row.source.name }}</span>{% elif row.state == 'unknown' and row.last_state %}Último estado: {{ row.last_label }}{% else %}{{ row.evidence }}{% endif %}{% if row.checked_at %}<time class="ip-share-mobile-time" title="{{ row.checked_at|date:'d/m/Y H:i:s' }}"> · {{ row.checked_at|naturaltime }}</time>{% endif %}</span>
+    {% if row.close_error %}<span class="ip-share-action-error">Não fechou: {{ row.close_error }}</span>{% endif %}
     {% if row.failed %}<span class="ip-share-action-error">A última ação não foi concluída. O estado anterior foi preservado.</span>{% endif %}
     {% if row.busy and not row.operation_current %}<span class="ip-share-state-detail">Outra operação nesta conta está em andamento.</span>{% endif %}
   </div>

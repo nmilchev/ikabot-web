@@ -18,7 +18,7 @@ from apps.accounts.models import GameAccount
 from core.auth.backends import AgentTokenAuthentication
 from core.auth.permissions import IsAgent
 
-from .models import DiplomacyMessage, IPSharingSnapshot
+from .models import DiplomacyMessage, IPSharingPairResult, IPSharingSnapshot
 
 logger = logging.getLogger(__name__)
 
@@ -29,12 +29,19 @@ class _PeerSerializer(serializers.Serializer):
     state = serializers.ChoiceField(choices=["active", "incoming", "pending"])
 
 
+class _OutcomeSerializer(serializers.Serializer):
+    peer_game_account_id = serializers.UUIDField()
+    ok = serializers.BooleanField()
+    message = serializers.CharField(max_length=255, allow_blank=True, required=False, default="")
+
+
 class _SharingSerializer(serializers.Serializer):
     game_account_id = serializers.UUIDField()
     peers = _PeerSerializer(many=True, max_length=1000)
     exit_ip = serializers.IPAddressField(allow_null=True)
     proxy_fingerprint = serializers.RegexField(r"^[a-f0-9]{64}$", required=False, allow_blank=True, default="")
     observed_at = serializers.DateTimeField(required=False)
+    outcomes = _OutcomeSerializer(many=True, required=False, max_length=200)   # N-334
 
 
 class IPSharingSaveView(APIView):
@@ -52,6 +59,7 @@ class IPSharingSaveView(APIView):
         # Token scope alone is organization-wide: also enforce the exact account's node.
         ga = get_object_or_404(GameAccount, pk=data.pop("game_account_id"),
                               account__node_id=request.agent_node_id)
+        outcomes = data.pop("outcomes", [])
         observed_at = data.pop("observed_at", timezone.now())
         if observed_at > timezone.now() + timedelta(minutes=1):
             return Response({"error":"O relógio do agente está adiantado. A leitura anterior foi preservada."}, status=400)
@@ -65,6 +73,13 @@ class IPSharingSaveView(APIView):
             snapshot, _ = IPSharingSnapshot.objects.update_or_create(game_account=ga, defaults={
                 **data, "checked_at": observed_at, "source_node_id": request.agent_node_id,
             })
+            for item in outcomes:
+                # Only a partner of the same organization and world: the agent can't write about anyone else.
+                peer = GameAccount._base_manager.filter(pk=item["peer_game_account_id"], server_id=ga.server_id,
+                    account__organization_id=ga.account.organization_id).first()
+                if peer and peer.pk != ga.pk:
+                    IPSharingPairResult.objects.update_or_create(game_account=ga, peer=peer, defaults={
+                        "ok": item["ok"], "message": item.get("message", "")[:255], "finished_at": observed_at})
         try:
             from .exit_ips import from_sharing
             from_sharing(snapshot)                         # N-297: the reading also tells where the account left from

@@ -152,3 +152,87 @@ class IPSharingTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CloseAllTests(unittest.TestCase):
+    """N-334: one job closes every missing pair, reading each side before acting."""
+
+    def setUp(self):
+        self.names = {"a": "Alfa", "b": "Beta", "c": "Gama"}
+        self.view = {}          # (who, other) -> state as "who" sees it in the game
+        self.calls = []
+        self.stuck = set()      # invitations that never show on the other side
+        test = self
+
+        class FakeAction:
+            def __init__(self, client):
+                self.ga = client
+
+            def read(self):
+                peers = [{"name": test.names[o], "player_id": o, "state": s}
+                         for (w, o), s in test.view.items() if w == self.ga]
+                return {"peers": peers}
+
+            def execute(self, mode="read", target_name="", target_player_id=""):
+                other = next(k for k, v in test.names.items() if v == target_name)
+                test.calls.append((self.ga, mode, other))
+                if mode == "invite":
+                    test.view[(self.ga, other)] = "pending"
+                    if (self.ga, other) not in test.stuck:
+                        test.view[(other, self.ga)] = "incoming"
+                elif mode == "accept":
+                    test.view[(self.ga, other)] = test.view[(other, self.ga)] = "active"
+                return self.read()
+
+        from runners.diplomacy import IPSharingRunner
+        self.runner = IPSharingRunner(MagicMock(), MagicMock())
+        self.saved = []
+        self.patches = [
+            patch("game_client.actions.ip_sharing.IPSharingAction", FakeAction),
+            patch.object(self.runner, "resolve_credentials", return_value={"email": "x"}),
+            patch.object(self.runner, "get_or_login_game_client", side_effect=lambda j, acc, ga, c: ga),
+            patch.object(self.runner, "save_game_client"),
+            patch.object(self.runner, "log"),
+            patch("runners.diplomacy.save_ip_sharing", side_effect=lambda hub, ga, client, result, outcomes=None: self.saved.append((ga, outcomes))),
+            patch("time.sleep"),
+        ]
+        for p in self.patches:
+            p.start()
+
+    def tearDown(self):
+        for p in self.patches:
+            p.stop()
+
+    def run_close(self, pairs):
+        accounts = [{"id": k, "name": v, "account_id": "gf"} for k, v in self.names.items()]
+        return self.runner.execute({"job_id": "j", "account_id": "gf", "game_account_id": "a",
+                                    "inputs": {"mode": "close", "accounts": accounts, "pairs": pairs}})
+
+    def test_missing_pair_is_invited_and_accepted_on_the_other_side(self):
+        result = self.run_close([["a", "b"]])
+        self.assertTrue(result.success)
+        self.assertEqual([c for c in self.calls], [("a", "invite", "b"), ("b", "accept", "a")])
+        self.assertEqual(self.view[("a", "b")], "active")
+        self.assertIn(("a", [{"peer_game_account_id": "b", "ok": True, "message": ""}]), self.saved)
+
+    def test_invitation_already_sent_is_only_accepted(self):
+        self.view.update({("a", "b"): "pending", ("b", "a"): "incoming", ("c", "a"): "pending", ("a", "c"): "incoming"})
+        result = self.run_close([["a", "b"], ["a", "c"]])
+        self.assertTrue(result.success)
+        self.assertEqual(self.calls, [("b", "accept", "a"), ("a", "accept", "c")])
+
+    def test_one_failed_pair_does_not_stop_the_others_and_keeps_its_reason(self):
+        self.stuck.add(("a", "b"))
+        result = self.run_close([["a", "b"], ["a", "c"]])
+        self.assertFalse(result.success)
+        self.assertEqual(result.data, {"closed": 1, "total": 2})
+        self.assertEqual(self.view[("a", "c")], "active")
+        outcomes = dict(self.saved)["a"]
+        failed = next(o for o in outcomes if o["peer_game_account_id"] == "b")
+        self.assertFalse(failed["ok"])
+        self.assertIn("não apareceu", failed["message"])
+
+    def test_active_pair_sends_nothing(self):
+        self.view.update({("a", "b"): "active", ("b", "a"): "active"})
+        self.assertTrue(self.run_close([["a", "b"]]).success)
+        self.assertEqual(self.calls, [])

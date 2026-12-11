@@ -18,8 +18,12 @@ from apps.jobs.services.eligibility import disabled_reason
 from apps.jobs.services.workflows import create_job_with_workflow
 from apps.manual_control.services import proxy_fingerprint
 
+from .models import IPSharingPairResult
+
 IP_FRESHNESS = timedelta(minutes=15)
 ACTIVE_JOBS = ("queued", "scheduled", "running")
+CLOSE_VERSION = (0, 6, 10)            # N-334: agents that close every missing pair in one job
+OPEN_STATES = {"missing", "pending", "incoming"}
 
 
 def version_at_least(node, minimum=(0, 2, 0)):
@@ -98,6 +102,19 @@ def job_inputs(job):
         return {}
 
 
+def occupied():
+    """N-334: game accounts an IP sharing job is working on now, every account of a close job included."""
+    ids, logins = set(), set()
+    for job in Job.objects.filter(action_code=32, status__in=ACTIVE_JOBS).only("game_account_id", "account_id", "inputs_json"):
+        inputs = job_inputs(job)
+        ids.add(str(job.game_account_id))
+        ids.update(str(item.get("id")) for item in inputs.get("accounts") or [])
+        if inputs.get("mode", "read") != "read":
+            logins.add(str(job.account_id))
+            logins.update(str(item.get("account_id")) for item in inputs.get("accounts") or [])
+    return SimpleNamespace(accounts=ids, logins=logins)
+
+
 def _proof(a, b):
     evidence = []
     for source, target in ((a, b), (b, a)):
@@ -169,6 +186,9 @@ def pairs(game_accounts):
                                     is_own=(a.server_id, peer["name"].casefold()) in owned)
                 key = (a.server_id, str(a.pk), "external:" + peer["player_id"])
             found.setdefault(key, {"a":a, "b":b, "signals":set()})
+    results = {}
+    for item in IPSharingPairResult.objects.filter(game_account__in=values).order_by("finished_at"):
+        results[frozenset((str(item.game_account_id), str(item.peer_id)))] = item
     for key, row in found.items():
         a, b = row["a"], row["b"]
         row["key"] = ":".join(key)
@@ -191,6 +211,7 @@ def pairs(game_accounts):
         row["category"] = ("active" if row["state"]=="active" else "pending" if row["state"] in {"incoming","pending"}
             else "attention" if row["network_confirmed"] and row["state"]=="missing" else "unknown")
         row["can_cancel"] = version_at_least(row["source"].account.node, (0, 3, 0))
+        row["result"] = results.get(frozenset((str(a.pk), str(b.pk)))) if b.pk else None
     return sorted(found.values(), key=lambda r:(r["server_id"], r["a"].name.casefold(), r["b"].name.casefold()))
 
 
@@ -210,8 +231,11 @@ def queue(ga_id, mode, target_id=None, user=None, peer_id=None):
             raise ValueError("O agente desta conta precisa ser atualizado para esta ação.")
         if ga.login_blocked_until and ga.login_blocked_until > timezone.now():
             raise ValueError("O login desta conta está em espera. Nenhuma nova tentativa foi feita.")
-        if Job.objects.filter(game_account=ga, action_code=32, status__in=ACTIVE_JOBS).exists():
+        busy = occupied()
+        if str(ga.pk) in busy.accounts:
             raise ValueError("Esta conta já está sendo atualizada.")
+        if mode != "read" and str(ga.account_id) in busy.logins:
+            raise ValueError("Outra operação de partilha deste login está em andamento. Aguarde a confirmação do jogo.")
         inputs = {"mode":mode}
         if mode != "read":
             snap = observation(ga)
@@ -222,7 +246,7 @@ def queue(ga_id, mode, target_id=None, user=None, peer_id=None):
                 other = GameAccount.objects.get(pk=target_id, server_id=ga.server_id)
                 if other.pk==ga.pk or other.account.organization_id != ga.account.organization_id:
                     raise ValueError("Escolha outro jogador da mesma organização e servidor.")
-                if Job.objects.filter(game_account=other, action_code=32, status__in=ACTIVE_JOBS).exists():
+                if str(other.pk) in busy.accounts:
                     raise ValueError("A outra conta já tem uma operação em andamento.")
             peer = next((p for p in snap.peers if p["player_id"]==str(peer_id)), None) if peer_id else None
             if mode == "invite":
@@ -243,6 +267,53 @@ def queue(ga_id, mode, target_id=None, user=None, peer_id=None):
             inputs=inputs, status="queued", created_by=user)
 
 
+def closable(rows):
+    """N-334: pairs of the organization's own accounts that still miss an agreement (same IP, same world)."""
+    return [r for r in rows if r["b"].pk and r["state"] in OPEN_STATES and not r["suggestion"]]
+
+
+def close(server_id, user):
+    """One job per agent closes every missing pair of the world: invite, accept on the other side, read back."""
+    values = [ga for ga in playable(accounts()) if ga.server_id == server_id]
+    todo = closable(pairs(values))
+    if not todo:
+        raise ValueError("Não há acordos faltando neste mundo.")
+    busy = occupied()
+    if any(str(ga.pk) in busy.accounts or str(ga.account_id) in busy.logins for r in todo for ga in (r["a"], r["b"])):
+        raise ValueError("Já há uma operação de partilha em andamento neste mundo. Aguarde a confirmação do jogo.")
+    now, groups, skipped = timezone.now(), defaultdict(list), []
+    for row in todo:
+        source, other = row["source"], row["other"]
+        problem = ""
+        if source.account.node_id != other.account.node_id:
+            problem = "as contas estão em agentes diferentes"
+        elif not version_at_least(source.account.node, CLOSE_VERSION):
+            problem = "o agente precisa ser atualizado"
+        elif any(disabled_reason(ga.account, ga) for ga in (source, other)):
+            problem = "uma das contas está desativada"
+        elif any(ga.login_blocked_until and ga.login_blocked_until > now for ga in (source, other)):
+            problem = "uma das contas está com o login em espera"
+        if problem:
+            skipped.append(f"{source.name} e {other.name}: {problem}")
+        else:
+            groups[source.account.node_id].append(row)
+    created = 0
+    for rows in groups.values():
+        involved = {}
+        for row in rows:
+            for ga in (row["source"], row["other"]):
+                involved[str(ga.pk)] = ga
+        first = rows[0]["source"]
+        inputs = {"mode": "close", "pairs": [[str(r["source"].pk), str(r["other"].pk)] for r in rows],
+                  "accounts": [{"id": key, "name": ga.name, "account_id": str(ga.account_id)} for key, ga in involved.items()]}
+        create_job_with_workflow(account=first.account, game_account=first, node=first.account.node, action_code=32,
+            inputs=inputs, status="queued", created_by=user, timeout_sec=min(3600, max(1800, 90 * len(rows))))
+        created += sum(1 for _ in rows)
+    if not created:
+        raise ValueError("Nenhum acordo pôde ser fechado agora: " + "; ".join(skipped) + ".")
+    return created, skipped
+
+
 def request_sync(values, user, force=False):
     values = playable(values)
     jobs, count = latest_jobs(values), 0
@@ -255,8 +326,11 @@ def request_sync(values, user, force=False):
     changed_targets = {(ga.server_id, job_inputs(jobs[str(ga.pk)]).get("target_name", "").casefold()): jobs[str(ga.pk)].finished_at
                        for ga in values if str(ga.pk) in jobs and jobs[str(ga.pk)].status == "finished"
                        and job_inputs(jobs[str(ga.pk)]).get("mode", "read") != "read"}
+    busy = occupied().accounts
     for ga in values:
         node, snap, job = ga.account.node, observation(ga), jobs.get(str(ga.pk))
+        if str(ga.pk) in busy:
+            continue
         if not version_at_least(node) or not node.agent_last_seen_at or node.agent_last_seen_at < now-timedelta(minutes=3):
             continue
         if ga.login_blocked_until and ga.login_blocked_until > now:
@@ -302,6 +376,11 @@ def panel_context(user, organization):
     jobs = latest_jobs(values)
     rows, suggestions, waiting = [], [], []
     busy = False
+    closing = {}                    # N-334: every account a close job holds, not only the one it runs on
+    for job in Job.objects.filter(action_code=32, status__in=ACTIVE_JOBS, inputs_json__contains='"close"'):
+        if job_inputs(job).get("mode") == "close":
+            for item in job_inputs(job).get("accounts") or []:
+                closing[str(item.get("id"))] = job
     for row in pairs(values):
         related = [jobs.get(str(ga.pk)) for ga in (row["a"], row["b"]) if ga.pk]
         def affects_pair(job):
@@ -317,6 +396,14 @@ def panel_context(user, organization):
         if operation and operation.status in {"queued", "scheduled"}:
             row["busy_label"] = {"cancel":"Cancelamento na fila", "decline":"Recusa na fila", "invite":"Pedido na fila",
                                  "accept":"Aceite na fila"}.get(job_inputs(operation).get("mode"), "Consulta na fila")
+        close_job = next((closing[str(ga.pk)] for ga in (row["a"], row["b"]) if ga.pk and str(ga.pk) in closing), None)
+        if close_job:
+            mine = {frozenset(pair) for pair in job_inputs(close_job).get("pairs") or []}
+            row["busy"] = True
+            row["operation_current"] = frozenset((str(row["a"].pk), str(row["b"].pk))) in mine
+            row["busy_label"] = "Fechando acordo" if close_job.status == "running" else "Fechamento na fila"
+        result = row.get("result")
+        row["close_error"] = result.message if result and not result.ok and row["state"] != "active" else ""
         if row["busy"]:
             busy = True
         (suggestions if row["suggestion"] else rows).append(row)
@@ -338,6 +425,11 @@ def panel_context(user, organization):
         if status:
             waiting.append({"account":ga, "status":status, "reason":reason, "checked_at":snap.checked_at if snap else None})
     counts = {key:sum(r["category"]==key for r in rows) for key in ("active","pending","attention")}
+    worlds = defaultdict(lambda: {"count": 0, "busy": False})
+    for row in closable(rows):
+        worlds[row["server_id"]]["count"] += 1
+        worlds[row["server_id"]]["busy"] |= row["busy"]
+    closable_worlds = [{"server_id": server, **data} for server, data in sorted(worlds.items())]
     limited = any(item["status"] != "loading" for item in waiting)
     sync_label = ("Sincronização parcial" if any(fresh(observation(ga)) for ga in values) else "Aguardando sincronização") if limited else "Revisão semestral"
     metadata = {"busy":busy, "limited":limited, "label":sync_label, "counts":counts, "total":len(rows), "operations":[
@@ -345,7 +437,7 @@ def panel_context(user, organization):
         for j in jobs.values() if j.created_at > timezone.now()-timedelta(minutes=30)
     ]}
     return {"sharing_accounts":values, "sharing_rows":rows, "sharing_suggestions":suggestions, "sharing_waiting":waiting,
-        "sharing_graveyard":graveyard,
+        "sharing_graveyard":graveyard, "sharing_closable":closable_worlds,
         "sharing_counts":counts, "sharing_busy":busy, "can_manage_sharing":allowed(user,"organization.diplomacy.manage",organization),
         "sharing_old_agents":any(w["status"]=="upgrade" for w in waiting), "sharing_metadata":metadata}
 

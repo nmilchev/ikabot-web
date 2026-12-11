@@ -41,7 +41,8 @@ window.ipSharingPanel = function () {
       this.syncLabel = data.label || 'Revisão semestral';
       this.hasRecords = data.total > 0;
       const completed = {cancel:'Acordo desfeito no jogo.', decline:'Pedido recusado no jogo.',
-        accept:'Partilha aceita e confirmada no jogo.', invite:'Pedido enviado e confirmado no jogo.'};
+        accept:'Partilha aceita e confirmada no jogo.', invite:'Pedido enviado e confirmado no jogo.',
+        close:'Acordos fechados e confirmados no jogo.'};
       for (const operation of data.operations || []) {
         const previous = this._operations[operation.id];
         if (previous && previous !== operation.status && ['queued','running','scheduled'].includes(previous)
@@ -49,7 +50,9 @@ window.ipSharingPanel = function () {
           this._needsSync = true;
           window.dispatchEvent(new CustomEvent('toast', {detail:{
             type:operation.status === 'finished' ? 'success' : 'warning',
-            message:operation.status === 'finished' ? completed[operation.mode] : 'A ação não foi concluída. Confira o estado do acordo antes de tentar novamente.'
+            message:operation.status === 'finished' ? completed[operation.mode]
+              : operation.mode === 'close' ? 'Alguns acordos não fecharam. O motivo aparece em cada par.'
+              : 'A ação não foi concluída. Confira o estado do acordo antes de tentar novamente.'
           }}));
         }
         this._operations[operation.id] = operation.status;
@@ -100,17 +103,19 @@ window.ipSharingPanel = function () {
     chooseAction(element) {
       const data = {...element.dataset};
       const root = this._root;
-      const labels = {cancel:'Desfazer acordo', decline:'Recusar pedido', accept:'Aceitar partilha', invite:'Propor partilha'};
+      const labels = {cancel:'Desfazer acordo', decline:'Recusar pedido', accept:'Aceitar partilha', invite:'Propor partilha', close:'Fechar os que faltam'};
       const message = data.mode === 'cancel'
         ? `Desfazer o acordo de partilha de IP entre ${data.players}? A remoção será confirmada no jogo.`
         : data.mode === 'decline' ? `Recusar o pedido de partilha entre ${data.players}?`
+        : data.mode === 'close' ? `Fechar ${data.players}? Cada conta envia ou aceita o pedido no jogo, uma de cada vez.`
         : `Confirmar a partilha entre ${data.players}? O acordo restringe interações de frotas no jogo.`;
       window.dispatchEvent(new CustomEvent('confirm', {detail:{
         title:labels[data.mode], message, confirmLabel:labels[data.mode],
         style:['cancel','decline'].includes(data.mode) ? 'danger' : 'primary',
         onConfirm:() => {
           if (!root.isConnected) return;
-          const values = {mode:data.mode, game_account:data.source, target:data.target || '', peer_id:data.peer || ''};
+          const values = data.mode === 'close' ? {mode:'close', server:data.server}
+            : {mode:data.mode, game_account:data.source, target:data.target || '', peer_id:data.peer || ''};
           if (this.requesting) this._pendingWrites.push(values);
           else this.send('POST', values);
         }

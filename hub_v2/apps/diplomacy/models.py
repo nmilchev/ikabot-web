@@ -24,6 +24,20 @@ class IPSharingSnapshot(UUIDTimestampModel):
     source_node_id = models.UUIDField()
 
 
+class IPSharingPairResult(UUIDTimestampModel):
+    """N-334: how the last close attempt of a pair ended, kept apart from the job (jobs get deleted)."""
+    objects = OrgScopedManager()
+    game_account = models.ForeignKey("accounts.GameAccount", on_delete=models.CASCADE,
+                                     related_name="ip_sharing_results")
+    peer = models.ForeignKey("accounts.GameAccount", on_delete=models.CASCADE, related_name="+")
+    ok = models.BooleanField(default=False)
+    message = models.CharField(max_length=255, blank=True, default="")
+    finished_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["game_account", "peer"], name="ip_sharing_pair_result_once")]
+
+
 class DiplomacyMessage(UUIDTimestampModel):
     """
     Mensagem de diplomacia capturada pelo runner DiplomacyCheckRunner.
