@@ -1607,7 +1607,17 @@ class JobListView(FilterSortListView):
             if custom:
                 for targets in city_targets_raw.values():
                     unit_ids += [str(k) for k in (targets or {}) if str(k) not in unit_ids]
-            maintain_totals = {"target": 0, "current": 0, "need": 0, "wood": 0, "sulfur": 0, "wine": 0, "crystal": 0, "upkeep": 0}
+            maintain_totals = {"target": 0, "current": 0, "need": 0, "wood": 0, "sulfur": 0, "wine": 0, "crystal": 0, "upkeep": 0,
+                               "citizens": 0, "population": 0}
+            # N-332: citizens per unit as the account's barracks/shipyard shows them (read by the Manter job)
+            base = (snapshot.base_snapshot or {}) if snapshot else {}
+            costs_key = "unit_costs_fleet" if building_type == "fleet" else "unit_costs_troops"
+            live_costs = ((base.get(costs_key) or {}).get("units") or {}) if isinstance(base.get(costs_key), dict) else {}
+            citizens_known = bool(live_costs)
+            free_citizens = 0
+            for city in (snapshot.cities if snapshot and isinstance(snapshot.cities, list) else []):
+                if isinstance(city, dict) and str(city.get("id")) in cities:
+                    free_citizens += int(city.get("free_citizens") or 0)
             for uid in unit_ids:
                 meta = catalog.get(uid) or {}
                 name = meta.get("name") or f"Unidade {uid}"
@@ -1631,9 +1641,14 @@ class JobListView(FilterSortListView):
                     "wine": (meta.get("wine") or 0) * need, "crystal": (meta.get("crystal") or 0) * need,
                     "upkeep": (meta.get("upkeep") or 0) * target,
                 }
+                per_unit = int((live_costs.get(uid) or {}).get("citizens") or 0)
+                row["citizens"] = per_unit * need if citizens_known else None
+                row["population"] = per_unit * target
                 maintain_rows.append(row)
                 for key in ("target", "need", "wood", "sulfur", "wine", "crystal", "upkeep"):
                     maintain_totals[key] += row[key]
+                maintain_totals["citizens"] += row["citizens"] or 0
+                maintain_totals["population"] += row["population"]
                 maintain_totals["current"] += current or 0
 
         return {
@@ -1641,6 +1656,8 @@ class JobListView(FilterSortListView):
             "totals": totals,
             "maintain_rows": maintain_rows,
             "maintain_totals": maintain_totals,
+            "citizens_known": bool(mode == "maintain" and citizens_known),
+            "free_citizens": free_citizens if mode == "maintain" else 0,
             "has_snapshot": snapshot is not None,
             "city_breakdown": city_breakdown,
             "building_type": building_type,
