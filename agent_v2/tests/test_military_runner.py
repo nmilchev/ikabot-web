@@ -18,7 +18,7 @@ def _load_military_runner_module():
     catalogs = types.ModuleType("core.catalogs")
     catalogs.TRAINING_UNITS = {
         "fleet": [{"id": 216, "name": "Aríete a Vapor"}],
-        "troops": [],
+        "troops": [{"id": 303, "name": "Hoplita"}],
     }
     core_pkg.catalogs = catalogs
 
@@ -256,14 +256,17 @@ class TrainUnitsRunnerMaintainTests(unittest.TestCase):
         train_calls = []
 
         class Client:
+            queues = {}
+
             def fetch_stationed_units(self, city_id, building_type):
                 return {"counts": {}}
 
             def fetch_barracks_state(self, city_id, position, building_type):
-                return {"training_queue": []}
+                return {"training_queue": list(self.queues.get(city_id, []))}
 
             def train_units(self, city_id, position, units, building_type):
                 train_calls.append((city_id, units))
+                self.queues.setdefault(city_id, []).extend({"unit_id": uid, "quantity": qty} for uid, qty in units.items())
 
         spawned = []
         runner = self._runner(snapshot, Client(), spawned)
@@ -308,14 +311,17 @@ class TrainUnitsRunnerMaintainTests(unittest.TestCase):
         train_calls = []
 
         class Client:
+            queues = {}
+
             def fetch_stationed_units(self, city_id, building_type):
                 return {"counts": {}}
 
             def fetch_barracks_state(self, city_id, position, building_type):
-                return {"training_queue": [{"unit_id": 216, "quantity": 2}]}
+                return {"training_queue": [{"unit_id": 216, "quantity": 2}] + list(self.queues.get(city_id, []))}
 
             def train_units(self, city_id, position, units, building_type):
                 train_calls.append((city_id, units))
+                self.queues.setdefault(city_id, []).extend({"unit_id": uid, "quantity": qty} for uid, qty in units.items())
 
         runner = self._runner(snapshot, Client(), [])
 
@@ -379,6 +385,120 @@ class TrainUnitsRunnerMaintainTests(unittest.TestCase):
         self.assertEqual(result.data["status"], "at_target")
         self.assertEqual(result.reschedule_seconds, 690)
         self.assertEqual(train_calls, [])
+
+
+class TrainingCapacityTests(unittest.TestCase):
+    """N-332: a city trains what it pays now, the rest goes to another city; a refused order is not 'trained'."""
+
+    def setUp(self):
+        self.module = _load_military_runner_module()
+        self.original_sleep = self.module.time.sleep
+        self.module.time.sleep = lambda *_args, **_kwargs: None
+
+    def tearDown(self):
+        self.module.time.sleep = self.original_sleep
+
+    HOPLITE = {"unit_id": 303, "citizens": 1, "wood": 20, "sulfur": 14, "has_slider": True}
+
+    def _state(self, citizens, queue=(), max_build=None):
+        unit = dict(self.HOPLITE, max_build=max_build if max_build is not None else citizens)
+        return {"units": [unit], "resources": {"citizens": citizens, "wood": 100000, "sulfur": 100000},
+                "training_queue": list(queue)}
+
+    def _runner(self, snapshot, client, logs):
+        runner = self.module.TrainUnitsRunner()
+        runner.hub = SimpleNamespace(get_snapshot=lambda **_kwargs: snapshot, spawn_job=lambda *a, **k: None,
+                                     update_snapshot=lambda *a, **k: None, patch_snapshot_base=lambda *a, **k: None)
+        runner.resolve_credentials = lambda *_args, **_kwargs: {"ok": True}
+        runner.get_or_login_game_client = lambda *_args, **_kwargs: client
+        runner.save_game_client = lambda *_args, **_kwargs: None
+        runner.log = lambda _jid, level, message: logs.append((level, message))
+        return runner
+
+    def _snapshot(self, *cities):
+        return {"cities": [{"id": cid, "name": name, "buildings": [{"building": "barracks", "position": 3}]}
+                           for cid, name in cities], "military": {"by_city": []}}
+
+    def test_fit_order_spends_citizens_and_returns_the_rest(self):
+        capacity = self.module._training_capacity(self._state(10))
+        fits, left = self.module._fit_order(capacity, {303: 50})
+        self.assertEqual((fits, left), ({303: 10}, {303: 40}))
+        self.assertEqual(self.module._shortage(capacity, left), "40 cidadãos")
+        self.assertIsNone(self.module._training_capacity({"training_queue": []}))   # no reading: no cap
+        self.assertEqual(self.module._fit_order(None, {303: 50}), ({303: 50}, {}))
+
+    def test_short_city_trains_what_fits_and_the_rest_goes_to_a_city_with_room(self):
+        citizens = {1: 200, 2: 10}   # Duma has room; Savana only 10 free citizens
+        trained = []
+        test = self
+
+        class Client:
+            queues = {}
+
+            def fetch_stationed_units(self, city_id, building_type):
+                return {"counts": {"303": 50} if city_id == 1 else {}}
+
+            def fetch_barracks_state(self, city_id, position, building_type):
+                return test._state(citizens[city_id], self.queues.get(city_id, []))
+
+            def train_units(self, city_id, position, units, building_type):
+                trained.append((city_id, dict(units)))
+                self.queues.setdefault(city_id, []).extend({"unit_id": u, "quantity": q} for u, q in units.items())
+
+        logs = []
+        runner = self._runner(self._snapshot((1, "Duma"), (2, "Savana")), Client(), logs)
+        result = runner._maintain_multi_city("job", "acc", "ga", {"city_ids": ["1", "2"], "target_garrison": {"303": 50}},
+                                             "troops", "selected_uniform", 120)
+        self.assertEqual(result.data["status"], "trained")
+        self.assertEqual(sorted(trained), [(1, {303: 40}), (2, {303: 10})])
+        self.assertTrue(any("Savana: cabe Hoplita x10 agora; para Hoplita x40 faltam 40 cidadãos" in m for _, m in logs), logs)
+        self.assertTrue(any("Duma: treinando Hoplita x40 a mais para redistribuir depois" in m for _, m in logs), logs)
+
+    def test_no_room_anywhere_says_what_is_missing_and_trains_nothing(self):
+        test = self
+        trained = []
+
+        class Client:
+            def fetch_stationed_units(self, city_id, building_type):
+                return {"counts": {}}
+
+            def fetch_barracks_state(self, city_id, position, building_type):
+                return test._state(0)
+
+            def train_units(self, *args):
+                trained.append(args)
+
+        logs = []
+        runner = self._runner(self._snapshot((2, "Savana")), Client(), logs)
+        result = runner._maintain_multi_city("job", "acc", "ga", {"city_ids": ["2"], "target_garrison": {"303": 50}},
+                                             "troops", "selected_uniform", 120)
+        self.assertEqual(trained, [])
+        self.assertEqual(result.data["status"], "waiting_resources")
+        self.assertFalse(any("Sistema equilibrado" in m for _, m in logs), logs)
+        self.assertTrue(any(level == "warn" and "Nenhuma cidade tem cidadaos/recursos livres para Hoplita x50" in m for level, m in logs), logs)
+
+    def test_an_order_the_game_does_not_queue_is_not_counted_as_trained(self):
+        test = self
+
+        class Client:
+            def fetch_stationed_units(self, city_id, building_type):
+                return {"counts": {}}
+
+            def fetch_barracks_state(self, city_id, position, building_type):
+                state = test._state(100)
+                state.pop("resources")       # no reading of the stock: no cap, the game decides
+                return state
+
+            def train_units(self, *args):
+                return {"ok": True}          # the game answers without an error but queues nothing
+
+        logs = []
+        runner = self._runner(self._snapshot((2, "Savana")), Client(), logs)
+        result = runner._maintain_multi_city("job", "acc", "ga", {"city_ids": ["2"], "target_garrison": {"303": 50}},
+                                             "troops", "selected_uniform", 120)
+        self.assertNotEqual(result.data["status"], "trained")
+        self.assertEqual(result.data["errors"], ["2"])
+        self.assertTrue(any("Savana: o jogo nao aceitou Hoplita x50" in m for _, m in logs), logs)
 
 
 class StationUnitsRunnerSnapshotTests(unittest.TestCase):

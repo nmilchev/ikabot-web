@@ -523,9 +523,18 @@ def _training_form_context(snapshot, cities):
 
     # Improvement levels from snapshot (set by runner 1203)
     unit_improvements: dict[str, dict] = {}
+    live_costs: dict[str, dict] = {}   # N-332: costs as this account's barracks/shipyard shows them (citizens included)
     if snapshot:
         base = snapshot.base_snapshot or {}
         unit_improvements = base.get("unit_improvements") or {}
+        for key in ("unit_costs_troops", "unit_costs_fleet"):
+            units = (base.get(key) or {}).get("units") if isinstance(base.get(key), dict) else None
+            if isinstance(units, dict):
+                live_costs.update({str(uid): costs for uid, costs in units.items() if isinstance(costs, dict)})
+
+    def citizens_of(uid):
+        costs = live_costs.get(str(uid))
+        return int(costs.get("citizens") or 0) if costs is not None else None
 
     # Current troop/fleet counts from snapshot military data
     military = {}
@@ -592,7 +601,7 @@ def _training_form_context(snapshot, cities):
                 }
                 if us.get("capacity"):
                     stats["capacity"] = us["capacity"]
-            result.append({**u, "icon": icon, "stats": stats})
+            result.append({**u, "icon": icon, "stats": stats, "citizens": citizens_of(uid)})
         return result
 
     # Enrich cities for JSON data in template (used by Alpine.js)
@@ -610,6 +619,7 @@ def _training_form_context(snapshot, cities):
             "tradegood_icon": city.get("tradegood_icon") or "",
             "city_art": city.get("city_art") or "",
             "barracks_pos": cb.get("barracks_pos"),
+            "free_citizens": int(city.get("free_citizens") or 0),
             "shipyard_pos": cb.get("shipyard_pos"),
             "has_barracks": cb.get("barracks_pos") is not None,
             "has_shipyard": cb.get("shipyard_pos") is not None,
@@ -623,7 +633,7 @@ def _training_form_context(snapshot, cities):
         {"id": u.get("id"), "name": u.get("name", ""), "kind": kind,
          "icon": _static(UNIT_ICON_MAP[u["name"]]) if UNIT_ICON_MAP.get(u.get("name") or "") else "",
          "wood": u.get("wood", 0), "wine": u.get("wine", 0), "crystal": u.get("crystal", 0),
-         "sulfur": u.get("sulfur", 0), "upkeep": u.get("upkeep", 0)}
+         "sulfur": u.get("sulfur", 0), "upkeep": u.get("upkeep", 0), "citizens": citizens_of(u.get("id"))}
         for kind in ("troops", "fleet") for u in TRAINING_UNITS[kind]
     ]
 

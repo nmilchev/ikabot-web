@@ -69,15 +69,18 @@
              });
            },
            summaryCost(kind) {
-             const cost = { wood: 0, wine: 0, crystal: 0, sulfur: 0, upkeep: 0, units: 0 };
+             const cost = { wood: 0, wine: 0, crystal: 0, sulfur: 0, upkeep: 0, units: 0, citizens: 0, population: 0 };
              for (const r of this.summaryRows(kind)) {
                const n = r.need === null ? 0 : r.need;
                cost.units += n;
+               cost.citizens += n * (parseInt(r.citizens) || 0);
+               cost.population += (r.target === null ? r.qty : r.target) * (parseInt(r.citizens) || 0);
                for (const res of ['wood', 'wine', 'crystal', 'sulfur']) cost[res] += n * (parseInt(r[res]) || 0);
                cost.upkeep += (r.target === null ? r.qty : r.target) * (parseInt(r.upkeep) || 0);
              }
              return cost;
            },
+           freeCitizens() { return this.summaryCities().reduce((s, id) => s + (parseInt((this.cityById(id) || {}).free_citizens) || 0), 0); },
            fmt(n) { return new Intl.NumberFormat('pt-BR').format(n || 0); },
            trainQuery: '',
            sourceQuery: '',
@@ -475,11 +478,16 @@
                 </template>
                 <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 border-t pt-2 text-[10px] text-muted" style="border-color: rgba(219,201,167,0.7);">
                   <span x-show="!(isPreset && mode === 'maintain')"><b class="text-ink" x-text="fmt(summaryCost(kind).units)"></b> <span x-text="mode === 'maintain' ? 'a treinar' : 'unidades'"></span></span>
+                  <span x-show="summaryCost(kind).citizens" :title="'cidadãos a treinar' + (summaryCities().length ? ' · livres agora: ' + fmt(freeCitizens()) : '')"
+                        :class="summaryCities().length && summaryCost(kind).citizens > freeCitizens() ? 'font-semibold text-[#bb5143]' : ''">
+                    <img src="{% static 'game/resources/icon_population.png' %}" class="inline h-3 w-3 -mt-0.5"> <span x-text="fmt(summaryCost(kind).citizens)"></span><template x-if="summaryCities().length"><span> / <span x-text="fmt(freeCitizens())"></span> livres</span></template>
+                  </span>
                   <span x-show="summaryCost(kind).wood"><img src="{% static 'game/resources/icon_wood.png' %}" class="inline h-3 w-3 -mt-0.5"> <span x-text="fmt(summaryCost(kind).wood)"></span></span>
                   <span x-show="summaryCost(kind).wine"><img src="{% static 'game/resources/icon_wine.png' %}" class="inline h-3 w-3 -mt-0.5"> <span x-text="fmt(summaryCost(kind).wine)"></span></span>
                   <span x-show="summaryCost(kind).crystal"><img src="{% static 'game/resources/icon_glass.png' %}" class="inline h-3 w-3 -mt-0.5"> <span x-text="fmt(summaryCost(kind).crystal)"></span></span>
                   <span x-show="summaryCost(kind).sulfur"><img src="{% static 'game/resources/icon_sulfur.png' %}" class="inline h-3 w-3 -mt-0.5"> <span x-text="fmt(summaryCost(kind).sulfur)"></span></span>
                   <span>↻ <span x-text="fmt(summaryCost(kind).upkeep)"></span>/h<span x-show="isPreset && mode === 'maintain'"> por cidade</span></span>
+                  <span x-show="mode === 'maintain' && summaryCost(kind).population" title="população ocupada pelo alvo inteiro"><img src="{% static 'game/resources/icon_population.png' %}" class="inline h-3 w-3 -mt-0.5"> <span x-text="fmt(summaryCost(kind).population)"></span> no alvo<span x-show="isPreset"> por cidade</span></span>
                 </div>
               </div>
             </div>
@@ -737,7 +745,7 @@
               {# Bottom: costs + counter + upkeep #}
               <div class="flex flex-col flex-1 px-2.5 pb-2 pt-1 gap-1">
                 <div class="flex flex-wrap gap-x-2 text-[9px] text-muted leading-tight">
-                  {% if unit.wood %}<span><img src="{% static 'game/resources/icon_wood.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.wood }}</span>{% endif %}{% if unit.sulfur %}<span><img src="{% static 'game/resources/icon_sulfur.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.sulfur }}</span>{% endif %}{% if unit.wine %}<span><img src="{% static 'game/resources/icon_wine.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.wine }}</span>{% endif %}{% if unit.crystal %}<span><img src="{% static 'game/resources/icon_glass.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.crystal }}</span>{% endif %}
+                  {% if unit.citizens %}<span title="cidadãos"><img src="{% static 'game/resources/icon_population.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.citizens }}</span>{% endif %}{% if unit.wood %}<span><img src="{% static 'game/resources/icon_wood.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.wood }}</span>{% endif %}{% if unit.sulfur %}<span><img src="{% static 'game/resources/icon_sulfur.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.sulfur }}</span>{% endif %}{% if unit.wine %}<span><img src="{% static 'game/resources/icon_wine.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.wine }}</span>{% endif %}{% if unit.crystal %}<span><img src="{% static 'game/resources/icon_glass.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.crystal }}</span>{% endif %}
                 </div>
                 <div class="flex items-center gap-1 mt-auto">
                   <button type="button"
@@ -793,7 +801,7 @@
               {# Bottom: costs + counter + upkeep #}
               <div class="flex flex-col flex-1 px-2.5 pb-2 pt-1 gap-1">
                 <div class="flex flex-wrap gap-x-2 text-[9px] text-muted leading-tight">
-                  {% if unit.wood %}<span><img src="{% static 'game/resources/icon_wood.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.wood }}</span>{% endif %}{% if unit.sulfur %}<span><img src="{% static 'game/resources/icon_sulfur.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.sulfur }}</span>{% endif %}{% if unit.wine %}<span><img src="{% static 'game/resources/icon_wine.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.wine }}</span>{% endif %}{% if unit.crystal %}<span><img src="{% static 'game/resources/icon_glass.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.crystal }}</span>{% endif %}
+                  {% if unit.citizens %}<span title="cidadãos"><img src="{% static 'game/resources/icon_population.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.citizens }}</span>{% endif %}{% if unit.wood %}<span><img src="{% static 'game/resources/icon_wood.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.wood }}</span>{% endif %}{% if unit.sulfur %}<span><img src="{% static 'game/resources/icon_sulfur.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.sulfur }}</span>{% endif %}{% if unit.wine %}<span><img src="{% static 'game/resources/icon_wine.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.wine }}</span>{% endif %}{% if unit.crystal %}<span><img src="{% static 'game/resources/icon_glass.png' %}" class="h-2.5 w-2.5 inline -mt-0.5">{{ unit.crystal }}</span>{% endif %}
                 </div>
                 <div class="flex items-center gap-1 mt-auto">
                   <button type="button"

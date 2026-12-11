@@ -87,10 +87,33 @@ def _parse_barracks_units(template_data: dict, building_type: str) -> list[dict[
             "sulfur": costs.get("sulfur", 0),
             "upkeep": costs.get("upkeep", 0),
             "train_time_seconds": train_time,
+            "has_slider": bool(slider),   # N-332: max_build is the game's own cap only when the slider came
         })
         slot += 1
 
     return units
+
+
+_HEADER_RESOURCE_KEYS = {"citizens": "citizens", "resource": "wood", "1": "wine", "2": "marble", "3": "crystal", "4": "sulfur"}
+
+
+def _header_resources(data: Any) -> dict[str, int]:
+    """N-332: the city's free citizens and stock as the game sends them with the page (updateGlobalData.headerData.
+    currentResources: "citizens", "resource" = wood, "1".."4" = wine, marble, crystal, sulfur). {} when absent."""
+    for entry in data if isinstance(data, list) else []:
+        if not (isinstance(entry, list) and len(entry) > 1 and entry[0] == "updateGlobalData" and isinstance(entry[1], dict)):
+            continue
+        current = (entry[1].get("headerData") or {}).get("currentResources") if isinstance(entry[1].get("headerData"), dict) else None
+        if not isinstance(current, dict):
+            continue
+        out: dict[str, int] = {}
+        for key, name in _HEADER_RESOURCE_KEYS.items():
+            try:
+                out[name] = max(0, int(float(current.get(key) or 0)))
+            except (TypeError, ValueError):
+                out[name] = 0
+        return out
+    return {}
 
 
 def _parse_city_military_counts(html: str, building_type: str) -> dict[int, int]:
@@ -252,6 +275,7 @@ class FetchBarracksStateAction(BaseAction):
 
         template_data = data[2][1] if len(data) > 2 and len(data[2]) > 1 else {}
         html = data[1][1][1] if len(data) > 1 and len(data[1]) > 1 and len(data[1][1]) > 1 else ""
+        resources = _header_resources(data)
 
         # Parse garrison limits from city military HTML
         garrison_land = 0
@@ -288,6 +312,7 @@ class FetchBarracksStateAction(BaseAction):
             "garrison_sea_max": garrison_sea_max,
             "occupied": occupied,
             "training_queue": training_queue,
+            "resources": resources,
         }
 
 

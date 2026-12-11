@@ -1,7 +1,7 @@
 """N-147: the garrison read by Maintain counts every unit table of the military view, not only the first."""
 import unittest
 
-from game_client.actions.military import _parse_city_military_counts
+from game_client.actions.military import _header_resources, _parse_city_military_counts
 
 
 def _table(units):
@@ -26,6 +26,22 @@ class CityMilitaryCountsTests(unittest.TestCase):
     def test_ships_are_not_mixed_with_troops(self):
         self.assertEqual(_parse_city_military_counts(HTML, "fleet"), {})
 
+
+
+
+class HeaderResourcesTests(unittest.TestCase):
+    """N-332: the barracks page brings the city's free citizens and stock in headerData.currentResources."""
+
+    def test_reads_free_citizens_and_stock(self):
+        data = [["updateGlobalData", {"actionRequest": "x", "headerData": {"currentResources": {
+            "citizens": 10.63, "population": 654.6, "resource": 6192, "1": 52060, "2": 28889, "3": 7143, "4": 11850}}}],
+            ["changeView", ["barracks", "<html>"]]]
+        self.assertEqual(_header_resources(data), {"citizens": 10, "wood": 6192, "wine": 52060, "marble": 28889,
+                                                   "crystal": 7143, "sulfur": 11850})
+
+    def test_absent_header_gives_nothing(self):
+        self.assertEqual(_header_resources([["updateGlobalData", {"actionRequest": "x"}]]), {})
+        self.assertEqual(_header_resources(None), {})
 
 if __name__ == "__main__":
     unittest.main()

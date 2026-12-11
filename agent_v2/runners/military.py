@@ -132,6 +132,97 @@ def _movement_matches_expected(md: dict[str, Any], expected: dict[str, Any]) -> 
     return True
 
 
+_COST_KEYS = ("citizens", "wood", "wine", "marble", "crystal", "sulfur")
+_COST_LABELS = {"citizens": "cidadãos", "wood": "madeira", "wine": "vinho", "marble": "mármore", "crystal": "cristal",
+                "sulfur": "enxofre"}
+
+
+def _training_capacity(train_state: dict[str, Any] | None) -> dict[str, Any] | None:
+    """N-332: what a city can pay for right now, from its barracks/shipyard reading — the free citizens and stock the
+    game sends with the page and each unit's cost there. None when the reading lacks either: no cap, as before."""
+    state = train_state or {}
+    budget = state.get("resources")
+    units: dict[int, dict[str, Any]] = {}
+    for unit in state.get("units") or []:
+        uid = _to_int((unit or {}).get("unit_id"))
+        if uid:
+            units[uid] = {
+                "costs": {key: _to_int(unit.get(key)) for key in _COST_KEYS if _to_int(unit.get(key)) > 0},
+                "max": _to_int(unit.get("max_build")) if unit.get("has_slider") else None,
+                "used": 0,
+            }
+    if not units or not isinstance(budget, dict) or not budget:
+        return None
+    return {"budget": {key: max(0, _to_int(budget.get(key))) for key in _COST_KEYS}, "units": units}
+
+
+def _fit_order(capacity: dict[str, Any] | None, order: dict) -> tuple[dict[int, int], dict[int, int]]:
+    """Split an order into what the city pays now and what is left, spending that city's capacity. A unit its
+    barracks did not list is left to the game (the check after training tells whether it went in)."""
+    if not capacity:
+        return {_to_int(uid): _to_int(qty) for uid, qty in order.items() if _to_int(qty) > 0}, {}
+    budget = capacity["budget"]
+    fits: dict[int, int] = {}
+    left: dict[int, int] = {}
+    for uid_raw, qty_raw in order.items():
+        uid, qty = _to_int(uid_raw), _to_int(qty_raw)
+        if not uid or qty <= 0:
+            continue
+        info = capacity["units"].get(uid)
+        if info is None:
+            fits[uid] = qty
+            continue
+        can = qty
+        for key, cost in info["costs"].items():
+            can = min(can, budget.get(key, 0) // cost)
+        if info.get("max") is not None:
+            can = min(can, info["max"] - info["used"])
+        can = max(0, can)
+        if can:
+            for key, cost in info["costs"].items():
+                budget[key] = budget.get(key, 0) - can * cost
+            info["used"] += can
+            fits[uid] = can
+        if qty > can:
+            left[uid] = qty - can
+    return fits, left
+
+
+def _shortage(capacity: dict[str, Any] | None, order: dict) -> str:
+    """What a city lacks for an order, e.g. "40 cidadãos, 1.200 enxofre" ("" when unknown or nothing lacks)."""
+    if not capacity:
+        return ""
+    need: dict[str, int] = {}
+    for uid, qty in order.items():
+        for key, cost in ((capacity["units"].get(_to_int(uid)) or {}).get("costs") or {}).items():
+            need[key] = need.get(key, 0) + cost * _to_int(qty)
+    parts = []
+    for key in _COST_KEYS:
+        lack = need.get(key, 0) - capacity["budget"].get(key, 0)
+        if lack > 0:
+            parts.append(f"{lack:,}".replace(",", ".") + f" {_COST_LABELS[key]}")
+    return ", ".join(parts)
+
+
+def _queued_by_unit(train_state: dict[str, Any] | None) -> dict[str, int]:
+    out: dict[str, int] = {}
+    for entry in (train_state or {}).get("training_queue") or []:
+        uid, qty = str(entry.get("unit_id") or ""), _to_int(entry.get("quantity"), 0)
+        if uid and qty > 0:
+            out[uid] = out.get(uid, 0) + qty
+    return out
+
+
+def _not_queued(before: dict[str, int], after: dict[str, int], ordered: dict) -> dict[int, int]:
+    """N-332: the part of an order the barracks queue does not show after training (the game refused it)."""
+    missing: dict[int, int] = {}
+    for uid, qty in ordered.items():
+        grew = after.get(str(uid), 0) - before.get(str(uid), 0)
+        if grew < _to_int(qty):
+            missing[_to_int(uid)] = _to_int(qty) - max(0, grew)
+    return missing
+
+
 def unit_names_by_id() -> dict[int, str]:
     """Unit id -> the name the military view writes ("303" -> "Hoplita"), so what the agent patches into the
     snapshot reads like what Verificar Status reads (N-145: the hub-only core.catalogs is not in the agent)."""
@@ -712,6 +803,7 @@ class TrainUnitsRunner(BaseRunner):
                     target_garrison = {str(k): _to_int(v) for k, v in raw_target.items()}
 
                 to_train: dict[int, int] = {}
+                queued_now = _queued_by_unit(state)   # N-332: what is already in the queue counts, or each cycle reorders it
                 for unit_id_str, target_qty in target_garrison.items():
                     if target_qty <= 0:
                         continue
@@ -721,7 +813,7 @@ class TrainUnitsRunner(BaseRunner):
                             (units_in_game.get(unit_id_str) or {}).get("current_count"),
                         ),
                         0,
-                    )
+                    ) + queued_now.get(unit_id_str, 0)
                     deficit = max(0, target_qty - current)
                     if deficit > 0:
                         to_train[int(unit_id_str)] = deficit
@@ -754,11 +846,42 @@ class TrainUnitsRunner(BaseRunner):
                 f"{unit_names.get(str(uid), uid)} x{qty}"
                 for uid, qty in to_train.items()
             )
+            if mode == "maintain":
+                # N-332: train what the city pays now (free citizens and stock); the rest waits for the next check
+                capacity = _training_capacity(state)
+                fits, left = _fit_order(capacity, to_train)
+                if left:
+                    lack = _shortage(capacity, left)
+                    left_summary = ", ".join(f"{unit_names.get(str(uid), uid)} x{qty}" for uid, qty in left.items())
+                    self.log(jid, "info", f"Para {left_summary} faltam {lack or 'recursos'} -- completa na proxima verificacao")
+                if not fits:
+                    self.save_game_client(ga_id or aid, client)
+                    return RunnerResult(
+                        success=True,
+                        reschedule_seconds=recheck_minutes * 60,
+                        reschedule_inputs=inputs,
+                        data={"status": "waiting_resources", "missing": {str(k): v for k, v in left.items()}},
+                    )
+                to_train = fits
+                summary = ", ".join(f"{unit_names.get(str(uid), uid)} x{qty}" for uid, qty in to_train.items())
             self.log(jid, "info", f"Treinando: {summary}")
 
+            queued_before = _queued_by_unit(state)
             result = client.train_units(city_id, position, to_train, building_type)
+            refused: dict[int, int] = {}
+            try:
+                after = client.fetch_barracks_state(city_id, position, building_type)
+                refused = _not_queued(queued_before, _queued_by_unit(after), to_train)
+            except Exception as exc:
+                self.log(jid, "warn", f"Treino enviado, mas a fila nao foi lida -- {exc}")
             self.save_game_client(ga_id or aid, client)
-            self.log(jid, "info", f"Treino iniciado: {summary}")
+            if refused:
+                names = ", ".join(f"{unit_names.get(str(uid), uid)} x{qty}" for uid, qty in refused.items())
+                self.log(jid, "warn", f"O jogo nao aceitou {names} -- a fila nao mostra a ordem")
+                if mode != "maintain":
+                    return RunnerResult(success=False, data={"error": "not_queued", "refused": {str(k): v for k, v in refused.items()}})
+            else:
+                self.log(jid, "info", f"Treino iniciado: {summary}")
 
             if mode == "maintain":
                 return RunnerResult(
@@ -863,6 +986,62 @@ class TrainUnitsRunner(BaseRunner):
             self.log(job_id, "info", f"Snapshot militar atualizado com guarnicao real ({unit_bucket})")
         except Exception as exc:
             self.log(job_id, "warn", f"Snapshot militar nao atualizado com guarnicao real: {exc}")
+
+    def _fit_train_plan(self, jid, train_plan, trainable_city_ids, city_capacity, city_names, catalog):
+        """N-332: trim each city's order to what it pays now (free citizens and stock); what does not fit goes to the
+        other cities of the Manter with room, in order. Returns the new plan and what no city can take this round."""
+        def summary(units):
+            return ', '.join(f'{catalog.get(_to_int(uid), uid)} x{qty}' for uid, qty in units.items())
+
+        fitted: dict[int, dict[int, int]] = {}
+
+        def add(city_id, units):
+            bucket = fitted.setdefault(city_id, {})
+            for uid, qty in units.items():
+                bucket[uid] = bucket.get(uid, 0) + qty
+
+        overflow: dict[int, int] = {}
+        for city_id in trainable_city_ids:
+            order = train_plan.get(city_id) or {}
+            if not order:
+                continue
+            capacity = city_capacity.get(city_id)
+            fits, left = _fit_order(capacity, order)
+            if fits:
+                add(city_id, fits)
+            if left:
+                for uid, qty in left.items():
+                    overflow[uid] = overflow.get(uid, 0) + qty
+                name = city_names.get(city_id, str(city_id))
+                lack = _shortage(capacity, left)
+                now = f'cabe {summary(fits)} agora' if fits else 'nada cabe agora'
+                self.log(jid, 'info', f'{name}: {now}; para {summary(left)} faltam {lack or "recursos"} -- o resto vai para outra cidade')
+        unplaced: dict[int, int] = {}
+        for uid, qty in overflow.items():
+            for city_id in trainable_city_ids:
+                if qty <= 0:
+                    break
+                fits, left = _fit_order(city_capacity.get(city_id), {uid: qty}) if city_capacity.get(city_id) else ({}, {uid: qty})
+                if fits:
+                    add(city_id, fits)
+                    self.log(jid, 'info', f'{city_names.get(city_id, str(city_id))}: treinando {summary(fits)} a mais para redistribuir depois')
+                qty = left.get(uid, 0)
+            if qty > 0:
+                unplaced[uid] = qty
+        if unplaced:
+            self.log(jid, 'warn', f'Nenhuma cidade tem cidadaos/recursos livres para {summary(unplaced)} agora -- tenta de novo na proxima verificacao')
+        return fitted, unplaced
+
+    def _save_unit_costs(self, jid, game_account_id, building_type, unit_costs) -> None:
+        """N-332: each unit's cost as this account's barracks/shipyard shows it (citizens included), for the
+        Manter efetivo form to show what a target consumes."""
+        if not game_account_id or not unit_costs:
+            return
+        key = "unit_costs_fleet" if building_type == "fleet" else "unit_costs_troops"
+        try:
+            self.hub.patch_snapshot_base(str(game_account_id), {key: {"read_at": int(time.time()), "units": unit_costs}})
+        except Exception as exc:
+            logger.debug("unit costs not saved for job %s: %s", jid, exc)
 
     def _save_training_queue(self, jid, game_account_id, snapshot, building_type, city_queue, catalog, now=None) -> None:
         """N-329: what is in each city's barracks (or shipyard) queue, for the game panel's Military tab.
@@ -1049,6 +1228,8 @@ class TrainUnitsRunner(BaseRunner):
             snap_military = {}
             city_queued: dict[int, dict[str, int]] = {}
             city_queue: dict[int, list[dict[str, Any]]] = {}    # N-329: the queue as read, for the panel
+            city_capacity: dict[int, dict[str, Any]] = {}       # N-332: free citizens/stock and unit costs per city
+            unit_costs: dict[str, dict[str, int]] = {}
             queue_wait_seconds: list[int] = []
             for bc in ((snap or {}).get('military') or {}).get('by_city') or []:
                 if not isinstance(bc, dict):
@@ -1088,6 +1269,12 @@ class TrainUnitsRunner(BaseRunner):
                         _time.sleep(0.25)
                         train_state = client.fetch_barracks_state(city_id, meta['position'], building_type)
                         city_queue[city_id] = list(train_state.get('training_queue') or [])
+                        capacity = _training_capacity(train_state)
+                        if capacity:
+                            city_capacity[city_id] = capacity
+                            if not train_state.get('occupied'):
+                                for uid, info in capacity['units'].items():
+                                    unit_costs.setdefault(str(uid), dict(info['costs']))
                         for entry in train_state.get('training_queue') or []:
                             uid_str = str(entry.get('unit_id') or '')
                             qty = _to_int(entry.get('quantity'), 0)
@@ -1103,6 +1290,8 @@ class TrainUnitsRunner(BaseRunner):
                 else:
                     city_name = city_names.get(city_id, str(city_id))
                     self.log(jid, 'info', f'{city_name}: sem {bname} -- pode receber redistribuicao, mas nao treinar')
+
+            self._save_unit_costs(jid, ga_id, building_type, unit_costs)
 
             self._patch_snapshot_city_garrisons(
                 job_id=jid,
@@ -1273,6 +1462,10 @@ class TrainUnitsRunner(BaseRunner):
                 summary = ', '.join(f'{catalog.get(_to_int(uid), uid)} x{qty}' for uid, qty in waiting.items())
                 self.log(jid, 'info', f'Ja treinado ou na fila para cobrir a falta (aguardando chegar/redistribuir): {summary}')
 
+            # N-332: each city trains what it can pay now; the rest is trained in another city of this Manter with
+            # room and reaches the short one through the redistribution above (as for cities without a barracks).
+            train_plan, unplaced = self._fit_train_plan(jid, train_plan, trainable_city_ids, city_capacity, city_names, catalog)
+
             for city_id in trainable_city_ids:
                 meta = city_meta.get(city_id)
                 to_train = train_plan.get(city_id, {})
@@ -1283,6 +1476,7 @@ class TrainUnitsRunner(BaseRunner):
                     summary = ', '.join(f'{catalog.get(uid, uid)} x{qty}' for uid, qty in to_train.items())
                     self.log(jid, 'info', f'{meta["name"]}: treinando {summary}')
                     client.train_units(city_id, meta['position'], to_train, building_type)
+                    accepted = True
                     try:
                         _time.sleep(0.25)
                         train_state = client.fetch_barracks_state(city_id, meta['position'], building_type)
@@ -1291,9 +1485,17 @@ class TrainUnitsRunner(BaseRunner):
                             remaining = _to_int(entry.get('remaining_seconds'), 0)
                             if remaining > 0:
                                 queue_wait_seconds.append(remaining)
+                        # N-332: the game may refuse without an error; only what shows up in the queue was trained
+                        refused = _not_queued(city_queued.get(city_id) or {}, _queued_by_unit(train_state), to_train)
+                        if refused:
+                            accepted = len(refused) < len(to_train) or any(refused[uid] < _to_int(to_train.get(uid)) for uid in refused)
+                            lack = _shortage(_training_capacity(train_state), refused)
+                            names = ', '.join(f'{catalog.get(uid, uid)} x{qty}' for uid, qty in refused.items())
+                            self.log(jid, 'warn', f'{meta["name"]}: o jogo nao aceitou {names} -- a fila do {bname} nao mostra a ordem' + (f' (faltam {lack})' if lack else ''))
+                            errors.append(str(city_id))
                     except Exception as eta_exc:
                         self.log(jid, 'warn', f'{meta.get("name", city_id)}: treino iniciado, mas ETA da fila nao foi lido -- {eta_exc}')
-                    trained_any = True
+                    trained_any = trained_any or accepted
                 except Exception as exc:
                     self.log(jid, 'warn', f'{meta.get("name", city_id)}: treino falhou -- {exc}')
                     errors.append(str(city_id))
@@ -1308,7 +1510,7 @@ class TrainUnitsRunner(BaseRunner):
                 self.log(jid, 'info', f'Fila de treino detectada -- proxima verificacao em {_duration_human(wait_seconds)}')
             else:
                 wait_seconds = recheck_minutes * 60
-            if not trained_any and not transfers_done and not errors:
+            if not trained_any and not transfers_done and not errors and not unplaced:
                 if queue_wait_seconds:
                     self.log(jid, 'info', 'Sistema aguardando conclusao da fila de treino')
                 else:
@@ -1319,7 +1521,7 @@ class TrainUnitsRunner(BaseRunner):
                 reschedule_seconds=wait_seconds,
                 reschedule_inputs=inputs,
                 data={
-                    "status": "trained" if trained_any else ("redistributed" if transfers_done else "at_target"),
+                    "status": "trained" if trained_any else ("redistributed" if transfers_done else ("waiting_resources" if unplaced else "at_target")),
                     "at_target": at_target,
                     "transfers": len(transfers_done),
                     "errors": errors,
