@@ -388,7 +388,8 @@ class ConvertingBoardTests(Base):
         result = services.board(month, {})
         node = next(n for n in result["passers"] + result["origins"] if n["ga"].pk == passer.pk)
         expected = datetime.fromtimestamp(until, tz=timezone.get_current_timezone())
-        self.assertEqual(node["text"], f"convertendo · pronta {expected:%H:%M}")
+        same_day = expected.date() == timezone.localtime(timezone.now()).date()   # near midnight the day is named too
+        self.assertEqual(node["text"], f"convertendo · pronta {expected:%H:%M}" if same_day else f"convertendo · pronta {expected:%d %H:%M}")
         response = self.client.get("/pirataria/", {"server": "s1-br"})
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, "convertendo")

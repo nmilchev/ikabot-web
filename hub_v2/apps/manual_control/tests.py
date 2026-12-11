@@ -116,8 +116,13 @@ class RequestControlTests(_Base):
         with self.assertRaises(services.ControlRefused) as ctx:
             services.request_control(GameAccount.objects.get(pk=self.ga.pk), self.user)
         message = str(ctx.exception)
-        self.assertIn(f"Login em espera até {(refused_at + timedelta(hours=1)).strftime('%H:%M')}", message)
-        self.assertIn(f"recusou a entrada desta conta às {refused_at.strftime('%H:%M')}", message)
+        today = timezone.localtime(timezone.now()).date()
+
+        def when(moment):   # a time on another day also names the day ("até 11/12 00:26"), as the message does
+            return moment.strftime("%H:%M" if moment.date() == today else "%d/%m %H:%M")
+
+        self.assertIn(f"Login em espera até {when(refused_at + timedelta(hours=1))}", message)
+        self.assertIn(f"recusou a entrada desta conta às {when(refused_at)}", message)
         self.assertIn("resposta do lobby: error=account_locked", message)
         self.assertEqual(ManualControlSession.objects.count(), 0)
 
