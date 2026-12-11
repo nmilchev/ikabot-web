@@ -28,7 +28,7 @@ class AvatarRulesTests(TestCase):
         self.assertIn("game/units/hoplita.png", paths)
         self.assertIn("game/buildings/townhall.png", paths)
         groups = gallery_for_ui()
-        self.assertEqual(groups[0]["group"], "Unidades")
+        self.assertEqual([g["group"] for g in groups[:2]], ["Conselheiros", "Unidades"])   # N-331: the advisors first
         self.assertTrue(all(item["url"].endswith(".png") for group in groups for item in group["items"]))
 
     def test_accepted_values(self):

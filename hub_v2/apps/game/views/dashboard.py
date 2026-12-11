@@ -720,6 +720,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                           "mottos": card_prefs.MOTTO_SUGGESTIONS, "motto_max": card_prefs.MOTTO_MAX,
                           "indicators": [{"key": k, "label": label} for k, label in card_prefs.INDICATORS],
                           "gallery": card_prefs.gallery(self.request.user),
+                          "advisors": card_prefs.advisors_for_ui(),
                           "urls": {"order": reverse("game:card-order"), "upload": reverse("game:card-image-upload")}}
         return ctx
 

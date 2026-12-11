@@ -23,6 +23,7 @@ from django.urls import reverse
 
 # pastas de arte do jogo oferecidas na galeria, na ordem em que aparecem
 GALLERY_GROUPS = (
+    ("game/conselheiros", "Conselheiros"),   # N-331: os personagens dos kits de conselheiros do controle manual
     ("game/units", "Unidades"),
     ("game/gods", "Deuses"),
     ("game/pirate", "Piratas"),

@@ -96,6 +96,45 @@ d.appendChild(b);document.body.appendChild(d);}
 if(document.readyState==='loading'){document.addEventListener('DOMContentLoaded',pill);}else{pill();}})();</script>"""
 
 
+# N-331: the advisors in the game's top corner, drawn for the Ikabot in kits of four (one image per state the game
+# gives them). The person picks the kit in the account card's customizer; the pictures are served by this session.
+ADVISORS_DIR = Path(__file__).with_name("advisors")
+ADVISOR_ROLES = {"mayor": "advCities", "general": "advMilitary", "scientist": "advResearch", "diplomat": "advDiplomacy"}
+ADVISOR_STATES = {"": "normal", "_active": "normalactive", "_alert": "normalalert", "_premium": "premium",
+                  "_premium_active": "premiumactive", "_premium_alert": "premiumalert"}
+ADVISOR_FILE = re.compile(r"^advisors/([a-z]+)/((?:mayor|general|scientist|diplomat)(?:_premium)?(?:_active|_alert)?)\.png$")
+
+
+def advisor_style(session: ManualControlSession) -> str:
+    """The style that swaps the game's advisors for the chosen kit ("" for the game's own)."""
+    from apps.game.services.card_prefs import advisor_kit
+
+    kit = advisor_kit(session.user, session.game_account)
+    if kit == "original" or not (ADVISORS_DIR / kit).is_dir():
+        return ""
+    rules = []
+    for role, element in ADVISOR_ROLES.items():
+        for suffix, css_class in ADVISOR_STATES.items():
+            if (ADVISORS_DIR / kit / f"{role}{suffix}.png").is_file():
+                rules.append(f"#header #advisors #{element} .{css_class}"
+                             f"{{background-image:url({RESERVED}advisors/{kit}/{role}{suffix}.png)!important}}")
+    return f"<style id=\"ikabot-advisors\">{''.join(rules)}</style>" if rules else ""
+
+
+def _advisor_image(name: str) -> HttpResponse | None:
+    """One advisor picture of a kit, or None when the name is not one of them."""
+    match = ADVISOR_FILE.match(name)
+    if not match:
+        return None
+    path = ADVISORS_DIR / match.group(1) / f"{match.group(2)}.png"
+    if not path.is_file():
+        return None
+    response = HttpResponse(path.read_bytes(), content_type="image/png")
+    response["Cache-Control"] = "public, max-age=86400"
+    response["X-Content-Type-Options"] = "nosniff"
+    return response
+
+
 def page_script(session: ManualControlSession) -> str:
     """The script added to the game's pages, with the tag that says the control is on and through which proxy."""
     summary = services.proxy_summary(session)
@@ -104,7 +143,8 @@ def page_script(session: ManualControlSession) -> str:
         text += " · YouTube local autorizado"
     background = "rgba(170,35,25,.92)" if summary["level"] == "bad" else "rgba(40,30,15,.82)"
     return (
-        "<script>" + MAP_TOUCH_SCRIPT + "</script>"
+        advisor_style(session)
+        + "<script>" + MAP_TOUCH_SCRIPT + "</script>"
         + PAGE_SCRIPT.replace("__PILL_TEXT__", json.dumps(text)).replace("__PILL_BG__", background)
     )
 
@@ -184,6 +224,10 @@ def _reserved(request, session: ManualControlSession, name: str):
 
     if name == "ended":
         return _ended_page(status=200)
+
+    if name.startswith("advisors/") and request.method == "GET":
+        image = _advisor_image(name)
+        return image if image is not None else _page("Não encontrado", "Endereço desconhecido.", status=404)
 
     authorized = services.cookie_ok(session, request.COOKIES.get(COOKIE_NAME, ""))
     active = session.status == ManualControlSession.ACTIVE

@@ -56,12 +56,19 @@ THEMES = {
 BACKGROUNDS = ("none", "gradient", "color", "image")
 ANIMATIONS = ("none", "glow", "shimmer", "embers", "sparkles", "stars", "waves", "mist")
 TEXTURES = ("none", "lines", "waves", "map", "scribbles")   # drawn and animated by the page (vector, not a tile)
+# N-331: the advisors shown in the game's top corner during manual control — a kit of four portraits drawn for the
+# Ikabot (apps/manual_control/advisors/<kit>), or the game's own ("original")
+ADVISOR_KITS = {
+    "ikabot": "Ikabot", "herois": "Heróis", "classico": "Clássico", "sombrio": "Sombrio",
+    "steampunk": "Steampunk", "fantasia": "Fantasia", "scifi": "Sci-fi", "original": "Original do jogo",
+}
+DEFAULT_ADVISORS = "ikabot"
 
 DEFAULTS = {
     "display_name": "", "tag": "", "motto": "", "accent": "", "indicators": [key for key, _label in INDICATORS],
     "default_tab": "cities", "density": "normal", "collapsed": False,
     "theme": "classic", "background": "none", "color1": "#fbe9c9", "color2": "#e9d3a8", "texture": "none",
-    "animation": "none", "hover_only": False, "intensity": 60, "image_opacity": 85,
+    "animation": "none", "hover_only": False, "intensity": 60, "image_opacity": 85, "advisors": DEFAULT_ADVISORS,
 }
 
 MAX_UPLOAD_BYTES = 8 * 1024 * 1024     # what the browser may send
@@ -106,7 +113,27 @@ def clean_settings(data) -> dict:
     out["hover_only"] = bool(data.get("hover_only", False))
     out["intensity"] = _int(data.get("intensity"), 0, 100, DEFAULTS["intensity"])
     out["image_opacity"] = _int(data.get("image_opacity"), 0, 100, DEFAULTS["image_opacity"])
+    out["advisors"] = data.get("advisors") if data.get("advisors") in ADVISOR_KITS else DEFAULT_ADVISORS
     return out
+
+
+def advisors_for_ui() -> list[dict]:
+    """The advisor kits for the customizer: [{"key", "label", "preview_url"}] (no preview for the game's own)."""
+    from django.templatetags.static import static
+
+    return [{"key": key, "label": label, "preview_url": "" if key == "original" else static(f"game/advisor_kits/{key}.png")}
+            for key, label in ADVISOR_KITS.items()]
+
+
+def advisor_kit(user, game_account) -> str:
+    """The kit this user chose for this account's manual control ("original" = leave the game's advisors alone)."""
+    from apps.game.models import DashboardCardPref
+
+    if user is None or game_account is None:
+        return DEFAULT_ADVISORS
+    pref = DashboardCardPref.objects.filter(user=user, game_account=game_account).only("settings").first()
+    chosen = (pref.settings or {}).get("advisors") if pref else None
+    return chosen if chosen in ADVISOR_KITS else DEFAULT_ADVISORS
 
 
 def themes_for_ui() -> dict:

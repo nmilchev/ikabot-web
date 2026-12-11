@@ -170,6 +170,12 @@
   .gc-thumb button { position: absolute; top: 1px; right: 1px; width: 18px; height: 18px; border-radius: 9999px; background: rgba(0,0,0,.55); color: #fff; font-size: 10px; line-height: 18px; }
   .gc-tex-pick { height: 34px; border-radius: 8px; border: 2px solid var(--ik-line); font-size: 11px; color: var(--ik-ink); }
   .gc-tex-pick.on { border-color: var(--ik-sea); background: rgba(79,134,185,.08); }
+  .gc-advisors { display: grid; grid-template-columns: 1fr 1fr; gap: .45rem; }
+  .gc-advisor { border: 2px solid var(--ik-line); border-radius: 10px; overflow: hidden; text-align: left; font-size: 11px; font-weight: 700; color: var(--ik-ink); background: #fffdf8; }
+  .gc-advisor img { display: block; width: 100%; aspect-ratio: 10 / 3; object-fit: cover; }
+  .gc-advisor .gc-advisor-none { display: flex; align-items: center; justify-content: center; aspect-ratio: 10 / 3; color: var(--ik-muted); font-size: 18px; background: rgba(140,128,110,.10); }
+  .gc-advisor span { display: block; padding: 2px 6px; }
+  .gc-advisor.on { border-color: var(--ik-sea); box-shadow: 0 0 0 2px rgba(79,134,185,.25); }
 </style>
 
 <div x-data="cardCustomizer()" @gc-open.window="openFor($event.detail.id)" @keydown.escape.window="close()">
@@ -298,6 +304,16 @@
             <input type="range" min="0" max="100" step="5" class="w-full" x-model.number="s.intensity" @input="preview()">
             <h4>Opacidade da imagem · <span x-text="s.image_opacity + '%'"></span></h4>
             <input type="range" min="10" max="100" step="5" class="w-full" x-model.number="s.image_opacity" @input="preview()">
+            <h4>Conselheiros no controle manual</h4>
+            <div class="gc-advisors">
+              <template x-for="kit in (ui.advisors || [])" :key="kit.key">
+                <button type="button" class="gc-advisor" :class="(s.advisors || 'ikabot') === kit.key && 'on'" @click="s.advisors = kit.key">
+                  <template x-if="kit.preview_url"><img :src="kit.preview_url" :alt="kit.label" loading="lazy"></template>
+                  <template x-if="!kit.preview_url"><div class="gc-advisor-none"><i class="bi bi-arrow-counterclockwise"></i></div></template>
+                  <span x-text="kit.label"></span>
+                </button>
+              </template>
+            </div>
           </div>
           <p x-show="error" class="mt-3 text-xs" style="color: #b5523b;" x-text="error"></p>
         </div>
