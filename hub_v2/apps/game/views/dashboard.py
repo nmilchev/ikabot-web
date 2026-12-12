@@ -716,6 +716,8 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         ctx["account_cards"] = card_prefs.apply(ctx.get("account_cards") or [], self.request.user)
         from apps.diplomacy.sharing import decorate_cards
         ctx["account_cards"] = decorate_cards(ctx["account_cards"])
+        from apps.accounts.services.login_hold import decorate_cards as decorate_login_holds
+        ctx["account_cards"] = decorate_login_holds(ctx["account_cards"])     # N-337
         ctx["card_ui"] = {"themes": card_prefs.themes_for_ui(), "accents": card_prefs.ACCENTS,
                           "mottos": card_prefs.MOTTO_SUGGESTIONS, "motto_max": card_prefs.MOTTO_MAX,
                           "indicators": [{"key": k, "label": label} for k, label in card_prefs.INDICATORS],

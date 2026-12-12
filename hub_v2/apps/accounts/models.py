@@ -436,6 +436,9 @@ class GameAccount(UUIDTimestampModel):
         default="",
         help_text="Last login-block reason reported by the agent.",
     )
+    # N-337: when the current wait began and what kind of failure caused it (proxy, login400, conflict)
+    login_blocked_at = models.DateTimeField(blank=True, null=True)
+    login_block_kind = models.CharField(max_length=16, blank=True, default="")
 
     class Meta:
         ordering = ["account", "server_id"]

@@ -16,6 +16,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import GameAccount
+from apps.accounts.services.login_hold import (  # noqa: F401 — names kept for older imports
+    KIND_BY_MODE,
+    PROXY_BACKOFF_MAX_HOURS,
+    PROXY_REPAIR_ATTEMPTS,
+    PROXY_REPAIR_WAIT,
+    proxy_block_duration,
+)
 from apps.proxy.maintenance import is_proxy_side_failure, trigger_proxy_maintenance
 from apps.jobs.models import ConstructionResourceReservation, Job, JobLog
 from apps.jobs.services.workflows import create_job_with_workflow, reconcile_workflow_for_job
@@ -56,21 +63,8 @@ def _normalize_json_object(raw) -> dict:
     return parsed
 
 
-# Login block after a proxy failure (N-96). The proxy is our infrastructure, not the
-# game punishing the account: while the hub repairs the proxies the account waits a
-# few minutes, and a proxy problem that persists never grows past a short ceiling
-# (it used to add one hour per failure with no limit: 11h and counting).
-PROXY_REPAIR_WAIT = timedelta(minutes=3)
-PROXY_REPAIR_ATTEMPTS = 3            # consecutive proxy failures answered with the short wait
-PROXY_BACKOFF_MAX_HOURS = 2
-
-
-def _proxy_block_duration(level: int, *, proxy_side: bool) -> timedelta:
-    """How long a proxy failure blocks logins, given how many came in a row."""
-    if proxy_side and level <= PROXY_REPAIR_ATTEMPTS:
-        return PROXY_REPAIR_WAIT
-    hours = level - PROXY_REPAIR_ATTEMPTS if proxy_side else level
-    return timedelta(hours=max(1, min(PROXY_BACKOFF_MAX_HOURS, hours)))
+# Login block after a proxy failure (N-96): the rule lives with the rest of the login wait (N-337)
+_proxy_block_duration = proxy_block_duration
 
 
 def _serialize_login_block_state(ga: GameAccount) -> dict:
@@ -256,10 +250,14 @@ class GameAccountLoginCooldownView(APIView):
                 ga.login_blocked_until = None
                 ga.login_block_backoff_hours = 0
                 ga.login_block_reason = ""
+                ga.login_blocked_at = None
+                ga.login_block_kind = ""
                 ga.save(update_fields=[
                     "login_blocked_until",
                     "login_block_backoff_hours",
                     "login_block_reason",
+                    "login_blocked_at",
+                    "login_block_kind",
                     "updated_at",
                 ])
                 # A login that worked means the account is not (or no longer) on vacation.
@@ -283,10 +281,14 @@ class GameAccountLoginCooldownView(APIView):
                 proxy_side = False
                 ga.login_blocked_until = now + timedelta(hours=next_hours)
             ga.login_block_reason = reason[:4000]
+            ga.login_blocked_at = now                       # N-337: shown on the Painel do Jogo
+            ga.login_block_kind = KIND_BY_MODE.get(mode, "")
             ga.save(update_fields=[
                 "login_blocked_until",
                 "login_block_backoff_hours",
                 "login_block_reason",
+                "login_blocked_at",
+                "login_block_kind",
                 "updated_at",
             ])
 

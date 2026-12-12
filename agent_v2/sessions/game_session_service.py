@@ -18,6 +18,7 @@ from game_client.exceptions import LoginError
 from .session_manager import SessionManager
 
 MAX_LOBBY_PROXY_ATTEMPTS = 3
+HUB_RETRY_SECONDS = 90     # N-337: the hub failed during login — try again soon, without a login block
 
 
 class LoginCooldownActive(BaseException):
@@ -154,6 +155,17 @@ class GameSessionService:
             return
         if log:
             log("warn", "Conta em modo ferias: o jogo bloqueia o login. Marcada como de ferias no painel.")
+
+    def _is_hub_failure(self, exc: Exception) -> bool:
+        """N-337: the error came from the hub's own address (the blackbox token is asked to the hub during login)."""
+        try:
+            host = (urlsplit(str(getattr(self.hub, "base_url", "") or "")).hostname or "").lower()
+        except ValueError:
+            return False
+        if not host:
+            return False
+        text = str(exc or "").lower()
+        return f"//{host}" in text or f"host='{host}'" in text
 
     @staticmethod
     def _is_proxy_failover_error(exc: Exception) -> bool:
@@ -400,6 +412,16 @@ class GameSessionService:
                 self._note_exit(game_account_id, proxy_url, client)
                 return client
             except (LoginError, requests.RequestException) as exc:
+                if self._is_hub_failure(exc):
+                    # N-337: the hub itself did not answer (a 502 while its workers restart): no proxy is to blame and
+                    # the account is not blocked — the job tries again in a minute or two
+                    delay = HUB_RETRY_SECONDS + random.randint(0, 60)
+                    if log:
+                        try:
+                            log("warn", f"O hub não respondeu durante o login; tentando de novo em {delay}s (sem espera de login).")
+                        except Exception:
+                            pass
+                    raise LoginCooldownActive(delay_seconds=delay, reason="hub indisponivel no login") from None
                 is_proxy_failure = self._is_proxy_failover_error(exc)
                 secrets = [creds.get('password'), creds.get('gf_token')]
                 for candidate in proxy_candidates:

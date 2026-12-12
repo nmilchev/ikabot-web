@@ -127,6 +127,19 @@
     .gm-overlay { left: 16rem; }
     body.sidebar-collapsed .gm-overlay { left: 4rem; }
   }
+  /* N-337: login waiting — a solid band across the top of the card, above the card's own image and colours */
+  .game-card .gc-hold { margin: -1.5rem -1.5rem 1rem; border-radius: .75rem .75rem 0 0; background: #8a5a12; color: #fff8ea; position: relative; z-index: 3; }
+  .game-card .gc-hold-bar { display: flex; flex-wrap: wrap; align-items: center; column-gap: .6rem; row-gap: .15rem; width: 100%; padding: .45rem 1.5rem; font-size: 12px; text-align: left; color: inherit; border-radius: inherit; }
+  .game-card .gc-hold-bar span, .game-card .gc-hold-bar b { white-space: nowrap; }
+  .game-card .gc-hold-bar b { letter-spacing: .04em; font-size: 11px; }
+  .game-card .gc-hold-bar .sep { opacity: .55; }
+  .game-card .gc-hold-bar .more { margin-left: auto; font-size: 11px; opacity: .9; }
+  .game-card .gc-hold-body { background: var(--ik-paper); color: var(--ik-ink); border: 1px solid #c79a44; border-top: 0; padding: .75rem 1.5rem .85rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; }
+  .game-card .gc-hold-tile { background: var(--ik-sand-light); border: 1px solid var(--ik-line); border-radius: .5rem; padding: .45rem .6rem; }
+  .game-card .gc-hold-tile .k { font-size: 10px; color: var(--ik-muted); }
+  .game-card .gc-hold-tile .v { font-size: 12px; font-weight: 600; }
+  .game-card .gc-hold-tile .v .bi { color: #a86f17; }
+  .game-card .gc-hold-note { grid-column: 1 / -1; font-size: 11px; color: var(--ik-muted); margin: 0; }
 </style>
 <template x-if="kpiModal">
   <div class="gm-overlay" @keydown.escape.window="kpiModal=null">
@@ -192,6 +205,23 @@
        data-server-label="{{ card.server_id|world }}"
        data-updated="{{ card.snapshot.updated_at|date:'c' }}"
        data-total-wine-hours="{{ card.total_wine_hours|default:'' }}">
+
+    {# N-337: the login of this account is waiting after a failure — a band of its own, above any card style #}
+    {% with hold=card.login_hold %}{% if hold %}
+    <div class="gc-hold" x-data="{ hold: false }" data-login-hold="{{ hold.code }}">
+      <button type="button" class="gc-hold-bar" @click.stop="hold = !hold" :aria-expanded="hold">
+        <i class="bi bi-hourglass-split"></i><b>LOGIN EM ESPERA</b><span>até {{ hold.until_text }}</span><span class="sep">&middot;</span><span>{{ hold.label }}</span>{% if hold.waiting_jobs %}<span class="sep">&middot;</span><span>{{ hold.waiting_jobs }} job{{ hold.waiting_jobs|pluralize }} aguardando</span>{% endif %}
+        <span class="more"><span x-text="hold ? 'Fechar' : 'Detalhes'">Detalhes</span> <i class="bi" :class="hold ? 'bi-chevron-up' : 'bi-chevron-down'"></i></span>
+      </button>
+      <div class="gc-hold-body" x-show="hold" x-cloak>
+        <div class="gc-hold-tile"><div class="k">Motivo</div><div class="v"><i class="bi {{ hold.icon }}"></i> {{ hold.label }}</div></div>
+        <div class="gc-hold-tile"><div class="k">Desde</div><div class="v">{{ hold.since_text }} &middot; {{ hold.failures }}ª falha</div></div>
+        <div class="gc-hold-tile"><div class="k">Se falhar de novo</div><div class="v">espera {{ hold.next_wait }}</div></div>
+        <div class="gc-hold-tile"><div class="k">Jobs da conta</div><div class="v">{{ hold.waiting_jobs }} aguardando</div></div>
+        <p class="gc-hold-note">Depois de uma falha no login, o hub espera antes de tentar de novo. A espera cresce a cada falha seguida e acaba sozinha.</p>
+      </div>
+    </div>
+    {% endif %}{% endwith %}
 
     {# ── Header (clickable to collapse) ── #}
     <div class="gc-head flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
