@@ -647,7 +647,9 @@ class TreeTests(Base):
         if child.send_at > timezone.now():
             self.assertIsNone(early["route"])
             self.assertGreater(early["route_at"], int(timezone.now().timestamp()))
-        data = services.next_for(small[0], now=child.send_at + timedelta(minutes=1))
+            data = services.next_for(small[0], now=child.send_at + timedelta(minutes=1))
+        else:
+            data = early                                    # its time had already come: the first ask takes it
         self.assertEqual(data["route"]["target_game_account_id"], str(child.ga.pk))
 
     def test_an_account_no_chain_reaches_gets_someone_converting_for_it(self):
