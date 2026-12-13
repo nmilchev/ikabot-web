@@ -28,6 +28,7 @@ from django.templatetags.static import static
 from apps.accounts.models import Account, GameAccount
 from apps.game.models import AccountSnapshot
 from apps.worldintel.models import WorldDump, WorldDumpCity, WorldDumpIsland
+from apps.game.services.build_slots import locked_positions
 from core.catalogs import BUILDING_CATALOG
 from core.contracts import ACTION_CATALOG, get_actions_for_ui
 from ..forms import JobCreateForm
@@ -375,11 +376,14 @@ def _construction_city_data(cities):
         built_ids = set()
         empty_slots = 0
         empty_slots_by_type: dict[str, list[int]] = {"land": [], "shore": [], "sea": [], "wall": []}
+        locked = locked_positions(city)                                   # N-339: slot waiting for a research
         for item in city.get("buildings") or []:
             building_id = _normalize_building_id(str(item.get("building") or "").strip())
             level = int(item.get("level", 0) or 0)
             position = int(item.get("position", 0) or 0)
             slot_type = str(item.get("type") or "").strip()
+            if building_id == "empty" and position in locked:
+                continue
             if building_id == "empty":
                 empty_slots += 1
                 if slot_type in empty_slots_by_type:
@@ -412,10 +416,12 @@ def _construction_city_data(cities):
                     {
                         int(pos)
                         for pos in (item.get("available_positions") or [])
-                        if str(pos).strip()
+                        if str(pos).strip() and int(pos) not in locked
                     }
                 )
                 preferred_position = int(item.get("preferred_position") or 0) if item.get("preferred_position") else (available_positions[0] if available_positions else 0)
+                if preferred_position in locked or (available_positions and preferred_position not in available_positions):
+                    preferred_position = available_positions[0] if available_positions else 0
                 slot_types = [str(slot).strip() for slot in (item.get("slot_types") or []) if str(slot).strip()]
                 if not available_positions:
                     continue

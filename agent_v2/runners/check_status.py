@@ -603,6 +603,10 @@ class CheckStatusRunner(BaseRunner):
                 city["available_build_options"] = existing.get("available_build_options") or []
             if existing.get("build_options_synced_at"):
                 city["build_options_synced_at"] = existing.get("build_options_synced_at")
+            if existing.get("locked_positions"):                         # N-339
+                city["locked_positions"] = existing.get("locked_positions") or []
+            if existing.get("bureaucracy_researched") is not None:
+                city["bureaucracy_researched"] = existing.get("bureaucracy_researched")
             if existing.get("shrine_state"):
                 city["shrine_state"] = existing.get("shrine_state") or {}
             if existing.get("miracle_state"):

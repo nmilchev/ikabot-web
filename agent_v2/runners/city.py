@@ -486,7 +486,21 @@ def _confirm_building_state(
     raise RuntimeError(detail)
 
 
+# N-339: the slot that only opens with the Bureaucracy research — sampled and filled last
+BUREAUCRACY_POSITION = 13
+
+
+def _locked_positions(city: dict[str, Any] | None) -> set[int]:
+    """N-339: empty slots the game offered nothing on while another slot of the same kind did (research missing)."""
+    return {_to_int(pos, -1) for pos in ((city or {}).get("locked_positions") or [])} - {-1}
+
+
+def _slot_order(position: int) -> tuple[int, int]:
+    return (1 if position == BUREAUCRACY_POSITION else 0, position)
+
+
 def _find_empty_position(city: dict[str, Any], *, allowed_types: set[str] | None = None) -> int | None:
+    locked = _locked_positions(city)
     empties: list[int] = []
     for item in city.get("buildings") or []:
         if str(item.get("building") or "").strip() == "empty":
@@ -494,8 +508,8 @@ def _find_empty_position(city: dict[str, Any], *, allowed_types: set[str] | None
             if allowed_types and slot_type and slot_type not in allowed_types:
                 continue
             empties.append(_to_int(item.get("position"), -1))
-    empties = [pos for pos in empties if pos >= 0]
-    return min(empties) if empties else None
+    empties = [pos for pos in empties if pos >= 0 and pos not in locked]
+    return min(empties, key=_slot_order) if empties else None
 
 
 def _snapshot_time(raw: Any) -> datetime | None:
@@ -761,6 +775,104 @@ def _parse_building_options_html(html: str, slot_type: str) -> list[dict[str, An
     return out
 
 
+def _fetch_build_options(client, city_id: str, position: int, slot_type: str) -> list[dict[str, Any]]:
+    """N-339: what the game offers on one empty slot (its buildingGround screen)."""
+    params = {
+        "view": "buildingGround",
+        "cityId": city_id,
+        "position": str(position),
+        "backgroundView": "city",
+        "currentCityId": city_id,
+        "actionRequest": client._action_request,
+        "ajax": "1",
+    }
+    resp = client._request("POST", client._server_url, data=params, headers=GAME_AJAX_HEADERS)
+    try:
+        html = resp.json()[1][1][1]
+    except Exception:
+        html = ""
+    return _parse_building_options_html(html, slot_type) if html else []
+
+
+SAMPLE_TRIES_PER_TYPE = 3
+
+
+def _sample_build_options(client, city_id: str, free_slots: list[dict[str, Any]]):
+    """N-339: per slot kind, read slots until one offers buildings (the Bureaucracy slot last, up to 3 tries);
+    an empty Bureaucracy slot is read once more so the research state is known.
+    Returns (options, {position: (slot_type, offered_count)})."""
+    by_type: dict[str, list[int]] = {}
+    for item in free_slots:
+        slot_type = str(item.get("type") or "").strip()
+        position = _to_int(item.get("position"), -1)
+        if slot_type and position >= 0:
+            by_type.setdefault(slot_type, []).append(position)
+    options: list[dict[str, Any]] = []
+    probe: dict[int, tuple[str, int]] = {}
+    for slot_type, positions in by_type.items():
+        for position in sorted(positions, key=_slot_order)[:SAMPLE_TRIES_PER_TYPE]:
+            found = _fetch_build_options(client, city_id, position, slot_type)
+            probe[position] = (slot_type, len(found))
+            if found:
+                options.extend(found)
+                break
+        if BUREAUCRACY_POSITION in positions and BUREAUCRACY_POSITION not in probe and len(positions) > 1:
+            probe[BUREAUCRACY_POSITION] = (slot_type, len(_fetch_build_options(client, city_id, BUREAUCRACY_POSITION, slot_type)))
+    return options, probe
+
+
+def _locked_from_probe(probe: dict[int, tuple[str, int]]) -> set[int]:
+    """A slot that offered nothing counts as locked only when another slot of the same kind offered something
+    (if none offered anything, every building of that kind may simply be built already)."""
+    offering_types = {slot_type for slot_type, count in probe.values() if count}
+    return {position for position, (slot_type, count) in probe.items() if not count and slot_type in offering_types}
+
+
+def _bureaucracy_state(city: dict[str, Any], probe: dict[int, tuple[str, int]], locked: set[int]) -> bool | None:
+    """True/False when the city shows whether the Bureaucracy research is done; None when it cannot tell."""
+    for item in city.get("buildings") or []:
+        if _to_int(item.get("position"), -1) == BUREAUCRACY_POSITION:
+            if str(item.get("building") or "").strip() not in ("", "empty"):
+                return True
+            break
+    if BUREAUCRACY_POSITION in locked:
+        return False
+    if probe.get(BUREAUCRACY_POSITION, ("", 0))[1]:
+        return True
+    return None
+
+
+def _apply_account_bureaucracy(cities: list[dict[str, Any]]) -> None:
+    """N-339: research is account-wide — a city that could not tell takes what another city showed.
+    Without the research, an empty Bureaucracy slot is locked everywhere (its options are dropped too)."""
+    states = [city.get("bureaucracy_researched") for city in cities if city.get("bureaucracy_researched") is not None]
+    if not states:
+        return
+    researched = any(states)
+    for city in cities:
+        if city.get("bureaucracy_researched") is None:
+            city["bureaucracy_researched"] = researched
+        locked = set(_locked_positions(city))
+        if researched:
+            locked.discard(BUREAUCRACY_POSITION)
+        elif any(_to_int(item.get("position"), -1) == BUREAUCRACY_POSITION and str(item.get("building") or "").strip() == "empty"
+                 for item in city.get("buildings") or []):
+            locked.add(BUREAUCRACY_POSITION)
+        city["locked_positions"] = sorted(locked)
+        if locked and city.get("available_build_options"):
+            city["available_build_options"] = _drop_locked_positions(city["available_build_options"], locked)
+
+
+def _drop_locked_positions(options: list[dict[str, Any]], locked: set[int]) -> list[dict[str, Any]]:
+    kept = []
+    for option in options:
+        positions = [pos for pos in option.get("available_positions") or [] if _to_int(pos, -1) not in locked]
+        if not positions:
+            continue
+        kept.append({**option, "available_positions": positions, "preferred_position": min(positions, key=_slot_order)})
+    return kept
+
+
 def _merge_build_options_for_city(city: dict[str, Any], raw_options: list[dict[str, Any]]) -> list[dict[str, Any]]:
     free_slots_by_type: dict[str, list[int]] = {}
     for item in city.get("buildings") or []:
@@ -778,7 +890,8 @@ def _merge_build_options_for_city(city: dict[str, Any], raw_options: list[dict[s
         slot_type = str(option.get("slot_type") or "").strip()
         if not building_id or not slot_type:
             continue
-        positions = sorted(pos for pos in free_slots_by_type.get(slot_type, []) if pos >= 0)
+        locked = _locked_positions(city)                                  # N-339
+        positions = sorted(pos for pos in free_slots_by_type.get(slot_type, []) if pos >= 0 and pos not in locked)
         if not positions:
             continue
         if building_id not in grouped:
@@ -796,7 +909,7 @@ def _merge_build_options_for_city(city: dict[str, Any], raw_options: list[dict[s
         if slot_type not in entry["slot_types"]:
             entry["slot_types"].append(slot_type)
         entry["available_positions"] = sorted(set(entry["available_positions"] + positions))
-        entry["preferred_position"] = min(entry["available_positions"]) if entry["available_positions"] else 0
+        entry["preferred_position"] = min(entry["available_positions"], key=_slot_order) if entry["available_positions"] else 0
         entry["researched"] = bool(entry.get("researched", True) and option.get("researched", True))
         if not entry["researched"] and not entry.get("locked_reason"):
             entry["locked_reason"] = str(option.get("locked_reason") or "research")
@@ -902,36 +1015,12 @@ class BuildingsSyncRunner(_CityActionMixin, BaseRunner):
                     continue
 
                 free_slots = [item for item in (city.get("buildings") or []) if str(item.get("building") or "").strip() == "empty"]
-                slot_types = []
-                for item in free_slots:
-                    slot_type = str(item.get("type") or "").strip()
-                    if slot_type and slot_type not in slot_types:
-                        slot_types.append(slot_type)
-
-                raw_options: list[dict[str, Any]] = []
-                for slot_type in slot_types:
-                    sample_slot = next((slot for slot in free_slots if str(slot.get("type") or "").strip() == slot_type), None)
-                    if sample_slot is None:
-                        continue
-                    params = {
-                        "view": "buildingGround",
-                        "cityId": city_id,
-                        "position": str(_to_int(sample_slot.get("position"), 0)),
-                        "backgroundView": "city",
-                        "currentCityId": city_id,
-                        "actionRequest": client._action_request,
-                        "ajax": "1",
-                    }
-                    resp = client._request("POST", client._server_url, data=params, headers=GAME_AJAX_HEADERS)
-                    payload = resp.json()
-                    html = ""
-                    try:
-                        html = payload[1][1][1]
-                    except Exception:
-                        html = ""
-                    if not html:
-                        continue
-                    raw_options.extend(_parse_building_options_html(html, slot_type))
+                raw_options, probe = _sample_build_options(client, city_id, free_slots)
+                locked = _locked_from_probe(probe)
+                city_copy["locked_positions"] = sorted(locked)
+                city_copy["bureaucracy_researched"] = _bureaucracy_state(city, probe, locked)
+                for position in sorted(locked):
+                    self.log(jid, "info", f"{_city_name(city_copy)}: espaço {position} sem opções de construção (trancado por pesquisa)")
 
                 city_copy["available_build_options"] = _merge_build_options_for_city(city_copy, raw_options)
                 city_copy["build_options_synced_at"] = synced_at
@@ -942,6 +1031,7 @@ class BuildingsSyncRunner(_CityActionMixin, BaseRunner):
                     f"Edificios sincronizados: {_city_name(city_copy)} | {len(city_copy['available_build_options'])} opcoes",
                 )
 
+            _apply_account_bureaucracy(synced_cities)                     # N-339
             base_snapshot = dict(snapshot.get("base_snapshot") or {})
             base_snapshot["buildings_sync"] = {
                 "synced_at": synced_at,
@@ -1637,7 +1727,8 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                             if len(_alt_positions) >= 5:
                                 break
                             _p = _to_int(_item.get("position"), -1)
-                            if _p >= 0 and _p != empty_position and str(_item.get("building") or "").strip() == "empty":
+                            if (_p >= 0 and _p != empty_position and _p not in _locked_positions(city)
+                                    and str(_item.get("building") or "").strip() == "empty"):
                                 _st = str(_item.get("type") or "").strip()
                                 if not allowed_types or not _st or _st in allowed_types:
                                     _alt_positions.append(_p)
