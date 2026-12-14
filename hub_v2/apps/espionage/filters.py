@@ -32,6 +32,7 @@ class SpyReportFilter(django_filters.FilterSet):
         lookup_expr="icontains",
         label="Alvo",
     )
+    target_city = django_filters.CharFilter(method="filter_target_city", label="Cidade alvo")    # N-343: the raid's link
     mission_id = django_filters.ChoiceFilter(
         choices=MISSION_CHOICES,
         label="Tipo de missão",
@@ -45,4 +46,13 @@ class SpyReportFilter(django_filters.FilterSet):
 
     class Meta:
         model = SpyReport
-        fields = ["game_account", "target_owner", "mission_id", "result"]
+        fields = ["game_account", "target_owner", "target_city", "mission_id", "result"]
+
+    def filter_target_city(self, queryset, name, value):
+        """The city's id in the game (the raid's link) or part of its name."""
+        value = (value or "").strip()
+        if not value:
+            return queryset
+        if value.isdigit():
+            return queryset.filter(target_city_id=value)
+        return queryset.filter(target_city_name__icontains=value)

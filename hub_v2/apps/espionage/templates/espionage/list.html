@@ -14,7 +14,7 @@
 <div x-data="{ filterOpen: false }" class="relative">
   <button @click="filterOpen = !filterOpen" class="btn btn-secondary btn-sm relative" type="button">
     <i class="bi bi-funnel"></i> Filtros
-    {% if request.GET.game_account or request.GET.target_owner or request.GET.mission_id or request.GET.result %}
+    {% if request.GET.game_account or request.GET.target_owner or request.GET.target_city or request.GET.mission_id or request.GET.result %}
     <span class="filter-badge"></span>
     {% endif %}
   </button>
@@ -48,6 +48,15 @@
         <input type="text" name="target_owner"
                value="{{ request.GET.target_owner|default:'' }}"
                class="filter-input" placeholder="Nome do jogador..."
+               hx-get="{% url 'espionage:table-partial' %}" hx-target="#table-content"
+               hx-swap="innerHTML" hx-trigger="keyup changed delay:300ms"
+               hx-include=".filter-panel [name]" hx-push-url="true">
+      </div>
+      <div>
+        <label class="filter-panel-label">Cidade alvo</label>
+        <input type="text" name="target_city"
+               value="{{ request.GET.target_city|default:'' }}"
+               class="filter-input" placeholder="Nome ou ID da cidade..."
                hx-get="{% url 'espionage:table-partial' %}" hx-target="#table-content"
                hx-swap="innerHTML" hx-trigger="keyup changed delay:300ms"
                hx-include=".filter-panel [name]" hx-push-url="true">

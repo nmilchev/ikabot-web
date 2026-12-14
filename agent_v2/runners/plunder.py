@@ -60,6 +60,23 @@ RETURN_BUFFER_SECONDS = 5  * 60   # buffer após estimativa de retorno
 ERROR_RESCHEDULE      = 5  * 60
 
 
+def garrison_text(inputs: dict) -> str:
+    """N-343: what the hub knew of the target's garrison - the report's date and link when it spied it."""
+    report = inputs.get("garrison_report") or {}
+    wall = inputs.get("wall_level")
+    wall_txt = f", muralha {wall} ({inputs.get('wall_source')})" if wall and inputs.get("wall_source") else ""
+    if not report:
+        return f"Guarnição do alvo desconhecida (sem espionagem){wall_txt}"
+    state = "vazia" if report.get("empty", True) else "com tropas"
+    return f"Guarnição {state}, espionada em {report.get('date') or '?'}{wall_txt}"
+
+
+def garrison_link(inputs: dict) -> str:
+    """" - /espionage/?..." at the end of the line: the hub's log shows it as the link to the report."""
+    url = (inputs.get("garrison_report") or {}).get("url") or ""
+    return f" - {url}" if url else ""
+
+
 def _parse_units(raw) -> dict[int, int]:
     """Parse units from dict (str or int keys) → {int(unit_id): qty}."""
     if not raw:
@@ -318,6 +335,12 @@ class RaidCityRunner(BaseRunner):
         if sent_ships != transporters:
             self.log(jid, "info", f"[Raid] Navios livres na tela do jogo: {sent_ships} (enviados {sent_ships} de {transporters})")
             transporters = sent_ships
+        # N-343: the panel's free ships drop now, as a transport's do (the next full reading brings them back)
+        if sent_ships > 0:
+            try:
+                self.hub.patch_snapshot_ships(str(ga_id), delta_transporters=-sent_ships)
+            except Exception as exc:
+                self.log(jid, "warn", f"[Raid] Navios não descontados no painel: {exc}")
 
         # ETA das tropas — vem do retorno do plunder_land (parseado do form ANTES do envio)
         travel_seconds = int((plunder_result or {}).get("travel_seconds") or 0)
@@ -780,8 +803,7 @@ class RaidCityRunner(BaseRunner):
                     result[uid] = result.get(uid, 0) + min(have, 30)
                     break
 
-            self.log(jid, "warn",
-                     f"[Raid] Guarnição do alvo desconhecida. Usando lote mínimo (siege+frente): {result}")
+            self.log(jid, "warn", f"[Raid] {garrison_text(inputs)}. Usando lote mínimo (siege+frente): {result}{garrison_link(inputs)}")
             return result
 
         # Se inputs já trouxeram recommended_units (passado pelo callback Telegram
