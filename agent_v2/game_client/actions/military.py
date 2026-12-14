@@ -662,18 +662,24 @@ class PlunderLandAction(BaseAction):
                     if isinstance(item, str) and len(item) > 50:
                         html = item
                         break
+        feedback = " / ".join(
+            str(fb.get("text") or "") for entry in data if isinstance(entry, list) and entry and entry[0] == "provideFeedback"
+            for fb in (entry[1] if len(entry) > 1 and isinstance(entry[1], list) else [])
+            if isinstance(fb, dict) and str(fb.get("type")) == "11" and fb.get("text"))
 
         # Parse travel time from missionController instantiation:
         # new missionController(freeTrans, transporterCapacity, transportJourneyTime, ...)
         # transportJourneyTime is the 3rd argument (index 2), in seconds.
         travel_seconds = 0
         transporter_capacity = 500  # default
+        free_transporters = None
         mc_m = re.search(
             r"new missionController\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)",
             html
         )
         if mc_m:
             try:
+                free_transporters = int(float(mc_m.group(1)))
                 transporter_capacity = int(float(mc_m.group(2)))
                 travel_seconds = int(float(mc_m.group(3)))
             except (ValueError, TypeError):
@@ -686,7 +692,9 @@ class PlunderLandAction(BaseAction):
         return {
             "travel_seconds":       travel_seconds,
             "transporter_capacity": transporter_capacity,
+            "free_transporters":    free_transporters,
             "html":                 html,
+            "feedback":             feedback,
         }
 
     def execute(
@@ -742,12 +750,22 @@ class PlunderLandAction(BaseAction):
         # sendArmyPlunderSea when the target is on another island and sendArmyPlunderLand on the same one (the
         # wrong one is answered with "Acesso restrito"), and each unit's upkeep is the screen's
         form = _plunder_form_fields(view_data.get("html") or "")
+        if not form.get("function"):
+            # no form = the game refused the screen (e.g. no troops in the session's city); guessing the function
+            # was answered with "Acesso restrito"
+            reason = view_data.get("feedback") or "a tela de saque veio sem o formulário"
+            raise ActionError(f"Game error: {reason} (cidade de origem {from_city_id})", action="plunder")
+        free = view_data.get("free_transporters")
+        if free is not None and int(transporters) > free:
+            logger.info("PlunderLand: %s transporters asked, %s free on the screen", transporters, free)
+            transporters = free
         payload: dict[str, Any] = {
             "action": "transportOperations",
-            "function": form.get("function") or "sendArmyPlunderLand",
+            "function": form["function"],
             "islandId": int(island_id),
             "destinationCityId": int(to_city_id),
             "transporter": int(transporters),
+            "barbarianVillage": "0",
             "backgroundView": "island",
             "currentIslandId": int(island_id),
             "templateView": "plunder",
@@ -761,8 +779,8 @@ class PlunderLandAction(BaseAction):
                 payload[f"cargo_army_{uid}"] = int(qty)
 
         logger.info(
-            "PlunderLand from=%s to=%s island=%s units=%s transporters=%s",
-            from_city_id, to_city_id, island_id, units, transporters,
+            "PlunderLand from=%s to=%s island=%s units=%s transporters=%s function=%s",
+            from_city_id, to_city_id, island_id, units, transporters, form["function"],
         )
         resp = self.client._request("POST", self.client._server_url, data=payload, headers=dict(GAME_AJAX_HEADERS),
                                     timeout=30)
@@ -780,7 +798,7 @@ class PlunderLandAction(BaseAction):
         except Exception:
             pass
 
-        return {"ok": True, "travel_seconds": travel_seconds}
+        return {"ok": True, "travel_seconds": travel_seconds, "transporters": int(transporters)}
 
 
 def _plunder_form_fields(html: str) -> dict[str, str]:

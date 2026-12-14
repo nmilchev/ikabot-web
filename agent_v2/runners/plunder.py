@@ -314,6 +314,11 @@ class RaidCityRunner(BaseRunner):
                 )
             return RunnerResult(success=False, reschedule_seconds=ERROR_RESCHEDULE)
 
+        sent_ships = int((plunder_result or {}).get("transporters") or transporters)
+        if sent_ships != transporters:
+            self.log(jid, "info", f"[Raid] Navios livres na tela do jogo: {sent_ships} (enviados {sent_ships} de {transporters})")
+            transporters = sent_ships
+
         # ETA das tropas — vem do retorno do plunder_land (parseado do form ANTES do envio)
         travel_seconds = int((plunder_result or {}).get("travel_seconds") or 0)
         if not travel_seconds:
@@ -776,7 +781,7 @@ class RaidCityRunner(BaseRunner):
                     break
 
             self.log(jid, "warn",
-                     f"[Raid] Sem tropas detectadas. Usando lote mínimo (siege+frente): {result}")
+                     f"[Raid] Guarnição do alvo desconhecida. Usando lote mínimo (siege+frente): {result}")
             return result
 
         # Se inputs já trouxeram recommended_units (passado pelo callback Telegram
