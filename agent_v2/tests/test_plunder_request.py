@@ -40,10 +40,49 @@ class PlunderRequestTests(unittest.TestCase):
         (_, island, island_headers), (_, view, _), (_, send, send_headers) = client.calls
         self.assertEqual(view["actionRequest"], "t1")          # the island view's token, not the stale one
         self.assertEqual(send["actionRequest"], "t2")
-        self.assertEqual((send["cityId"], send["currentCityId"]), (37457, 37457))
+        self.assertNotIn("cityId", send)                       # the game's form has no city fields (N-342)
+        self.assertNotIn("barbarianVillage", send)
         self.assertTrue(send_headers and island_headers)
         self.assertEqual(result["travel_seconds"], 12360)
         self.assertEqual(client._action_request, "t3")
+
+
+_FORM = ('<form id="plunderForm" method="post">'
+         '<input type="hidden" name="action" value="transportOperations">'
+         '<input type="hidden" name="function" value="sendArmyPlunderSea">'
+         '<input type="hidden" name="actionRequest" value="tx">'
+         '<input type="hidden" name="islandId" value="1482">'
+         '<input type="hidden" name="destinationCityId" value="10677">'
+         '<input type="hidden" name="cargo_army_303_upkeep" value="2.7">'
+         '<input type="text" name="cargo_army_303" value="0">'
+         '<input type="hidden" name="cargo_army_305_upkeep" value="30">'
+         '<input type="text" name="transporter" value="0"></form>')
+
+
+class PlunderFormTests(unittest.TestCase):
+    """N-342: the game builds the form with sendArmyPlunderSea for a city on another island; the agent sent
+    sendArmyPlunderLand and got "Acesso restrito"."""
+
+    def _send(self, html):
+        client = _FakeClient()
+        client._replies[1] = [["updateGlobalData", {"actionRequest": "t2"}],
+                              ["changeView", ["plunder", html + "<script>new missionController(40, 500, 600, 1)</script>"]]]
+        PlunderLandAction(client).execute(from_city_id=98025, to_city_id=10677, island_id=1482,
+                                          units={303: 30, 305: 6}, transporters=84)
+        return client.calls[-1][1]
+
+    def test_the_form_function_and_upkeep_are_sent(self):
+        send = self._send(_FORM)
+        self.assertEqual(send["function"], "sendArmyPlunderSea")
+        self.assertEqual(send["cargo_army_303_upkeep"], "2.7")         # the screen's, not the fixed table's
+        self.assertEqual(send["cargo_army_305_upkeep"], "30")
+        self.assertEqual((send["cargo_army_303"], send["cargo_army_305"], send["transporter"]), (30, 6, 84))
+        self.assertEqual(send["actionRequest"], "t2")                  # the newest token, not the form's
+
+    def test_without_a_form_it_falls_back_to_land(self):
+        send = self._send("<div>" + "x" * 80 + "</div>")
+        self.assertEqual(send["function"], "sendArmyPlunderLand")
+        self.assertEqual(send["cargo_army_303_upkeep"], 3)
 
 
 if __name__ == "__main__":
