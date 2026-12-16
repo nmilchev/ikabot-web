@@ -73,7 +73,12 @@ class BaseRunner:
     def log(self, job_id: str, level: str, msg: str) -> None:
         """Send a structured log line to the hub."""
         normalized_level = _LOG_LEVEL_ALIASES.get(str(level or "").strip().lower(), str(level or "info").strip().lower() or "info")
-        self.hub.report_log(job_id, normalized_level, msg)
+        try:
+            self.hub.report_log(job_id, normalized_level, msg)
+        except requests.RequestException as exc:
+            # N-336: a log line the hub could not take (502 while it renews a process) is kept in the agent's own
+            # log; it never ends the job (the construction plan of 12/12 stopped on one).
+            logger.warning("Job %s: log not delivered to the hub (%s): [%s] %s", job_id, exc, normalized_level, msg)
 
     def checkpoint(self, job_id: str, *, phase: str, metadata: dict[str, Any] | None = None) -> None:
         self.hub.report_status(

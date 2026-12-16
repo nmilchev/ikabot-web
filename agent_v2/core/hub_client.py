@@ -4,6 +4,7 @@ import logging
 import time
 import json
 import platform
+from datetime import timedelta
 from typing import Any
 
 import requests
@@ -63,13 +64,27 @@ def _agent_image_identity() -> str:
 
 class HubSession(requests.Session):
     """A pooled connection the hub has just closed (idle keep-alive, a renewed worker) fails with
-    "Connection reset" when reused; a read is simply sent again, once. Writes are never repeated,
-    and a timeout is not a closed connection."""
+    "Connection reset" when reused; a read is simply sent again, once. A timeout is not a closed connection.
+
+    N-336: the hub renews each process after ~1000 requests (N-132) and the requests that process had accepted
+    but not started are dropped: the proxy answers 502 at once and the hub never ran them. A write answered
+    502/503 that fast is sent again once too (a log line failing that way ended ~40 jobs a day as errors).
+    A slow 502 or a 504 may mean the hub was still working on it, so a write is never repeated then."""
 
     _RETRY_METHODS = frozenset({"GET", "HEAD"})
     # the proxy in front of the hub answers these while the hub restarts or renews a process (N-136)
     _RETRY_STATUSES = frozenset({502, 503, 504})
+    _WRITE_RETRY_STATUSES = frozenset({502, 503})
+    _WRITE_RETRY_WITHIN_SECONDS = 5.0
     _RETRY_PAUSE_SECONDS = 2.0
+
+    @classmethod
+    def _dropped_unread(cls, response) -> bool:
+        """The proxy answered without the hub running the request: 502/503 within a few seconds."""
+        if response.status_code not in cls._WRITE_RETRY_STATUSES:
+            return False
+        elapsed = getattr(response, "elapsed", None)
+        return isinstance(elapsed, timedelta) and elapsed.total_seconds() < cls._WRITE_RETRY_WITHIN_SECONDS
 
     def request(self, method, url, *args, **kwargs):
         is_read = str(method).upper() in self._RETRY_METHODS
@@ -80,7 +95,7 @@ class HubSession(requests.Session):
                 raise
             logger.info("Hub connection dropped on %s %s; sending it again once", method, url.split("?")[0])
             return super().request(method, url, *args, **kwargs)
-        if is_read and response.status_code in self._RETRY_STATUSES:
+        if (is_read and response.status_code in self._RETRY_STATUSES) or (not is_read and self._dropped_unread(response)):
             logger.info("Hub answered %s on %s %s; sending it again once", response.status_code, method, url.split("?")[0])
             time.sleep(self._RETRY_PAUSE_SECONDS)
             return super().request(method, url, *args, **kwargs)
