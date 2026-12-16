@@ -86,7 +86,7 @@ class OrganizationUsageTests(TestCase):
             collect.assert_not_called()
 
     def test_a_running_collection_is_not_started_twice(self):
-        with patch("apps.settings_app.usage.threading.Thread") as thread:
+        with patch("apps.settings_app.usage._launch") as thread:
             self.assertTrue(usage.start())
             self.assertFalse(usage.start())
             self.assertEqual(thread.call_count, 1)

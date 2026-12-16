@@ -5,13 +5,12 @@ pages, indexes, host memory or CPU. Only aggregates leave the database.
 """
 import json
 import logging
-import threading
 import uuid
 from datetime import timedelta
 
 from django.apps import apps
 from django.core.cache import cache
-from django.db import OperationalError, connection, connections, models, transaction
+from django.db import OperationalError, connection, models, transaction
 from django.db.models import BigIntegerField, Count, F, Func, Q, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
@@ -25,6 +24,7 @@ ERROR_KEY = "organization-usage-error"
 LOCK_SECONDS = 1800
 QUERY_SECONDS = 20
 BATCH_SIZE = 1000
+MIN_BATCH_SIZE = 20
 BATCH_MODELS = {"game.accountsnapshothistory", "jobs.joblog"}
 logger = logging.getLogger(__name__)
 
@@ -77,15 +77,25 @@ def _aggregate(model, anchor):
     # two minutes. Read primary-key windows so each query remains bounded.
     totals = {}
     last = None
+    size_now = BATCH_SIZE
     ceiling = model._base_manager.order_by("-pk").values_list("pk", flat=True).first()
     while ceiling is not None:
         window = model._base_manager.filter(pk__lte=ceiling)
         if last is not None:
             window = window.filter(pk__gt=last)
-        keys = list(window.order_by("pk").values_list("pk", flat=True)[:BATCH_SIZE])
+        keys = list(window.order_by("pk").values_list("pk", flat=True)[:size_now])
         if not keys:
             break
-        for org_id, count, size in _aggregate_query(model, anchor, (keys[0], keys[-1])):
+        try:
+            values = _aggregate_query(model, anchor, (keys[0], keys[-1]))
+        except OperationalError as exc:
+            # N-348: a window of big rows (the detailed history keeps ~120 KB each) can pass the deadline
+            # when the database is busy; the same window is read again in smaller pieces.
+            if not exc.args or exc.args[0] != 1969 or size_now <= MIN_BATCH_SIZE:
+                raise
+            size_now = max(MIN_BATCH_SIZE, size_now // 4)
+            continue
+        for org_id, count, size in values:
             result = totals.setdefault(org_id, [0, 0])
             result[0] += int(count)
             result[1] += int(size)
@@ -179,26 +189,34 @@ def collect():
     return data
 
 
+def _launch(token: str) -> None:
+    """Collect in a process of its own (N-348: a thread died with the recycled web process).
+    Tests replace this to run it inline."""
+    from .background import launch
+
+    launch("usage", token)
+
+
 def start():
     token = uuid.uuid4().hex
     if not cache.add(LOCK_KEY, token, LOCK_SECONDS):
         return False
     cache.delete(ERROR_KEY)
-
-    def work():
-        try:
-            collect()
-        except Exception:
-            logger.exception("Organization usage collection interrupted")
-            cache.set(ERROR_KEY, "A coleta foi interrompida. A medição anterior foi preservada; tente atualizar novamente.", 86400)
-        finally:
-            if cache.get(LOCK_KEY) == token:
-                cache.delete(LOCK_KEY)
-            connections.close_all()
-
     try:
-        threading.Thread(target=work, name="organization-usage", daemon=True).start()
+        _launch(token)
     except Exception:
         cache.delete(LOCK_KEY)
         raise
     return True
+
+
+def execute(token: str) -> None:
+    """The collection itself, in the process started by start()."""
+    try:
+        collect()
+    except Exception:
+        logger.exception("Organization usage collection interrupted")
+        cache.set(ERROR_KEY, "A coleta foi interrompida. A medição anterior foi preservada; tente atualizar novamente.", 86400)
+    finally:
+        if cache.get(LOCK_KEY) == token:
+            cache.delete(LOCK_KEY)
