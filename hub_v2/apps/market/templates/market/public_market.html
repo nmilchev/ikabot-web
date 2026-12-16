@@ -39,6 +39,8 @@
   </div>
   {% endif %}
 
+  {% include "market/partials/public_orders.html" %}
+
   {# ── resumo por recurso ── #}
   <div class="grid gap-4" style="grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));">
     {% for item in summary %}

@@ -11,6 +11,7 @@ from runners import (  # noqa: F401
     resources,
     military,
     market,
+    market_public_buy,
     black_market,
     city,
     economy,

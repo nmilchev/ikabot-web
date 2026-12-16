@@ -223,7 +223,10 @@ def _estimate_committed_buy_gold(buyer_ga: GameAccount) -> int:
         price = order.price_max or order.unit_price or 0
         if price > 0:
             total += order.amount * price
-    return total
+    # N-350: general market trips on their way whose gold the game has not taken yet
+    from .public_buy import uncharged_gold
+
+    return total + uncharged_gold(buyer_ga)
 
 
 def _available_gold_for_buyer(game_account: GameAccount) -> int:

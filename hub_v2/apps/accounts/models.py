@@ -398,6 +398,15 @@ class GameAccount(UUIDTimestampModel):
         default=0,
         help_text="Minimum gold balance the buyer keeps before creating a buy order (0 = no limit).",
     )
+    # N-350: the general market -- the construction plans of an open account buy what they lack from other players
+    open_for_public_market = models.BooleanField(
+        default=False,
+        help_text="Construction plans buy missing resources from other players' offers (general market).",
+    )
+    public_market_max_price = models.PositiveIntegerField(
+        default=0,
+        help_text="Highest gold per unit paid in the general market (0 = the cheapest offer, any price).",
+    )
 
     # Cached session (persisted by agent after successful login)
     session_cookies_enc = models.TextField(

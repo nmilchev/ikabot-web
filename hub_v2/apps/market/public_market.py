@@ -65,6 +65,22 @@ def managed_city_ids() -> set[int]:
     return ids
 
 
+def _offer_row(scan, o: dict, internal: set[int]) -> PublicMarketOffer:
+    return PublicMarketOffer(
+        scan=scan,
+        kind=_KIND_BY_TYPE.get(_int(o.get("offer_type"), 444), "sell"),
+        resource_idx=min(4, max(0, _int(o.get("resource_idx")))),
+        city_id=_amount(o.get("city_id")),
+        city_name=str(o.get("city_name") or "")[:128],
+        player_name=str(o.get("player_name") or "")[:128],
+        amount=_amount(o.get("amount")),
+        unit_price=_amount(o.get("unit_price")),
+        distance=_amount(o.get("distance")),
+        goods_per_minute=_amount(o.get("goods_per_minute")),
+        is_internal=_int(o.get("city_id")) in internal,
+    )
+
+
 def save_public_market_scans(game_account, scans: list, *, job=None) -> dict[str, int]:
     """Replace what each scanned market city of this account sees. Returns counters."""
     now = timezone.now()
@@ -86,9 +102,22 @@ def save_public_market_scans(game_account, scans: list, *, job=None) -> dict[str
                 existing.save(update_fields=["bo_level", "max_range", "range_before", "city_name", "updated_at"])
                 saved_scans += 1
                 continue
+            offers = [o for o in (entry.get("offers") or []) if isinstance(o, dict)][:MAX_OFFERS_PER_SCAN]
+            partial = sorted({min(4, max(0, _int(r))) for r in entry.get("resources") or []})
+            if partial and existing is not None and existing.kind == "full":
+                # N-350: a purchase read only these resources: they are replaced, the others stay as scanned
+                existing.offers.filter(kind="sell", resource_idx__in=partial).delete()
+                PublicMarketOffer.objects.bulk_create([
+                    _offer_row(existing, o, internal) for o in offers if _int(o.get("resource_idx")) in partial
+                ])
+                existing.offers_count = existing.offers.count()
+                existing.scanned_at = now
+                existing.save(update_fields=["offers_count", "scanned_at", "updated_at"])
+                created += len(offers)
+                saved_scans += 1
+                continue
             if existing is not None:
                 existing.delete()
-            offers = [o for o in (entry.get("offers") or []) if isinstance(o, dict)][:MAX_OFFERS_PER_SCAN]
             scan = PublicMarketScan.objects.create(
                 game_account=game_account,
                 city_id=city_id,
@@ -101,22 +130,7 @@ def save_public_market_scans(game_account, scans: list, *, job=None) -> dict[str
                 scanned_at=now,
                 job=job,
             )
-            PublicMarketOffer.objects.bulk_create([
-                PublicMarketOffer(
-                    scan=scan,
-                    kind=_KIND_BY_TYPE.get(_int(o.get("offer_type"), 444), "sell"),
-                    resource_idx=min(4, max(0, _int(o.get("resource_idx")))),
-                    city_id=_amount(o.get("city_id")),
-                    city_name=str(o.get("city_name") or "")[:128],
-                    player_name=str(o.get("player_name") or "")[:128],
-                    amount=_amount(o.get("amount")),
-                    unit_price=_amount(o.get("unit_price")),
-                    distance=_amount(o.get("distance")),
-                    goods_per_minute=_amount(o.get("goods_per_minute")),
-                    is_internal=_int(o.get("city_id")) in internal,
-                )
-                for o in offers
-            ])
+            PublicMarketOffer.objects.bulk_create([_offer_row(scan, o, internal) for o in offers])
             created += len(offers)
             saved_scans += 1
     return {"scans": saved_scans, "created": created}

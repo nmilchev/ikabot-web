@@ -995,6 +995,33 @@ class HubClient:
             body["source_job_id"] = source_job_id
         return self._post("/api/agent/market/interventions/request", body)
 
+    def get_public_market_terms(self, game_account_id: str) -> dict:
+        """N-350: {open, internal_open, max_price, min_gold} -- the account's general and internal market terms."""
+        return self._get(f"/api/agent/market/public-terms/{game_account_id}")
+
+    def allowed_public_offers(self, *, game_account_id: str, offers: list[dict]) -> list[int]:
+        """N-350: the offer cities that belong to no account registered in the hub."""
+        body = {"game_account_id": game_account_id,
+                "offers": [{"city_id": o.get("city_id"), "player_name": o.get("player_name", "")} for o in offers]}
+        return list(self._post("/api/agent/market/public-offers/allowed", body).get("allowed_city_ids") or [])
+
+    def create_public_market_order(self, *, game_account_id: str, target_city_id: int, resource_idx: int,
+                                   amount_needed: int, amount_target: int, source_job_id: str | None) -> dict:
+        """N-350: a construction plan asks to buy a resource for a city in the general market."""
+        return self._post("/api/agent/market/public-orders/create", {
+            "game_account_id": game_account_id, "target_city_id": target_city_id, "resource_idx": resource_idx,
+            "amount_needed": amount_needed, "amount_target": amount_target, "source_job_id": source_job_id,
+        })
+
+    def public_market_purchase(self, order_id: str, data: dict) -> dict:
+        return self._post(f"/api/agent/market/public-orders/{order_id}/purchase", data)
+
+    def public_market_purchase_update(self, order_id: str, purchase_id: str, data: dict) -> dict:
+        return self._post(f"/api/agent/market/public-orders/{order_id}/purchases/{purchase_id}", data)
+
+    def public_market_order_finish(self, order_id: str, *, status: str, reason: str = "") -> dict:
+        return self._post(f"/api/agent/market/public-orders/{order_id}/finish", {"status": status, "reason": reason})
+
     def save_bm_offer(
         self,
         *,

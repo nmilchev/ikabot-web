@@ -241,6 +241,10 @@ class PublicMarketView(LoginRequiredMixin, TemplateView):
         ]
         ctx["current_url"] = url()
         ctx["all_accounts"] = list(GameAccount.objects.filter(enabled_game_accounts()).order_by("name"))
+        from .public_buy import recent_orders
+
+        ctx["public_orders"] = recent_orders()      # N-350: what the construction plans bought here
+        ctx["show_account"] = True
         return ctx
 
 

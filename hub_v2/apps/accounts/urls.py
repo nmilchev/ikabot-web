@@ -14,6 +14,8 @@ from .views import (
     GameAccountMarketToggleView,
     GameAccountMarketStockView,
     GameAccountMarketGoldView,
+    GameAccountPublicMarketPriceView,
+    GameAccountPublicMarketToggleView,
 )
 
 app_name = "accounts"
@@ -52,4 +54,6 @@ urlpatterns = [
     path("game-account/<uuid:pk>/market-toggle/", GameAccountMarketToggleView.as_view(), name="game-account-market-toggle"),
     path("game-account/<uuid:pk>/market-stock-limit/", GameAccountMarketStockView.as_view(), name="game-account-market-stock"),
     path("game-account/<uuid:pk>/market-gold-limit/", GameAccountMarketGoldView.as_view(), name="game-account-market-gold"),
+    path("game-account/<uuid:pk>/public-market-toggle/", GameAccountPublicMarketToggleView.as_view(), name="game-account-public-market-toggle"),
+    path("game-account/<uuid:pk>/public-market-price/", GameAccountPublicMarketPriceView.as_view(), name="game-account-public-market-price"),
 ]

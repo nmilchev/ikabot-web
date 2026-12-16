@@ -30,6 +30,9 @@ def authorize_resources(request, view, node):
         "cycle_id": ("generals_bank.GeneralsBankCycle", Q(bank_config__bank_game_account__account__node_id=node.pk, bank_config__bank_game_account__account__organization_id=org)),
         "task_id": ("generals_bank.GeneralsBankCycleTask", Q(producer_game_account__account__node_id=node.pk, producer_game_account__account__organization_id=org, cycle__bank_config__bank_game_account__account__organization_id=org)),
         "offer_id": ("market.BlackMarketOffer", Q(game_account__account__node_id=node.pk, game_account__account__organization_id=org)),
+        # N-350: a general market order and its trips, only of the node's own accounts
+        "public_order_id": ("market.PublicMarketOrder", Q(game_account__account__node_id=node.pk, game_account__account__organization_id=org)),
+        "purchase_id": ("market.PublicMarketPurchase", Q(order__game_account__account__node_id=node.pk, order__game_account__account__organization_id=org)),
     }
     if request.path.endswith("/spawn/") and isinstance(request.data, dict):
         # A world-spy coordinator delegates only its existing helper actions;

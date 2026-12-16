@@ -19,6 +19,8 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from django.core.exceptions import ValidationError as DjangoValidationError
+
 from apps.accounts.models import GameAccount
 from apps.jobs.models import Job
 from core.auth.backends import AgentTokenAuthentication
@@ -567,6 +569,140 @@ class PublicMarketScanSaveView(APIView):
         job = Job.objects.filter(pk=job_id).first() if job_id else None
         counters = save_public_market_scans(ga, scans, job=job)
         return Response({"ok": True, **counters}, status=status.HTTP_201_CREATED)
+
+
+def _node_game_account(request, game_account_id):
+    """N-350: only an account of the node that asks."""
+    try:
+        return GameAccount._base_manager.select_related("account", "account__node").filter(
+            pk=game_account_id, account__node_id=getattr(request._request, "agent_node_id", None),
+        ).first()
+    except (ValueError, TypeError, DjangoValidationError):
+        return None
+
+
+def _node_public_order(request, order_id):
+    from .models import PublicMarketOrder
+
+    try:
+        return PublicMarketOrder._base_manager.select_related("game_account").filter(
+            pk=order_id, game_account__account__node_id=getattr(request._request, "agent_node_id", None),
+        ).first()
+    except (ValueError, TypeError, DjangoValidationError):
+        return None
+
+
+class PublicMarketTermsView(APIView):
+    """GET /api/agent/market/public-terms/<game_account_id>/ -- N-350: whether the account buys what its construction
+    plans lack from other players, whether it uses the internal market, the highest price per unit and the gold it
+    keeps (the same Res. Ouro as the internal market)."""
+
+    authentication_classes = [AgentTokenAuthentication]
+    permission_classes = [IsAgent]
+
+    def get(self, request, game_account_id):
+        from .public_buy import terms
+
+        ga = _node_game_account(request, game_account_id)
+        if ga is None:
+            return Response({"error": "GameAccount not found"}, status=status.HTTP_404_NOT_FOUND)
+        return Response(terms(ga))
+
+
+class PublicMarketAllowedOffersView(APIView):
+    """POST /api/agent/market/public-offers/allowed/ {game_account_id, offers: [{city_id, player_name}]}
+    -> {allowed_city_ids}: never a city or player registered in this hub (the list itself is not sent)."""
+
+    authentication_classes = [AgentTokenAuthentication]
+    permission_classes = [IsAgent]
+
+    def post(self, request):
+        from .public_buy import allowed_offers
+
+        ga = _node_game_account(request, request.data.get("game_account_id"))
+        if ga is None:
+            return Response({"error": "GameAccount not found"}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"allowed_city_ids": allowed_offers(ga, request.data.get("offers"))})
+
+
+class PublicMarketOrderCreateView(APIView):
+    """POST /api/agent/market/public-orders/create/ -- a construction plan asks to buy a resource for a city."""
+
+    authentication_classes = [AgentTokenAuthentication]
+    permission_classes = [IsAgent]
+
+    def post(self, request):
+        from .public_buy import create_order
+
+        ga = _node_game_account(request, request.data.get("game_account_id"))
+        if ga is None:
+            return Response({"error": "GameAccount not found"}, status=status.HTTP_404_NOT_FOUND)
+        source_job = None
+        if request.data.get("source_job_id"):
+            source_job = Job._base_manager.filter(pk=request.data.get("source_job_id"), game_account=ga).first()
+
+        def number(key):
+            try:
+                return int(request.data.get(key) or 0)
+            except (TypeError, ValueError):
+                return 0
+
+        result = create_order(ga, target_city_id=number("target_city_id"), resource_idx=number("resource_idx"),
+                              amount_needed=number("amount_needed"), amount_target=number("amount_target"),
+                              source_job=source_job)
+        return Response(result)
+
+
+class PublicMarketPurchaseView(APIView):
+    """POST /api/agent/market/public-orders/<public_order_id>/purchase/ -- a trip bought (seller, amount, price, ships,
+    gold before and after, seconds until it arrives)."""
+
+    authentication_classes = [AgentTokenAuthentication]
+    permission_classes = [IsAgent]
+
+    def post(self, request, public_order_id):
+        from .public_buy import record_purchase
+
+        order = _node_public_order(request, public_order_id)
+        if order is None:
+            return Response({"error": "order not found"}, status=status.HTTP_404_NOT_FOUND)
+        purchase = record_purchase(order, dict(request.data))
+        return Response({"ok": True, "purchase_id": str(purchase.pk), "charged": purchase.charged},
+                        status=status.HTTP_201_CREATED)
+
+
+class PublicMarketPurchaseUpdateView(APIView):
+    """POST /api/agent/market/public-orders/<public_order_id>/purchases/<purchase_id>/ {status, forwarded, note}."""
+
+    authentication_classes = [AgentTokenAuthentication]
+    permission_classes = [IsAgent]
+
+    def post(self, request, public_order_id, purchase_id):
+        from .public_buy import update_purchase
+
+        order = _node_public_order(request, public_order_id)
+        purchase = order.purchases.filter(pk=purchase_id).first() if order else None
+        if purchase is None:
+            return Response({"error": "purchase not found"}, status=status.HTTP_404_NOT_FOUND)
+        update_purchase(purchase, status=str(request.data.get("status") or ""),
+                        forwarded=bool(request.data.get("forwarded")), note=str(request.data.get("note") or ""))
+        return Response({"ok": True})
+
+
+class PublicMarketOrderFinishView(APIView):
+    """POST /api/agent/market/public-orders/<public_order_id>/finish/ {status: done|stopped|failed|cancelled, reason}."""
+
+    authentication_classes = [AgentTokenAuthentication]
+    permission_classes = [IsAgent]
+
+    def post(self, request, public_order_id):
+        from .public_buy import finish_order
+
+        order = _node_public_order(request, public_order_id)
+        if order is None:
+            return Response({"error": "order not found"}, status=status.HTTP_404_NOT_FOUND)
+        finish_order(order, status=str(request.data.get("status") or ""), reason=str(request.data.get("reason") or ""))
+        return Response({"ok": True, "status": order.status})
 
 
 class ConstructionMarketInterventionRequestView(APIView):

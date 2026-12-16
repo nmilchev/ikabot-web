@@ -402,3 +402,81 @@ class ConstructionMarketIntervention(UUIDTimestampModel):
 
     def __str__(self):
         return f"CMI {self.id} [{self.status}] ga={self.game_account_id} need={self.needed_resource_idx}"
+
+class PublicMarketOrder(UUIDTimestampModel):
+    """N-350: what a construction plan buys from other players in the general market for one city and resource.
+
+    The purchase job (action 812) buys it in trips, as many as the free merchant ships need; each trip is a
+    PublicMarketPurchase.
+    """
+    objects = OrgScopedManager()
+
+    STATUS_CHOICES = [
+        ("open", "Comprando"),
+        ("done", "Concluída"),
+        ("stopped", "Parada"),
+        ("failed", "Falhou"),
+        ("cancelled", "Cancelada"),
+    ]
+    ACTIVE_STATUSES = ("open",)
+    RESOURCE_CHOICES = [(0, "Madeira"), (1, "Vinho"), (2, "Mármore"), (3, "Cristal"), (4, "Enxofre")]
+
+    game_account = models.ForeignKey("accounts.GameAccount", on_delete=models.CASCADE, related_name="public_market_orders")
+    source_job = models.ForeignKey("jobs.Job", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    job = models.ForeignKey("jobs.Job", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    resource_idx = models.IntegerField(choices=RESOURCE_CHOICES)
+    target_city_id = models.IntegerField()
+    target_city_name = models.CharField(max_length=128, blank=True, default="")
+    buyer_city_id = models.IntegerField()
+    buyer_city_name = models.CharField(max_length=128, blank=True, default="")
+    buyer_branchoffice_pos = models.IntegerField(default=0)
+    amount_needed = models.IntegerField(default=0, help_text="What the next level lacks.")
+    amount_target = models.IntegerField(default=0, help_text="What the order buys (up to two levels, minimum 5000).")
+    amount_bought = models.IntegerField(default=0)
+    amount_delivered = models.IntegerField(default=0)
+    gold_spent = models.BigIntegerField(default=0)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="open")
+    reason = models.CharField(max_length=255, blank=True, default="")
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["game_account", "target_city_id", "resource_idx", "status"])]
+
+    def __str__(self):
+        return f"PublicMarketOrder {self.target_city_name} res={self.resource_idx} {self.amount_bought}/{self.amount_target}"
+
+    @property
+    def progress_pct(self) -> int:
+        return min(100, int(round(100 * self.amount_delivered / self.amount_target))) if self.amount_target else 0
+
+
+class PublicMarketPurchase(UUIDTimestampModel):
+    """N-350: one trip of a general market order -- bought from a seller, the ships going and coming back."""
+    objects = OrgScopedManager()
+
+    STATUS_CHOICES = [("traveling", "A caminho"), ("delivered", "Entregue"), ("failed", "Falhou")]
+
+    order = models.ForeignKey(PublicMarketOrder, on_delete=models.CASCADE, related_name="purchases")
+    seller_city_id = models.IntegerField()
+    seller_city_name = models.CharField(max_length=128, blank=True, default="")
+    seller_player = models.CharField(max_length=128, blank=True, default="")
+    amount = models.IntegerField(default=0)
+    unit_price = models.IntegerField(default=0)
+    total_gold = models.BigIntegerField(default=0)
+    ships = models.IntegerField(default=0)
+    gold_before = models.BigIntegerField(null=True, blank=True)
+    gold_after = models.BigIntegerField(null=True, blank=True)
+    charged = models.BooleanField(default=True, help_text="The game took the gold when the purchase was made.")
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="traveling")
+    bought_at = models.DateTimeField()
+    arrival_at = models.DateTimeField(null=True, blank=True)
+    delivered_at = models.DateTimeField(null=True, blank=True)
+    forwarded = models.BooleanField(default=False, help_text="Sent on from the buyer city to the target city.")
+    note = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        ordering = ["bought_at"]
+
+    def __str__(self):
+        return f"PublicMarketPurchase {self.seller_city_name} {self.amount}@{self.unit_price} ({self.status})"

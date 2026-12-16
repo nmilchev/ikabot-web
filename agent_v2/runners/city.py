@@ -52,6 +52,8 @@ SINGLE_INSTANCE_BUILDINGS = {
 }
 MIN_RECHECK_SECONDS = 5 * 60
 TRANSPORT_RECHECK_SECONDS = 30 * 60
+# N-350: an order to buy from other players (Mercado geral) is at least this much
+PUBLIC_MARKET_MIN_ORDER = 5_000
 UNCONFIRMED_MAX_WAIT_SECONDS = 6 * 60 * 60  # N-220: longest pause after the game ignores a build
 FINISH_BUFFER_SECONDS = 2 * 60
 # N-309: a plan holds, in each city, the next two levels it will build — the same two it brings resources for
@@ -1108,6 +1110,7 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
     """Execute a multi-step construction plan one level at a time."""
 
     def execute(self, job: dict[str, Any]) -> RunnerResult:
+        self._public_market = None
         jid = job["job_id"]
         ga_id = job.get("game_account_id")
         inputs = job.get("inputs") or {}
@@ -2920,7 +2923,9 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                 try:
                     ga_id = job.get("game_account_id")
                     if ga_id:
-                        market_eta, extra_inputs, market_reason = self._try_cover_with_internal_market(
+                        terms = self._public_market_state(job)["terms"]
+                        internal_closed = terms.get("open") and not terms.get("internal_open", True)
+                        market_eta, extra_inputs, market_reason = (None, None, None) if internal_closed else self._try_cover_with_internal_market(
                             jid=jid,
                             ga_id=str(ga_id),
                             target_city=city,
@@ -2932,6 +2937,13 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                         if market_eta is not None:
                             self._last_missing_skip_reason = None
                             return max(market_eta, TRANSPORT_RECHECK_SECONDS), False, extra_inputs, False
+                        # N-350: nothing from the hub's accounts -- buy from other players, within the plan's limits
+                        public_eta, public_inputs = self._try_cover_with_public_market(
+                            job=job, cities=cities, target_city=city, pending=pending, missing=missing,
+                        )
+                        if public_eta is not None:
+                            self._last_missing_skip_reason = None
+                            return max(public_eta, MIN_RECHECK_SECONDS), False, public_inputs, False
                         if market_reason == "buyer_below_min_gold":
                             gold_wait = self._estimate_market_gold_wait_seconds(base_snapshot=base_snapshot, detail=extra_inputs or {})
                             if gold_wait:
@@ -3225,6 +3237,75 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
             f"Mercado interno solicitado para {pending['city_name']}; aguardando compra e possivel redistribuicao",
         )
         return TRANSPORT_RECHECK_SECONDS, {"last_market_order_requested_at": int(time.time())}, None
+
+    def _public_market_state(self, job: dict[str, Any]) -> dict[str, Any]:
+        """N-350: the account's general and internal market terms, asked once per cycle (an old hub: {})."""
+        state = getattr(self, "_public_market", None)
+        if state is None:
+            try:
+                terms = self.hub.get_public_market_terms(str(job.get("game_account_id") or "")) or {}
+            except Exception as exc:
+                logger.debug("[%s] general market terms not read: %s", job.get("job_id"), exc)
+                terms = {}
+            state = self._public_market = {"terms": terms}
+        return state
+
+    def _try_cover_with_public_market(
+        self,
+        *,
+        job: dict[str, Any],
+        cities: list[dict[str, Any]],
+        target_city: dict[str, Any],
+        pending: dict[str, Any],
+        missing: dict[str, int],
+    ) -> tuple[int | None, dict[str, Any] | None]:
+        """N-350 Mercado geral, for an account open to it on the market page: ask the hub for an order per missing
+        resource -- what the level lacks, up to what the next two levels lack, at least 5.000, never more than the
+        warehouse holds. The purchase job (812) buys it in as many trips as the free ships need.
+        Returns (seconds to wait, inputs) while an order is open, or (None, None)."""
+        jid = job["job_id"]
+        if not self._public_market_state(job)["terms"].get("open"):
+            return None, None
+        name = str(pending.get("city_name") or _city_name(target_city))
+        city_id = _to_int(target_city.get("id"), 0)
+        next_level = _to_int(pending.get("next_level"), 1)
+        rows = sorted(pending.get("level_rows") or [], key=lambda r: _to_int(r.get("level"), 0))
+        following = [r for r in rows if _to_int(r.get("level"), 0) > next_level]
+        costs_after = self._normalize_costs((following[0].get("costs") or {}) if following else {})
+        stock = _city_stock(target_city)
+        capacity = max(0, _to_int(target_city.get("warehouse_capacity"), 0))
+        labels = {"wood": "madeira", "wine": "vinho", "marble": "marmore", "glas": "cristal", "sulfur": "enxofre"}
+        reasons = {"closed": "conta fechada para o mercado geral", "no_branch_office": "conta sem Posto Comercial",
+                   "cooldown": "compra parada ha pouco", "invalid": "pedido invalido"}
+        waiting: list[str] = []
+        for key in RESOURCE_KEYS:
+            need = _to_int(missing.get(key), 0)
+            if need <= 0:
+                continue
+            target = max(need + max(0, costs_after.get(key, 0)), PUBLIC_MARKET_MIN_ORDER)
+            if capacity:
+                target = max(need, min(target, capacity - _to_int(stock.get(key), 0)))
+            try:
+                order = self.hub.create_public_market_order(
+                    game_account_id=str(job.get("game_account_id") or ""), target_city_id=city_id,
+                    resource_idx=self._RESOURCE_KEY_TO_IDX[key], amount_needed=need, amount_target=target,
+                    source_job_id=jid,
+                ) or {}
+            except Exception as exc:
+                self.log(jid, "warn", f"[{name}] Mercado geral: pedido de {labels[key]} nao feito ({exc})")
+                continue
+            if order.get("ok"):
+                waiting.append(f"{labels[key]} {target:,}".replace(",", ".") if order.get("created") else f"{labels[key]} (em andamento)")
+            else:
+                error = str(order.get("error") or "")
+                detail = str(order.get("detail") or "")
+                self.log(jid, "info", f"[{name}] Mercado geral sem compra de {labels[key]}: "
+                         f"{reasons.get(error, error or 'recusado')}" + (f" ({detail})" if detail else ""))
+        if not waiting:
+            return None, None
+        self.log(jid, "info", f"[{name}] Mercado geral: comprando {', '.join(waiting)} para {pending.get('building_name')} "
+                 f"Lv {next_level}; o plano espera a carga")
+        return TRANSPORT_RECHECK_SECONDS, {"last_public_market_order_at": int(time.time())}
 
     MAX_TRANSPORT_DONORS = 3
 

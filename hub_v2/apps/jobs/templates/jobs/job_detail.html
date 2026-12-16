@@ -1470,6 +1470,7 @@
 </div>
 {% endif %}
 
+{% if public_orders and not construction_display %}{% include "market/partials/public_orders.html" %}{% endif %}
 {% if construction_display %}
 <div class="card space-y-4"
      x-data="{ showPlan: {% if construction_display.step_count <= 6 %}true{% else %}false{% endif %}, showResources: false }">
@@ -1513,6 +1514,8 @@
     </div>
     {% endif %}
   </div>
+
+  {% include "market/partials/public_orders.html" %}
 
   {# ── Foco: o que importa em planos grandes — agora + proximas, lado a lado ── #}
   <div class="grid grid-cols-1 gap-3 lg:grid-cols-2">

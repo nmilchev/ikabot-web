@@ -324,6 +324,7 @@ class InternalMarketBuyRunner(BaseRunner):
     _TRADE_ADVISOR_CONFIRM_MARGIN_SECONDS = 5 * 60
     _RAISE_GOLD_BUFFER_SECONDS = 180
     _TRANSPORTER_RETRY_MIN_SECONDS = 5 * 60
+    _PURCHASE_LABEL = "Compra interna"
 
     def execute(self, job: dict[str, Any]) -> RunnerResult:
         jid = job["job_id"]
@@ -1155,7 +1156,7 @@ class InternalMarketBuyRunner(BaseRunner):
         self.log(
             jid,
             "info",
-            f"Compra interna em acompanhamento | fase={phase} | incoming_eta={incoming_eta} | delta={delta}.{detail}",
+            f"{self._PURCHASE_LABEL} em acompanhamento | fase={phase} | incoming_eta={incoming_eta} | delta={delta}.{detail}",
         )
         if confirmation is not None:
             return {

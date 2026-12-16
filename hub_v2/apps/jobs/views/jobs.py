@@ -3058,6 +3058,13 @@ class JobDetailView(LoginRequiredMixin, DetailView):
             self.object,
             logs=list(logs_qs.values_list("message", flat=True)),
         )
+        if int(self.object.action_code) in (1002, 812):
+            # N-350: what the plan bought from other players (the purchase job shows its own order)
+            from apps.market.models import PublicMarketOrder
+            from apps.market.public_buy import orders_for_plan
+
+            context["public_orders"] = (orders_for_plan(self.object) if int(self.object.action_code) == 1002
+                                        else list(PublicMarketOrder.objects.filter(job=self.object).prefetch_related("purchases")))
         context["piracy_display"] = JobListView._piracy_display(self.object)
         context["abandon_colony_display"] = JobListView._abandon_colony_display(self.object)
         context["barbarians_display"] = JobListView._barbarians_display(self.object)
