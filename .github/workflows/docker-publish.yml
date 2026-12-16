@@ -11,15 +11,17 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-24.04
+    # The official images from AWS's public mirror: on 16/12/2026 Docker Hub refused the runners' pulls
+    # ("unauthorized" / 429) and no image could be published. Pushing still goes to Docker Hub.
     services:
       access-redis:
-        image: redis:7
+        image: public.ecr.aws/docker/library/redis:7
         ports:
           - 6379:6379
         options: >-
           --health-cmd="redis-cli ping" --health-interval=5s --health-timeout=5s --health-retries=10
       retention-db:
-        image: mariadb:11
+        image: public.ecr.aws/docker/library/mariadb:11
         env:
           MARIADB_ROOT_PASSWORD: retention-ci-only
           MARIADB_DATABASE: retention_ci
