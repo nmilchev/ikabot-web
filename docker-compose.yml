@@ -224,13 +224,13 @@ services:
     # Obrigatório: gera o token de login (blackbox) e resolve captchas; sem ele o hub
     # não entra no jogo. Sempre sobe, sem perfil. A imagem publicada é a mesma revisão
     # fixada abaixo (workflow ikabotapi-image); sem ela, o compose monta a partir do GitHub.
-    image: ${IKABOTAPI_IMAGE:-blackoneal/ikabot-web-ikabotapi:fb87efe}
+    image: ${IKABOTAPI_IMAGE:-blackoneal/ikabot-web-ikabotapi:eec97f2}
     build:
       # Fixado de propósito (N-74): um serviço de terceiros do qual todo login depende
-      # não é reconstruído a partir do que o ramo tiver naquele dia. fb87efee é a revisão
+      # não é reconstruído a partir do que o ramo tiver naquele dia. eec97f26 (2.2.3) é a revisão
       # testada aqui. Para mudar: ler as mudanças, testar um login, trocar o hash.
       # Ver ikabotapi_overrides/README.md.
-      context: https://github.com/Ikabot-Collective/IkabotAPI.git#fb87efee84e476c74829a7a5a91cea5f3beeb93e
+      context: https://github.com/Ikabot-Collective/IkabotAPI.git#eec97f261d7b3aa248d2f30a87caf65ac0db64df
     restart: unless-stopped
     logging: *logging
     ports:
@@ -240,7 +240,7 @@ services:
       # os navegadores do agente (agent_v2 USER_AGENTS) - ver ikabotapi_overrides/README.md (N-37).
       - ./ikabotapi_overrides/SupportedUserAgents.json:/ikabotapi/apps/token/SupportedUserAgents.json:ro
     healthcheck:
-      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:5005/ || exit 1"]
+      test: ["CMD-SHELL", "curl -fsS -o /dev/null http://127.0.0.1:5005/health || exit 1"]
       interval: 30s
       timeout: 10s
       start_period: 60s

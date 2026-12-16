@@ -44,7 +44,7 @@ identical, then restart the `ikabotapi` container (`docker compose up -d --no-de
 ## Pinned revision and what the hub expects from it (N-74)
 
 `docker-compose.yml` builds `ikabotapi` from a **fixed commit**, not from the
-branch: `fb87efee84e476c74829a7a5a91cea5f3beeb93e` (upstream #41, 2026-07-08).
+branch: `eec97f261d7b3aa248d2f30a87caf65ac0db64df` (release 2.2.3, 2026-11-22; N-338).
 Every login depends on this service, so it only changes when someone decides to.
 
 What the hub relies on at this revision:
@@ -66,8 +66,12 @@ Compatibility both ways:
   parameters with 400/422. The hub then asks again with `user_agent` only, logs a
   warning and answers `context_applied: false`; the login goes on with the token
   the old service knows how to make.
-- **Newer ikabotapi**: `75fee72` (#42, 2026-10-07) only changes the pirate captcha
-  upload validation; not adopted yet because it was not tested here.
+- **2.2.3** (`eec97f2`, adopted 16/12/2026, N-338; previous pin `fb87efe`, #41): same routes and
+  parameters. One persistent Chromium serves the tokens one at a time (the old pin opened a browser per
+  token and could hang: on 16/12 it stopped answering tokens until it was replaced). The container
+  starts through tini and removes a stale Xvfb lock, so a restarted container comes back. `/health`
+  answers 503 when the token generator closed, which is what the compose healthcheck now reads. Pirate
+  captcha uploads must be a PNG/JPEG/GIF up to 50 KB (the agent sends only the image).
 
 To move the pin: read the upstream diff since the pinned commit, rebuild
 (`docker compose build ikabotapi`), check one token with and without
