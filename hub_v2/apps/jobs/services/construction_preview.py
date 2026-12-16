@@ -279,7 +279,7 @@ def _extract_json_parse_array(source: str, var_name: str) -> str | None:
 
 
 @lru_cache(maxsize=1)
-def get_ika_tools_tables() -> dict[str, list[dict[str, Any]]]:
+def fetch_ika_tools_tables() -> dict[str, list[dict[str, Any]]]:
     home = requests.get(IKA_TOOLS_URL, timeout=20)
     home.raise_for_status()
     match = re.search(r'src="\./assets/(index-[^"]+\.js)"', home.text)
@@ -319,6 +319,17 @@ def get_ika_tools_tables() -> dict[str, list[dict[str, Any]]]:
     if not tables:
         raise RuntimeError("ika_tools_tables_empty")
     return tables
+
+
+def get_ika_tools_tables() -> dict[str, list[dict[str, Any]]]:
+    """N-346: the table kept in the hub first (when the option is on); ika-tools only when it is missing or broken."""
+    from apps.jobs.services.building_tables import load_building_tables, local_tables_enabled
+
+    if local_tables_enabled():
+        kept = load_building_tables(BUILDING_TO_IKA_TOOLS.values())
+        if kept:
+            return kept
+    return fetch_ika_tools_tables()
 
 
 def _get_snapshot_city(game_account, city_id: str | int) -> dict[str, Any] | None:

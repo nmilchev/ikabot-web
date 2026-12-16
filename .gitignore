@@ -76,3 +76,6 @@ tmp_modal_scroll_test.png
 /pve_clean.py
 /pve_docker.py
 media/
+
+# N-346: copies kept aside by update_building_tables --write
+hub_v2/data/*.bak-*
