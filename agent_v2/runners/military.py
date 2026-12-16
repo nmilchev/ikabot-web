@@ -204,6 +204,74 @@ def _shortage(capacity: dict[str, Any] | None, order: dict) -> str:
     return ", ".join(parts)
 
 
+def _affordable(capacity: dict[str, Any] | None, uid: int, wanted: int) -> int | None:
+    """How many of a unit a city pays now without spending its capacity; None when its reading lacked the costs."""
+    if not capacity:
+        return None
+    import copy
+
+    fits, _left = _fit_order(copy.deepcopy(capacity), {uid: wanted})
+    return fits.get(uid, 0)
+
+
+def _split_by_capacity(remaining: dict, capacities: dict[int, dict[str, Any] | None]) -> tuple[dict[int, dict[int, int]], dict[int, int]]:
+    """N-349 (Distribuir): each unit's remaining quantity split across the cities in proportion to what each pays now
+    (free citizens and stock), never more than a city pays; units in order, each spending the capacity it took. A city
+    whose reading lacked the costs takes an even part of what the known ones cannot pay (the game decides, as before).
+    Returns ({city: {unit: qty}}, {unit: qty no city takes now})."""
+    plan: dict[int, dict[int, int]] = {}
+    leftover: dict[int, int] = {}
+    cities = list(capacities)
+    for uid_raw, need_raw in remaining.items():
+        uid, need = _to_int(uid_raw), _to_int(need_raw)
+        if not uid or need <= 0:
+            continue
+        # the whole of what each city pays (not capped at the need): the parts follow the real capacity
+        caps = {city: _affordable(capacities[city], uid, 10 ** 9) for city in cities}
+        known = {city: cap for city, cap in caps.items() if cap}
+        unknown = [city for city, cap in caps.items() if cap is None]
+        total = sum(known.values())
+        shares: dict[int, int] = {}
+        if total >= need:
+            exact = {city: need * cap / total for city, cap in known.items()}
+            shares = {city: int(value) for city, value in exact.items()}
+            for city in sorted(known, key=lambda c: exact[c] - shares[c], reverse=True)[:need - sum(shares.values())]:
+                shares[city] += 1
+        else:
+            shares = dict(known)
+            rest = need - total
+            for index, city in enumerate(unknown):
+                shares[city] = rest // len(unknown) + (1 if index < rest % len(unknown) else 0)
+        for city, qty in shares.items():
+            if qty <= 0:
+                continue
+            if capacities[city]:
+                _fit_order(capacities[city], {uid: qty})            # spends what this city took
+            plan.setdefault(city, {})[uid] = qty
+        given = sum(q for q in shares.values() if q > 0)
+        if need > given:
+            leftover[uid] = need - given
+    return plan, leftover
+
+
+def _lacking(capacities: dict[int, dict[str, Any] | None], order: dict) -> str:
+    """What the cities together lack for an order, by the unit costs they read: "cidadãos, enxofre" ("" if unknown)."""
+    have: dict[str, int] = {}
+    costs: dict[int, dict[str, int]] = {}
+    for capacity in capacities.values():
+        if not capacity:
+            continue
+        for key, value in capacity["budget"].items():
+            have[key] = have.get(key, 0) + max(0, value)
+        for uid, info in capacity["units"].items():
+            costs.setdefault(uid, info.get("costs") or {})
+    need: dict[str, int] = {}
+    for uid, qty in order.items():
+        for key, cost in costs.get(_to_int(uid), {}).items():
+            need[key] = need.get(key, 0) + cost * _to_int(qty)
+    return ", ".join(_COST_LABELS[key] for key in _COST_KEYS if need.get(key, 0) > have.get(key, 0))
+
+
 def _queued_by_unit(train_state: dict[str, Any] | None) -> dict[str, int]:
     out: dict[str, int] = {}
     for entry in (train_state or {}).get("training_queue") or []:
@@ -730,6 +798,9 @@ class TrainUnitsRunner(BaseRunner):
         maintain_scope = str(inputs.get("maintain_scope") or "local").strip()
         recheck_minutes = max(30, _to_int(inputs.get("recheck_minutes"), 120))
 
+        if mode == "distribute":
+            return self._distribute(jid, aid, ga_id, inputs, building_type, recheck_minutes)
+
         # Multi-city maintain: selected_custom or selected_uniform
         if mode == "maintain" and maintain_scope in ("selected_custom", "selected_uniform"):
             return self._maintain_multi_city(jid, aid, ga_id, inputs, building_type, maintain_scope, recheck_minutes)
@@ -894,6 +965,111 @@ class TrainUnitsRunner(BaseRunner):
 
         except Exception as exc:
             self.log(jid, "error", f"Treino falhou: {exc}")
+            self.save_game_client(ga_id or aid, client)
+            return RunnerResult(success=False, data={"error": str(exc)})
+
+    def _distribute(self, jid, aid, ga_id, inputs, building_type, recheck_minutes):
+        """N-349 (Distribuir): train a total across the chosen cities, each taking a part in proportion to what it
+        pays now; what no city pays yet waits and is completed on the next checks, until the total is ordered.
+        inputs: city_ids, units {unit: total}, distributed_done {unit: already ordered} (carried between runs)."""
+        total = {str(k): _to_int(v) for k, v in (inputs.get("units") or {}).items() if _to_int(v) > 0}
+        done = {str(k): _to_int(v) for k, v in (inputs.get("distributed_done") or {}).items() if _to_int(v) > 0}
+        remaining = {uid: qty - done.get(uid, 0) for uid, qty in total.items() if qty - done.get(uid, 0) > 0}
+        catalog = unit_names_by_id()
+
+        def summary(units):
+            return ", ".join(f"{catalog.get(_to_int(uid), uid)} x{qty}" for uid, qty in units.items() if _to_int(qty) > 0)
+
+        if not remaining:
+            self.log(jid, "info", f"Distribuicao concluida: {summary(total)}")
+            return RunnerResult(success=True, data={"status": "complete", "units": total})
+
+        bname = "shipyard" if building_type == "fleet" else "barracks"
+        snap = self.hub.get_snapshot(game_account_id=ga_id)
+        names: dict[int, str] = {}
+        positions: dict[int, int] = {}
+        for city in (snap or {}).get("cities") or []:
+            cid = _to_int(city.get("id"))
+            names[cid] = str(city.get("name") or cid)
+            for building in city.get("buildings") or []:
+                if str(building.get("building") or "").strip() == bname and _to_int(building.get("position")):
+                    positions[cid] = _to_int(building.get("position"))
+                    break
+        city_ids = [cid for cid in (_to_int(c) for c in inputs.get("city_ids") or []) if cid in positions]
+        if not city_ids:
+            label = "estaleiro" if building_type == "fleet" else "quartel"
+            self.log(jid, "error", f"Nenhuma das cidades escolhidas tem {label}")
+            return RunnerResult(success=False, data={"error": "no_building_found"})
+
+        creds = self.resolve_credentials(aid, inputs, game_account_id=ga_id)
+        if not creds:
+            self.log(jid, "error", "Credenciais nao encontradas")
+            return RunnerResult(success=False, data={"error": "missing_credentials"})
+        client = self.get_or_login_game_client(jid, aid, ga_id, creds)
+        try:
+            capacities: dict[int, dict[str, Any] | None] = {}
+            before: dict[int, dict[str, int]] = {}
+            offered: set[int] = set()
+            for cid in city_ids:
+                time.sleep(0.25)
+                try:
+                    state = client.fetch_barracks_state(cid, positions[cid], building_type)
+                except Exception as exc:
+                    self.log(jid, "warn", f"{names.get(cid, cid)}: {bname} nao lido -- fica fora desta rodada ({exc})")
+                    continue
+                capacities[cid] = _training_capacity(state)
+                before[cid] = _queued_by_unit(state)
+                offered.update(_to_int(u.get("unit_id")) for u in state.get("units") or [] if u.get("unit_id"))
+
+            unavailable = {uid: qty for uid, qty in remaining.items() if offered and _to_int(uid) not in offered}
+            if unavailable:
+                # no city offers the unit (not researched / not built here): waiting would never complete it
+                self.log(jid, "error", f"Nenhuma cidade escolhida oferece {summary(unavailable)} -- fica fora da distribuicao")
+                for uid in unavailable:
+                    remaining.pop(uid, None)
+                    total.pop(uid, None)
+            if not remaining:
+                self.save_game_client(ga_id or aid, client)
+                return RunnerResult(success=False, data={"error": "units_unavailable", "units": unavailable})
+
+            plan, leftover = _split_by_capacity(remaining, capacities)
+            for cid, order in plan.items():
+                time.sleep(0.25)
+                try:
+                    client.train_units(cid, positions[cid], order, building_type)
+                    after = client.fetch_barracks_state(cid, positions[cid], building_type)
+                    refused = _not_queued(before.get(cid, {}), _queued_by_unit(after), order)
+                except Exception as exc:
+                    self.log(jid, "warn", f"{names.get(cid, cid)}: treino nao enviado -- {exc}")
+                    continue
+                accepted = {uid: qty - refused.get(uid, 0) for uid, qty in order.items() if qty - refused.get(uid, 0) > 0}
+                for uid, qty in accepted.items():
+                    done[str(uid)] = done.get(str(uid), 0) + qty
+                if accepted:
+                    self.log(jid, "info", f"{names.get(cid, cid)}: treinando {summary(accepted)}")
+                if refused:
+                    self.log(jid, "warn", f"{names.get(cid, cid)}: o jogo nao aceitou {summary(refused)} -- tenta de novo na proxima verificacao")
+            self.save_game_client(ga_id or aid, client)
+
+            missing = {uid: qty - done.get(uid, 0) for uid, qty in total.items() if qty - done.get(uid, 0) > 0}
+            progress = {uid: done.get(uid, 0) for uid in total}
+            next_inputs = {**inputs, "units": total, "distributed_done": progress}
+            if not missing:
+                self.log(jid, "info", f"Distribuicao concluida: {summary(total)}")
+                return RunnerResult(success=True, data={"status": "complete", "units": total})
+            lack = _lacking(capacities, leftover) if leftover else ""
+            self.log(jid, "info", f"Faltam {summary(missing)}" + (f" (falta {lack})" if lack else "")
+                     + f" -- completa na proxima verificacao, em {recheck_minutes} min")
+            return RunnerResult(
+                success=True,
+                reschedule_seconds=recheck_minutes * 60,
+                reschedule_inputs=next_inputs,
+                data={"status": "waiting_resources", "done": progress, "missing": missing},
+            )
+        except LoginCooldownActive:
+            raise
+        except Exception as exc:
+            self.log(jid, "error", f"Distribuicao falhou: {exc}")
             self.save_game_client(ga_id or aid, client)
             return RunnerResult(success=False, data={"error": str(exc)})
 

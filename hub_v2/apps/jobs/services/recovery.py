@@ -121,8 +121,8 @@ def _job_loops(action_code: int, inputs: dict) -> bool:
     if not ACTION_CATALOG.get(int(action_code), {}).get("recurring"):
         return False
     if int(action_code) == 1005:
-        # Treinar agora / Distribuir run once; only Manter efetivo loops
-        return str(inputs.get("mode") or "once") == "maintain"
+        # Treinar agora runs once; Manter efetivo loops, and Distribuir (N-349) until its total is ordered
+        return str(inputs.get("mode") or "once") in ("maintain", "distribute")
     if int(action_code) == 3:
         return bool(inputs.get("loop_enabled"))
     return True

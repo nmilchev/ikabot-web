@@ -66,6 +66,7 @@ class TrainingRequestTests(_TrainingSetup):
         self.assertEqual(troops["city_ids"], ["1", "3"])
 
     def test_distribute_splits_evenly_across_the_chosen_cities_that_train(self):
+        # an agent before 0.6.17 (no version here) keeps the even split, one job per city
         self._submit(mode="distribute", city_ids=["1", "2", "3"], **{f"units_{HOPLITE}": "7", f"units_{TRIREME}": "3"})
         jobs = self._jobs()
         troops = [(i["city_id"], i["units"]) for _, i in jobs if i["building_type"] == "troops"]
@@ -74,6 +75,22 @@ class TrainingRequestTests(_TrainingSetup):
         self.assertEqual(fleet, [("1", {TRIREME: 3})])                          # only "Porto" has a shipyard
         self.assertTrue(all(i["mode"] == "once" for _, i in jobs))
         self.assertEqual(len({job.workflow_id for job, _ in jobs}), 1)
+
+    def test_distribute_is_one_job_per_kind_for_an_agent_that_splits_by_what_each_city_pays(self):
+        """N-349: from agent 0.6.17 the agent splits the total by what each city pays and completes the rest."""
+        Node.objects.filter(pk=self.node.pk).update(agent_version="0.6.17")
+        self._submit(mode="distribute", city_ids=["1", "2", "3"], **{f"units_{HOPLITE}": "1000", f"units_{TRIREME}": "3"})
+        jobs = self._jobs()
+        self.assertEqual([(i["building_type"], i["mode"], i["city_ids"], i["units"]) for _, i in jobs],
+                         [("troops", "distribute", ["1", "2"], {HOPLITE: 1000}),     # "Vila" has no barracks
+                          ("fleet", "distribute", ["1"], {TRIREME: 3})])
+        self.assertTrue(all(i["distributed_done"] == {} and "city_id" not in i for _, i in jobs))
+        self.assertEqual(len({job.workflow_id for job, _ in jobs}), 1)
+
+    def test_the_form_says_what_distribuir_does(self):
+        html = self.client.get("/jobs/new/form/", {"ga": str(self.ga.pk), "action": "1005"}).content.decode()
+        self.assertIn("pelo que cada uma paga agora", html)
+        self.assertNotIn("conforme população e recursos disponíveis", html)
 
     def test_resume_restarts_troops_and_fleet(self):
         self._submit(mode="maintain", maintain_scope="selected_uniform", city_ids=["1"],

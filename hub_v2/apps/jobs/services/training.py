@@ -126,6 +126,40 @@ def distribute_parts(part: dict, cities: list[dict]) -> list[dict]:
     return jobs
 
 
+# N-349: from this agent on, Distribuir is one job per kind that splits by what each city pays and completes the rest
+DISTRIBUTE_AGENT_VERSION = (0, 6, 17)
+
+
+def _version(raw) -> tuple[int, ...]:
+    parts = []
+    for piece in str(raw or "").strip().lstrip("v").split("."):
+        digits = "".join(ch for ch in piece if ch.isdigit())
+        if not digits:
+            break
+        parts.append(int(digits))
+    return tuple(parts)
+
+
+def agent_distributes(ga) -> bool:
+    node = getattr(getattr(ga, "account", None), "node", None)
+    return _version(getattr(node, "agent_version", "")) >= DISTRIBUTE_AGENT_VERSION
+
+
+def distribute_part(part: dict, cities: list[dict]) -> dict | None:
+    """N-349 Distribuir: one job for the kind with the chosen cities that have the building and the totals; the agent
+    splits them by what each city pays now and completes what is left on the next checks."""
+    building = "has_shipyard" if part.get("building_type") == "fleet" else "has_barracks"
+    able = {str(city.get("id")) for city in cities if city.get(building)}
+    picked = [str(c) for c in (part.get("city_ids") or [])]
+    chosen = [c for c in picked if c in able] if picked else sorted(able)
+    units = {str(uid): int(qty or 0) for uid, qty in (part.get("units") or {}).items() if int(qty or 0) > 0}
+    if not chosen or not units:
+        return None
+    job = {k: v for k, v in part.items() if k not in ("consolidate_city_id", "city_id")}
+    job.update({"mode": "distribute", "city_ids": chosen, "units": units, "position": 0, "distributed_done": {}})
+    return job
+
+
 PRESET_CITY_RULES = ("all", "training")
 
 
@@ -148,7 +182,13 @@ def create_training_jobs(ga, inputs: dict, cities: list[dict] | None = None, *, 
     for part in split_by_kind(inputs):
         part = apply_city_rule(part, cities or [])
         if part.get("mode") == "distribute":
-            jobs.extend(distribute_parts(part, cities or []))
+            if agent_distributes(ga):
+                job = distribute_part(part, cities or [])
+                if job:
+                    jobs.append(job)
+            else:
+                # an agent before 0.6.17 does not know the mode: the even split of before, one job per city
+                jobs.extend(distribute_parts(part, cities or []))
         else:
             jobs.append(part)
     first = None
