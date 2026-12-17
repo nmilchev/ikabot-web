@@ -50,6 +50,14 @@ def _internal_purpose(order) -> str:
     return (order.reason_detail or "")[:120]
 
 
+def _order_purpose(order: PublicMarketOrder) -> str:
+    """The order's reason; orders saved before the building was recorded kept only the city names."""
+    purpose = (order.purpose or "").strip()
+    if purpose and " Lv " not in purpose and not purpose.startswith("obras em "):
+        return f"obras em {purpose}"
+    return purpose
+
+
 # ---- trips at sea -----------------------------------------------------------------------------------------------
 def trip_view(purchase: PublicMarketPurchase, now=None) -> dict:
     """Where the ships of a purchase are: going to the seller with the gold (first half of the trip) or coming back
@@ -86,8 +94,11 @@ def at_sea(now=None) -> list[dict]:
         cards.append({
             "kind": "geral", "pk": order.pk, "resource": order.resource_idx, "icon": ICON.get(order.resource_idx),
             "title": f"{LABEL.get(order.resource_idx, '')} para {order.buyer_city_name}", "account": _ga_name(order.game_account),
-            "purpose": order.purpose, "done": order.amount_delivered, "total": order.amount_target,
+            "purpose": _order_purpose(order), "done": order.amount_delivered, "total": order.amount_target,
             "pct": min(100, int(order.amount_delivered * 100 / order.amount_target)) if order.amount_target else 0,
+            # bought but still on the way back: shown apart, it only counts as delivered when it lands
+            "sea": max(0, order.amount_bought - order.amount_delivered),
+            "bought_pct": min(100, int(order.amount_bought * 100 / order.amount_target)) if order.amount_target else 0,
             "trips": trips, "buyer_city": order.buyer_city_name, "account_name": _ga_name(order.game_account),
             "next": trips[0]["eta_seconds"] if trips else None,
         })
@@ -99,7 +110,7 @@ def at_sea(now=None) -> list[dict]:
             "kind": "interno", "pk": order.pk, "resource": order.resource_idx, "icon": ICON.get(order.resource_idx),
             "title": f"{LABEL.get(order.resource_idx, '')} entre as contas", "account": _ga_name(order.buyer_game_account),
             "purpose": _internal_purpose(order), "done": done, "total": total,
-            "pct": min(100, int(done * 100 / total)) if total else 0, "trips": [],
+            "pct": min(100, int(done * 100 / total)) if total else 0, "sea": 0, "bought_pct": 0, "trips": [],
             "seller": _ga_name(order.seller_game_account), "status_label": order.get_status_display(), "next": None,
         })
     cards.sort(key=lambda c: (c["next"] is None, c["next"] or 0))
@@ -185,8 +196,9 @@ def _public_entry(order: PublicMarketOrder) -> dict:
         state = order.status if order.status in STATE_LABELS else "done"
     return {"kind": "geral", "key": f"geral:{order.pk}", "date": order.created_at, "account": _ga_name(order.game_account),
             "resource": order.resource_idx, "icon": ICON.get(order.resource_idx),
-            "title": f"{LABEL.get(order.resource_idx, '')} para {order.buyer_city_name}", "purpose": order.purpose,
+            "title": f"{LABEL.get(order.resource_idx, '')} para {order.buyer_city_name}", "purpose": _order_purpose(order),
             "amount": order.amount_target, "delivered": order.amount_delivered, "gold": order.gold_spent,
+            "sea": max(0, order.amount_bought - order.amount_delivered) if order.status == "open" else 0,
             "state": state, "state_label": STATE_LABELS[state], "reason": order.reason}
 
 
@@ -199,7 +211,7 @@ def _internal_entry(order: InternalMarketOrder) -> dict:
             "account": _ga_name(order.buyer_game_account), "resource": order.resource_idx, "icon": ICON.get(order.resource_idx),
             "title": f"{LABEL.get(order.resource_idx, '')} de {_ga_name(order.seller_game_account) or 'outra conta'}",
             "purpose": _internal_purpose(order), "amount": _int(order.amount),
-            "delivered": amount, "gold": amount * _int(order.unit_price), "state": state,
+            "delivered": amount, "gold": amount * _int(order.unit_price), "state": state, "sea": 0,
             "state_label": STATE_LABELS[state], "reason": (order.result_note or "")[:140]}
 
 

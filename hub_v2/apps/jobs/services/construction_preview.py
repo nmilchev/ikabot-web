@@ -371,11 +371,11 @@ def _city_reducer_levels(city: dict[str, Any]) -> tuple[dict[str, int], int]:
 
 
 def _cost_after_reduction(base: int, research_reduction: int, building_reduction: int) -> int:
+    """N-357: the game truncates the discounted cost (Esconderijo 34: 72.324 x 0,46 = 33.269,04 -> 33.269 and
+    35.141 x 0,46 = 16.164,86 -> 16.164); in whole numbers so an exact value never loses 1 to a float."""
     if base <= 0:
         return 0
-    reduced = base * (1 - (research_reduction / 100.0))
-    reduced -= base * (building_reduction / 100.0)
-    return max(0, int(math.ceil(reduced)))
+    return max(0, int(base) * (100 - int(research_reduction) - int(building_reduction)) // 100)
 
 
 def _adjusted_time(

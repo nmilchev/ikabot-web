@@ -134,3 +134,13 @@ class MarketHomeTests(TestCase):
         self.assertEqual(titles, ["Pedido pelo plano", "Comprado de Soul Split · viagem 1", "Comprado de Soul Split · viagem 2",
                                   "Indo com o ouro · viagem 2", "Voltando carregado · viagem 1"])
 
+    def test_what_was_bought_and_is_still_coming_is_shown_apart_from_what_arrived(self):
+        page = self._page(reverse("market:dashboard"))
+        self.assertIn("/ 8.000 entregue", page)
+        self.assertIn("3.000</b> comprado, a caminho", page)
+
+    def test_an_old_reason_with_only_the_cities_says_what_they_are(self):
+        self.order.purpose = "Hades, Ártemis e Afrodite"
+        self.order.save()
+        self.assertIn("obras em Hades, Ártemis e Afrodite", self._page(reverse("market:dashboard")))
+

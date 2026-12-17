@@ -222,3 +222,13 @@ class PublicMarketOrderTests(TestCase):
         ]})
         self.assertEqual([m["target"] for m in outgoing()["others"]], ["Alvo"])
 
+    def test_no_order_while_the_gold_is_inside_the_reserve_but_an_open_one_can_still_be_joined(self):
+        opened = self._order()                                   # gold 900.000, no reserve: opens
+        self.assertTrue(opened["created"])
+        GameAccount.objects.filter(pk=self.ga.pk).update(market_min_gold=5_000_000)
+        joined = self._order(target_city_id=12, resource_idx=0)   # Ilha has its own Branch Office: would be a new order
+        self.assertEqual((joined["ok"], joined["error"]), (False, "no_gold"))
+        self.assertIn("dentro da Res. Ouro de 5.000.000", joined["detail"])
+        self.assertTrue(self._order(target_city_id=11, resource_idx=0)["ok"])   # same Branch Office as the open one
+        self.assertEqual(PublicMarketOrder.objects.count(), 1)
+

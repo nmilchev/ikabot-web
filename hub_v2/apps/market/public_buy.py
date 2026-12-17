@@ -103,7 +103,7 @@ def _purpose_text(targets: list[dict]) -> str:
     parts = []
     for purpose, cities in groups.items():
         names = cities[0] if len(cities) == 1 else ", ".join(cities[:-1]) + " e " + cities[-1]
-        parts.append(f"{purpose} em {names}" if purpose else names)
+        parts.append(f"{purpose} em {names}" if purpose else f"obras em {names}")
     return "; ".join(parts)[:255]
 
 
@@ -117,7 +117,7 @@ def create_order(ga: GameAccount, *, target_city_id: int, resource_idx: int, amo
     Returns {ok, created, joined, order_id, status} or {ok: False, error}."""
     from apps.jobs.services.workflows import create_job_with_workflow
 
-    from .services import _city_name, find_buyer_branchoffice
+    from .services import _city_name, buyer_market_gold_position, find_buyer_branchoffice
 
     if not ga.open_for_public_market:
         return {"ok": False, "error": "closed"}
@@ -150,6 +150,12 @@ def create_order(ga: GameAccount, *, target_city_id: int, resource_idx: int, amo
             active.save(update_fields=["targets", "amount_needed", "amount_target", "purpose", "updated_at"])
             return {"ok": True, "created": False, "joined": mine is None, "order_id": str(active.pk),
                     "status": active.status, "amount_target": active.amount_target}
+    # no order while every coin is inside the gold reserve: the job would only stop at once (IronBEER opened one every
+    # plan check, each stopped with "ouro na reserva"); joining an open order above is still fine
+    position = buyer_market_gold_position(ga)
+    if position["current"] - position["reserved"] - position["minimum"] <= 0:
+        return {"ok": False, "error": "no_gold",
+                "detail": f"ouro {position['current']:,} dentro da Res. Ouro de {position['minimum']:,}".replace(",", ".")}
     recent = (PublicMarketOrder._base_manager.filter(status__in=("stopped", "failed"), **key,
                                                      finished_at__gte=timezone.now() - STOPPED_COOLDOWN)
               .order_by("-finished_at").first())
