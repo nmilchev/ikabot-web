@@ -1,0 +1,7 @@
+# N-358: versions still running somewhere -- the Docker Hub cleanup never deletes these (repository:tag).
+# Add a line when an agent/supervisor stays on an older version; remove it once that node is updated.
+blackoneal/ikabot-web-agent:v0.6.15
+blackoneal/ikabot-web-agent:v0.1.190
+blackoneal/ikabot-web-agent:v0.1.195
+blackoneal/ikabot-web-supervisor:v0.5.0
+blackoneal/ikabot-web-supervisor:v0.4.1

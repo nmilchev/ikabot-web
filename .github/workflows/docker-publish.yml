@@ -231,6 +231,35 @@ jobs:
           cache-from: type=gha,scope=${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
 
+  dockerhub-cleanup:
+    # N-358: after each publish keep only the newest 20 vX.Y.Z tags per image, plus the versions still running
+    # somewhere (.github/dockerhub-keep.txt). Needs a Docker Hub token with delete scope; continue-on-error so a
+    # scope mismatch never fails the run -- the images are already published when this starts.
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run cleanup tests
+        run: python .github/scripts/test_dockerhub_cleanup.py -v
+
+      - name: Keep the newest 20 versions
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: python .github/scripts/dockerhub_cleanup.py --execute --keep-last 20 --keep-file .github/dockerhub-keep.txt
+
   dockerhub-description:
     # N-79: keep each Docker Hub repository's description/readme in sync with
     # the repo automatically — a published image with no description is what

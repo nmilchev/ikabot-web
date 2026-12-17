@@ -58,5 +58,36 @@ class ClassifyTests(unittest.TestCase):
         )
 
 
+class KeepLastTests(unittest.TestCase):
+    """N-358: only the newest N versions stay, plus the ones still running somewhere."""
+
+    def test_keeps_the_newest_by_version_not_by_text(self):
+        tags = {"latest", "v0.28.9", "v0.28.10", "v0.28.11", "v0.27.99"}
+        keep, delete = dockerhub_cleanup.classify(tags, keep_last=2)
+        self.assertEqual(keep, {"latest", "v0.28.11", "v0.28.10"})
+        self.assertEqual(delete, {"v0.28.9", "v0.27.99"})
+
+    def test_a_version_in_use_is_never_deleted(self):
+        keep, delete = dockerhub_cleanup.classify({"latest", "v0.6.19", "v0.6.18", "v0.1.190"}, keep_last=1, keep_extra={"v0.1.190"})
+        self.assertEqual(keep, {"latest", "v0.6.19", "v0.1.190"})
+        self.assertEqual(delete, {"v0.6.18"})
+
+    def test_unknown_names_and_lone_bare_versions_still_stay(self):
+        keep, delete = dockerhub_cleanup.classify({"latest", "eec97f2x", "0.1.0", "v0.2.0", "v0.1.9"}, keep_last=1)
+        self.assertEqual(delete, {"v0.1.9"})
+        self.assertIn("eec97f2x", keep)
+        self.assertIn("0.1.0", keep)
+
+    def test_keep_file_lines(self):
+        import tempfile, os
+        with tempfile.NamedTemporaryFile("w", delete=False, suffix=".txt", encoding="utf-8") as handle:
+            handle.write("# em uso\nblackoneal/ikabot-web-agent:v0.6.15  # srv\n\nblackoneal/ikabot-web-supervisor:v0.4.1\n")
+        try:
+            self.assertEqual(dockerhub_cleanup.read_keep_file(handle.name),
+                             {"blackoneal/ikabot-web-agent": {"v0.6.15"}, "blackoneal/ikabot-web-supervisor": {"v0.4.1"}})
+        finally:
+            os.unlink(handle.name)
+
+
 if __name__ == "__main__":
     unittest.main()

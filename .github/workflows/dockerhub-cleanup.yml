@@ -14,6 +14,10 @@ on:
         description: "Actually delete tags (unchecked = dry run, only prints what would be deleted)"
         type: boolean
         default: false
+      keep_last:
+        description: "Keep only the newest N vX.Y.Z tags per image (empty = keep every version) - N-358"
+        type: string
+        default: "20"
 
 jobs:
   cleanup:
@@ -38,8 +42,7 @@ jobs:
           DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
           DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
         run: |
-          if [[ "${{ inputs.execute }}" == "true" ]]; then
-            python .github/scripts/dockerhub_cleanup.py --execute
-          else
-            python .github/scripts/dockerhub_cleanup.py
-          fi
+          args=(--keep-file .github/dockerhub-keep.txt)
+          if [[ -n "${{ inputs.keep_last }}" ]]; then args+=(--keep-last "${{ inputs.keep_last }}"); fi
+          if [[ "${{ inputs.execute }}" == "true" ]]; then args+=(--execute); fi
+          python .github/scripts/dockerhub_cleanup.py "${args[@]}"

@@ -89,15 +89,26 @@ def delete_tag(repository: str, tag: str, token: str) -> None:
         )
 
 
-def classify(tag_names: set[str]) -> tuple[set[str], set[str]]:
+def _version_key(name: str) -> tuple[int, int, int]:
+    found = VERSION_RE.fullmatch(name)
+    return tuple(int(part) for part in found.groups()) if found else (-1, -1, -1)
+
+
+def classify(tag_names: set[str], keep_last: int | None = None, keep_extra: set[str] | None = None) -> tuple[set[str], set[str]]:
     """Return (keep, delete) tag names.
 
-    Keep: "latest" and every "vX.Y.Z" version tag.
+    Keep: "latest" and every "vX.Y.Z" version tag -- or, with keep_last (N-358), only the newest keep_last
+    "vX.Y.Z" tags plus the ones in keep_extra (versions still running somewhere).
     Delete: "sha-*" tags, and bare "X.Y.Z" tags whose "vX.Y.Z" twin is
     also present (the exact-duplicate case) — a bare version tag with
     no "v"-prefixed twin is left alone, since we can't tell whether
     something external still depends on that exact name.
     """
+    keep_extra = keep_extra or set()
+    newest: set[str] = set()
+    if keep_last is not None:
+        versions = sorted((n for n in tag_names if n.startswith("v") and VERSION_RE.fullmatch(n)), key=_version_key, reverse=True)
+        newest = set(versions[:max(0, keep_last)])
     keep: set[str] = set()
     delete: set[str] = set()
     for name in tag_names:
@@ -106,7 +117,10 @@ def classify(tag_names: set[str]) -> tuple[set[str], set[str]]:
         elif name.startswith("sha-"):
             delete.add(name)
         elif name.startswith("v") and VERSION_RE.fullmatch(name):
-            keep.add(name)
+            if keep_last is None or name in newest or name in keep_extra:
+                keep.add(name)
+            else:
+                delete.add(name)
         elif VERSION_RE.fullmatch(name):
             if f"v{name}" in tag_names:
                 delete.add(name)
@@ -117,11 +131,27 @@ def classify(tag_names: set[str]) -> tuple[set[str], set[str]]:
     return keep, delete
 
 
+def read_keep_file(path: str) -> dict[str, set[str]]:
+    """'repository:tag' per line ('#' comments): versions still running somewhere, never deleted."""
+    keep: dict[str, set[str]] = {}
+    if not path or not os.path.exists(path):
+        return keep
+    with open(path, encoding="utf-8") as handle:
+        for line in handle:
+            line = line.split("#", 1)[0].strip()
+            if ":" in line:
+                repository, tag = line.rsplit(":", 1)
+                keep.setdefault(repository.strip(), set()).add(tag.strip())
+    return keep
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--execute", action="store_true", help="Actually delete (default: dry run)")
     parser.add_argument("--repository", action="append", dest="repositories", help="Limit to one repo (repeatable)")
     parser.add_argument("--sleep", type=float, default=0.3, help="Seconds between delete calls (rate-limit friendly)")
+    parser.add_argument("--keep-last", type=int, default=None, help="Keep only the newest N vX.Y.Z tags per repo (N-358)")
+    parser.add_argument("--keep-file", default="", help="File of repository:tag lines never deleted (versions in use)")
     args = parser.parse_args()
 
     username = os.environ.get("DOCKERHUB_USERNAME", "")
@@ -132,13 +162,14 @@ def main() -> int:
     token = login(username, password)
 
     repos = args.repositories or REPOSITORIES
+    in_use = read_keep_file(args.keep_file)
     grand_total_kept = 0
     grand_total_deleted = 0
 
     for repository in repos:
         tags = list_tags(repository, token)
         tag_names = {t["name"] for t in tags}
-        keep, delete = classify(tag_names)
+        keep, delete = classify(tag_names, args.keep_last, in_use.get(repository))
 
         print(f"\n=== {repository} ===")
         print(f"total tags: {len(tag_names)} | keep: {len(keep)} | delete: {len(delete)}")
