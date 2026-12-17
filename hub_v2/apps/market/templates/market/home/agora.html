@@ -1,5 +1,5 @@
 {% load static hub_tags humanize %}
-<div id="mk-agora" hx-get="{% url 'market:dashboard' %}" hx-trigger="every 60s, market-order-created from:window" hx-select="#mk-agora" hx-target="#mk-agora" hx-swap="outerHTML" hx-push-url="false">
+<div id="mk-agora" hx-get="{% url 'market:dashboard' %}" hx-trigger="every 60s, market-order-created from:window, market-attention-changed from:body" hx-select="#mk-agora" hx-target="#mk-agora" hx-swap="outerHTML" hx-push-url="false">
   <div class="mk-kpis">
     <a class="mk-kpi" href="#no-mar"><img src="{% static 'game/units/barco_mercante.png' %}" alt=""><div><b class="num">{{ kpis.trips }}</b><span>viagens no mar</span></div></a>
     <a class="mk-kpi" href="#no-mar"><img src="{% static 'game/resources/icon_time.png' %}" alt=""><div><b class="num">{{ kpis.next_hour }}</b><span>chegam na próxima hora</span></div></a>
@@ -55,7 +55,9 @@
         <div class="mk-panel">
           {% for item in attention %}
           <div class="mk-q"><div class="mk-q-ic {{ item.tone }}"><i class="bi {{ item.icon }}"></i></div>
-            <div><b>{{ item.title }}</b><p>{{ item.reason }}</p><a href="{{ item.link }}">{{ item.action }}</a></div></div>
+            <div><b>{{ item.title }}</b><p>{{ item.reason }}</p>
+              <div style="display:flex;gap:14px;align-items:center"><a href="{{ item.link }}">{{ item.action }}</a>
+                <button type="button" class="mk-sw" style="color:var(--ik-good)" hx-post="{{ item.resolve }}" hx-swap="none" hx-push-url="false"><i class="bi bi-check2"></i> Resolvido</button></div></div></div>
           {% empty %}
           <div class="mk-empty"><i class="bi bi-check2-circle" style="font-size:20px;color:var(--ik-good)"></i><br>Nada parado.</div>
           {% endfor %}

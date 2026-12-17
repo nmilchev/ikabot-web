@@ -21,6 +21,7 @@
             {% if order.status == 'open' %}<span class="badge badge-info">{{ order.get_status_display }}</span>
             {% elif order.status == 'done' %}<span class="badge badge-success">{{ order.get_status_display }}</span>
             {% elif order.status == 'failed' %}<span class="badge badge-danger">{{ order.get_status_display }}</span>
+            {% elif order.status == 'stopped' %}<span class="badge badge-secondary" title="Terminou sem comprar o resto; nada a fazer">Encerrada</span>
             {% else %}<span class="badge badge-secondary">{{ order.get_status_display }}</span>{% endif %}
           </div>
           <div class="text-[11px] text-muted">

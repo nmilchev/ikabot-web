@@ -245,7 +245,7 @@ class MarketHomeView(LoginRequiredMixin, TemplateView):
             ctx["state_links"] = [
                 {"key": key, "label": label, "count": ctx["counts"].get(key, 0),
                  "url": "?" + urlencode({"tab": "historico", **{k: v for k, v in base.items() if k != "state"}, **({"state": key} if key else {})})}
-                for key, label in (("", "Tudo"), ("sea", "Em andamento"), ("done", "Concluídas"), ("stopped", "Paradas"), ("failed", "Falharam"))
+                for key, label in (("", "Tudo"), ("sea", "Em andamento"), ("done", "Concluídas"), ("stopped", "Encerradas"), ("failed", "Falharam"))
             ]
         elif tab == "ofertas":
             from django.core.paginator import Paginator
@@ -302,6 +302,26 @@ class PublicMarketView(MarketHomeView):
     """GET /market/general/ -- the market page on the Ofertas tab (N-84, N-355)."""
 
     default_tab = "ofertas"
+
+
+class MarketAttentionResolveView(LoginRequiredMixin, View):
+    """POST /market/attention/<geral|interno>/<id>/resolve/ -- "Resolvido": the failure leaves "Precisa de você"."""
+
+    def post(self, request, kind, pk):
+        from .models import PublicMarketOrder
+
+        model = {"geral": PublicMarketOrder, "interno": InternalMarketOrder}.get(kind)
+        if model is None:
+            return HttpResponse(status=404)
+        order = get_object_or_404(model, pk=pk)
+        if order.attention_cleared_at is None:
+            order.attention_cleared_at = timezone.now()
+            order.attention_cleared_by = (request.user.get_full_name() or request.user.get_username())[:150]
+            order.save(update_fields=["attention_cleared_at", "attention_cleared_by", "updated_at"])
+        resp = HttpResponse(status=200)
+        resp["HX-Trigger"] = json.dumps({"toast": {"type": "success", "message": "Marcado como resolvido."},
+                                         "market-attention-changed": True})
+        return resp
 
 
 class MarketStoryView(LoginRequiredMixin, TemplateView):

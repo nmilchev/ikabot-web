@@ -10,6 +10,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from django.core.paginator import Paginator
+from django.urls import reverse
 from django.utils import timezone
 
 from apps.accounts.models import GameAccount
@@ -137,32 +138,28 @@ def kpis(cards: list[dict], attention: list[dict], now=None) -> dict:
 
 
 def needs_you(now=None) -> list[dict]:
-    """What stopped or failed in the last day, the latest per account and resource, with what to do about it."""
+    """What failed in the last day, the latest per account and resource. An order that ended without buying (no free
+    gold, no offer, price above the limit) is not here: nothing to do about it, it is "encerrada" in the history."""
     now = now or timezone.now()
     day = now - timedelta(hours=24)
     seen, items = set(), []
-    for order in (PublicMarketOrder.objects.filter(status__in=("stopped", "failed"), finished_at__gte=day)
+    for order in (PublicMarketOrder.objects.filter(status="failed", finished_at__gte=day, attention_cleared_at=None)
                   .select_related("game_account").order_by("-finished_at")):
         key = (order.game_account_id, order.resource_idx)
         if key in seen:
             continue
         seen.add(key)
-        reason = order.reason or ""
-        if "reserva" in reason or "ouro" in reason:
-            action, link, icon = "Ajustar Res. Ouro", "?tab=contas", "bi-coin"
-        elif "oferta" in reason:
-            action, link, icon = "Ver ofertas", f"?tab=ofertas&resource={order.resource_idx}", "bi-search"
-        else:
-            action, link, icon = "Ver compra", f"?tab=historico&open=geral:{order.pk}", "bi-exclamation-triangle"
-        items.append({"title": f"{_ga_name(order.game_account)} parou de comprar {LABEL.get(order.resource_idx, '').lower()}",
-                      "reason": reason, "action": action, "link": link, "icon": icon,
-                      "tone": "warn" if order.status == "stopped" else "bad", "when": order.finished_at})
-    for order in (InternalMarketOrder.objects.filter(status="failed", updated_at__gte=day)
+        items.append({"title": f"Compra de {LABEL.get(order.resource_idx, '').lower()} de {_ga_name(order.game_account)} falhou",
+                      "reason": order.reason or "", "action": "Ver compra", "link": f"?tab=historico&open=geral:{order.pk}",
+                      "icon": "bi-exclamation-triangle", "tone": "bad", "when": order.finished_at,
+                      "resolve": reverse("market:attention-resolve", args=["geral", order.pk])})
+    for order in (InternalMarketOrder.objects.filter(status="failed", updated_at__gte=day, attention_cleared_at=None)
                   .select_related("buyer_game_account").order_by("-updated_at")[:5]):
         items.append({"title": f"Compra de {LABEL.get(order.resource_idx, '').lower()} entre as contas falhou",
                       "reason": (order.result_note or "")[:140] or _ga_name(order.buyer_game_account),
                       "action": "Ver compra", "link": f"?tab=historico&open=interno:{order.pk}",
-                      "icon": "bi-exclamation-triangle", "tone": "bad", "when": order.updated_at})
+                      "icon": "bi-exclamation-triangle", "tone": "bad", "when": order.updated_at,
+                      "resolve": reverse("market:attention-resolve", args=["interno", order.pk])})
     items.sort(key=lambda i: i["when"], reverse=True)
     return items
 
@@ -184,7 +181,7 @@ def arrived_today(now=None) -> list[dict]:
 
 
 # ---- history ----------------------------------------------------------------------------------------------------
-STATE_LABELS = {"sea": "no mar", "buying": "comprando", "done": "concluída", "stopped": "parada", "failed": "falhou",
+STATE_LABELS = {"sea": "no mar", "buying": "comprando", "done": "concluída", "stopped": "encerrada", "failed": "falhou",
                 "cancelled": "cancelada"}
 
 
@@ -280,12 +277,14 @@ def order_story(key: str) -> dict | None:
             else:
                 steps.append({"tone": "bad", "title": f"Viagem não confirmada{tag}", "text": p.note, "when": p.delivered_at})
         if order.status != "open":
-            steps.append({"tone": "bad" if order.status == "failed" else ("warn" if order.status == "stopped" else "done"),
-                          "title": {"done": "Concluída", "stopped": "Parada", "failed": "Falhou",
+            steps.append({"tone": "bad" if order.status == "failed" else ("end" if order.status == "stopped" else "done"),
+                          "title": {"done": "Concluída", "stopped": "Encerrada", "failed": "Falhou",
                                     "cancelled": "Cancelada"}.get(order.status, order.status),
                           "text": order.reason, "when": order.finished_at})
         far = now + timedelta(days=3650)
         steps[1:] = sorted(steps[1:], key=lambda step: (bool(step.get("eta")), step["when"] or far))   # the request stays first
+        if order.attention_cleared_at:
+            steps.append({"tone": "done", "title": "Marcada como resolvida", "text": order.attention_cleared_by, "when": order.attention_cleared_at})
         avg = round(order.gold_spent / order.amount_bought, 1) if order.amount_bought else None
         return {**entry, "steps": steps, "price": avg, "where": "mercado geral"}
     if kind == "interno":
@@ -301,6 +300,8 @@ def order_story(key: str) -> dict | None:
         final = {"completed": ("done", "Concluída"), "failed": ("bad", "Falhou"), "canceled": ("warn", "Cancelada")}
         tone, title = final.get(order.status, ("now", order.get_status_display()))
         steps.append({"tone": tone, "title": title, "text": entry["reason"], "when": order.updated_at})
+        if order.attention_cleared_at:
+            steps.append({"tone": "done", "title": "Marcada como resolvida", "text": order.attention_cleared_by, "when": order.attention_cleared_at})
         return {**entry, "steps": steps, "price": order.unit_price, "where": "entre as contas", "pk": order.pk}
     return None
 

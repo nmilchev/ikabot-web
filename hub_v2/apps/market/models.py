@@ -112,6 +112,9 @@ class InternalMarketOrder(UUIDTimestampModel):
     production_eta_seconds = models.IntegerField(null=True, blank=True)
     missing_resource_keys = models.CharField(max_length=128, blank=True, default="")
     result_note = models.TextField(blank=True, default="")
+    # N-355: "Resolvido" on Mercado > Agora -- someone saw the failure; it leaves "Precisa de você"
+    attention_cleared_at = models.DateTimeField(null=True, blank=True)
+    attention_cleared_by = models.CharField(max_length=150, blank=True, default="")
 
     class Meta:
         ordering = ["-created_at"]
@@ -442,6 +445,8 @@ class PublicMarketOrder(UUIDTimestampModel):
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="open")
     reason = models.CharField(max_length=255, blank=True, default="")
     finished_at = models.DateTimeField(null=True, blank=True)
+    attention_cleared_at = models.DateTimeField(null=True, blank=True)
+    attention_cleared_by = models.CharField(max_length=150, blank=True, default="")
 
     class Meta:
         ordering = ["-created_at"]

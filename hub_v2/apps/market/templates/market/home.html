@@ -48,10 +48,10 @@
   .mk-tag.geral { background:rgba(79,134,185,.13); color:var(--ik-sea-dark); }
   .mk-tag.interno { background:rgba(166,124,46,.14); color:var(--ik-gold-dark); }
   .mk-tag.ok, .mk-tag.done { background:rgba(95,140,78,.14); color:#4b7a3c; }
-  .mk-tag.warn, .mk-tag.stopped { background:rgba(170,122,28,.14); color:var(--ik-warn); }
+  .mk-tag.warn { background:rgba(170,122,28,.14); color:var(--ik-warn); }
   .mk-tag.bad, .mk-tag.failed { background:rgba(187,81,67,.12); color:var(--ik-bad); }
   .mk-tag.sea, .mk-tag.buying { background:rgba(79,134,185,.13); color:var(--ik-sea-dark); }
-  .mk-tag.mute, .mk-tag.cancelled { background:var(--mk-sand2); color:var(--ik-muted); border:1px solid var(--mk-line); }
+  .mk-tag.mute, .mk-tag.cancelled, .mk-tag.stopped { background:var(--mk-sand2); color:var(--ik-muted); border:1px solid var(--mk-line); }
   .mk-trip { display:grid; grid-template-columns:minmax(0,1fr) 118px; gap:12px; align-items:center; padding:10px 16px; border-top:1px solid var(--mk-line2); }
   .mk-route { position:relative; height:62px; border-radius:10px; overflow:hidden; background:url('{% static "game/combat/battlefield_sea_A_D.jpg" %}') 100% 22% / 190% auto; box-shadow:inset 0 0 0 1px rgba(0,0,0,.06); }
   .mk-port { position:absolute; top:0; bottom:0; display:flex; flex-direction:column; justify-content:center; padding:0 10px; color:#fff; text-shadow:0 1px 2px rgba(0,0,0,.55); font-size:12px; line-height:1.15; z-index:2; }
@@ -115,6 +115,7 @@
   .mk-tl-d { width:18px; height:18px; border-radius:20px; border:2px solid var(--mk-line); background:var(--ik-paper); z-index:1; }
   .mk-tl-i.done .mk-tl-d { background:var(--ik-good); border-color:var(--ik-good); }
   .mk-tl-i.now .mk-tl-d { border-color:var(--ik-sea); box-shadow:0 0 0 4px rgba(79,134,185,.18); }
+  .mk-tl-i.end .mk-tl-d { background:#b9ad96; border-color:#b9ad96; }
   .mk-tl-i.warn .mk-tl-d { background:var(--ik-warn); border-color:var(--ik-warn); }
   .mk-tl-i.bad .mk-tl-d { background:var(--ik-bad); border-color:var(--ik-bad); }
   .mk-tl-i b { font-size:13.5px; color:var(--ik-ink); } .mk-tl-i p { margin:1px 0 0; font-size:12.5px; color:var(--ik-muted); }

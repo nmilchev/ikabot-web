@@ -117,12 +117,18 @@ class MarketHomeTests(TestCase):
         self.assertEqual(context["all_gold"], 30000)
         self.assertIn("Soul Split", self._page(reverse("market:balance") + "?days=0"))
 
-    def test_a_stopped_purchase_asks_for_attention(self):
+    def test_an_order_that_ended_without_buying_is_encerrada_and_asks_nothing(self):
         self.order.status, self.order.reason, self.order.finished_at = "stopped", "ouro abaixo da reserva", timezone.now()
         self.order.save()
-        page = self._page(reverse("market:dashboard"))
-        self.assertIn("Construtor parou de comprar mármore", page)
-        self.assertIn("Ajustar Res. Ouro", page)
+        context = self.client.get(reverse("market:dashboard")).context
+        self.assertEqual(context["attention"], [])
+        history = self.client.get(reverse("market:dashboard") + "?tab=historico").context["page"]
+        self.assertEqual(history[0]["state_label"], "encerrada")
+
+    def test_a_failed_purchase_asks_for_attention(self):
+        self.order.status, self.order.reason, self.order.finished_at = "failed", "viagem não confirmada", timezone.now()
+        self.order.save()
+        self.assertIn("Compra de mármore de Construtor falhou", self._page(reverse("market:dashboard")))
 
     def test_the_story_follows_the_clock_and_what_is_at_sea_comes_last(self):
         now = timezone.now()
@@ -143,4 +149,17 @@ class MarketHomeTests(TestCase):
         self.order.purpose = "Hades, Ártemis e Afrodite"
         self.order.save()
         self.assertIn("obras em Hades, Ártemis e Afrodite", self._page(reverse("market:dashboard")))
+
+    def test_resolved_leaves_precisa_de_voce_and_shows_in_the_story(self):
+        self.order.status, self.order.reason, self.order.finished_at = "failed", "viagem não confirmada", timezone.now()
+        self.order.save()
+        url = reverse("market:attention-resolve", args=["geral", self.order.pk])
+        self.assertIn(url, self._page(reverse("market:dashboard")))
+        response = self.client.post(url)
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("market-attention-changed", response["HX-Trigger"])
+        self.assertEqual(self.client.get(reverse("market:dashboard")).context["attention"], [])
+        steps = home.order_story(f"geral:{self.order.pk}")["steps"]
+        self.assertEqual((steps[-1]["title"], steps[-1]["text"]), ("Marcada como resolvida", "rodrigo"))
+        self.assertEqual(self.client.post(reverse("market:attention-resolve", args=["outro", self.order.pk])).status_code, 404)
 
