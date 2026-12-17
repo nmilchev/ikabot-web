@@ -35,6 +35,8 @@ import time
 import requests
 
 HUB_API = "https://hub.docker.com/v2"
+REGISTRY = "https://registry-1.docker.io/v2"
+REGISTRY_AUTH = "https://auth.docker.io/token"
 VERSION_RE = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
 REPOSITORIES = [
     "blackoneal/ikabot-web-hub",
@@ -131,6 +133,44 @@ def classify(tag_names: set[str], keep_last: int | None = None, keep_extra: set[
     return keep, delete
 
 
+def _digests(tag: dict) -> list[str]:
+    """The image index of a tag first, then the image of each platform under it."""
+    out = [tag["digest"]] if tag.get("digest") else []
+    out += [i["digest"] for i in tag.get("images") or [] if isinstance(i, dict) and i.get("digest")]
+    return out
+
+
+def digests_to_delete(tags: list[dict], deleted: set[str]) -> list[str]:
+    """N-358: the images (digests) of the deleted tags that no kept tag still points to, each index before the platform
+    images under it. Deleting a tag leaves its images stored and counted in the repository size; they go only when
+    their manifests are deleted by digest."""
+    kept = {d for t in tags if t.get("name") not in deleted for d in _digests(t)}
+    out: list[str] = []
+    for tag in tags:
+        if tag.get("name") in deleted:
+            out += [d for d in _digests(tag) if d not in kept and d not in out]
+    return out
+
+
+def registry_token(repository: str, username: str, password: str) -> str:
+    resp = requests.get(REGISTRY_AUTH, params={"service": "registry.docker.io",
+                                               "scope": f"repository:{repository}:pull,push,delete"},
+                        auth=(username, password), timeout=15)
+    if resp.status_code != 200 or not resp.json().get("token"):
+        raise SystemExit(f"Registry token for {repository} refused ({resp.status_code}): {resp.text[:200]}")
+    return resp.json()["token"]
+
+
+def delete_manifest(repository: str, digest: str, token: str) -> str:
+    """Delete one untagged image. Returns "deleted", or why it stayed (a failure here never stops the run: the
+    registry may still be removing the tag, or another image references it)."""
+    resp = requests.delete(f"{REGISTRY}/{repository}/manifests/{digest}",
+                           headers={"Authorization": f"Bearer {token}"}, timeout=30)
+    if resp.status_code in (200, 202, 204):
+        return "deleted"
+    return f"kept ({resp.status_code})"
+
+
 def read_keep_file(path: str) -> dict[str, set[str]]:
     """'repository:tag' per line ('#' comments): versions still running somewhere, never deleted."""
     keep: dict[str, set[str]] = {}
@@ -183,6 +223,15 @@ def main() -> int:
                 time.sleep(args.sleep)
             else:
                 print(f"  would delete {name}")
+
+        # N-358: the images of those tags too -- without this the repository keeps their size
+        digests = digests_to_delete(tags, delete)
+        print(f"images to delete: {len(digests)}")
+        if args.execute and digests:
+            registry = registry_token(repository, username, password)
+            for digest in digests:
+                print(f"  image {digest[:19]}: {delete_manifest(repository, digest, registry)}")
+                time.sleep(args.sleep)
 
     mode = "EXECUTED" if args.execute else "DRY RUN"
     print(f"\n[{mode}] total kept: {grand_total_kept} | total {'deleted' if args.execute else 'to delete'}: {grand_total_deleted}")

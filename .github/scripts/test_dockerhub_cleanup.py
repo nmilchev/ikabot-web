@@ -89,5 +89,21 @@ class KeepLastTests(unittest.TestCase):
             os.unlink(handle.name)
 
 
+class DigestTests(unittest.TestCase):
+    """N-358: deleting a tag leaves the image; the image of a deleted tag goes too, unless a kept tag points to it."""
+
+    def test_only_images_no_kept_tag_points_to(self):
+        tags = [{"name": "latest", "digest": "sha256:new"}, {"name": "v0.2.0", "digest": "sha256:new"},
+                {"name": "v0.1.9", "digest": "sha256:old"}, {"name": "v0.1.8", "digest": "sha256:older"},
+                {"name": "v0.1.7", "digest": "sha256:new"}, {"name": "v0.1.6"}]
+        self.assertEqual(dockerhub_cleanup.digests_to_delete(tags, {"v0.1.9", "v0.1.8", "v0.1.7", "v0.1.6"}),
+                         ["sha256:old", "sha256:older"])
+
+    def test_the_platform_images_go_after_their_index_unless_kept(self):
+        tags = [{"name": "v2", "digest": "sha256:i2", "images": [{"digest": "sha256:amd2"}, {"digest": "sha256:shared"}]},
+                {"name": "v1", "digest": "sha256:i1", "images": [{"digest": "sha256:amd1"}, {"digest": "sha256:shared"}]}]
+        self.assertEqual(dockerhub_cleanup.digests_to_delete(tags, {"v1"}), ["sha256:i1", "sha256:amd1"])
+
+
 if __name__ == "__main__":
     unittest.main()
