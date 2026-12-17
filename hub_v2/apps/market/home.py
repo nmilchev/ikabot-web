@@ -298,6 +298,9 @@ def order_story(key: str) -> dict | None:
             elif p.status == "delivered":
                 steps.append({"tone": "done", "title": f"Chegou em {order.buyer_city_name}{tag}",
                               "text": "seguiu para as cidades do pedido" if p.forwarded else "", "when": p.delivered_at})
+            elif p.status == "refunded":
+                steps.append({"tone": "end", "title": f"Devolvida pelo vendedor{tag}",
+                              "text": "não entregou; o ouro voltou e a compra seguiu com outro vendedor", "when": p.delivered_at})
             else:
                 steps.append({"tone": "bad", "title": f"Viagem não confirmada{tag}", "text": p.note, "when": p.delivered_at})
         if order.status != "open":
@@ -397,7 +400,8 @@ def account_rows(params) -> dict:
 # ---- balance: the general market beside the purchases between the accounts ----------------------------------------
 def public_balance(days: int, now=None) -> dict:
     now = now or timezone.now()
-    qs = PublicMarketPurchase.objects.select_related("order", "order__game_account")
+    # N-360: a purchase the seller did not deliver cost nothing (the gold came back)
+    qs = PublicMarketPurchase.objects.select_related("order", "order__game_account").exclude(status="refunded")
     if days:
         qs = qs.filter(bought_at__gte=now - timedelta(days=days))
     totals = {"gold": 0, "amount": 0, "delivered": 0, "trips": 0}

@@ -1005,6 +1005,12 @@ class HubClient:
                 "offers": [{"city_id": o.get("city_id"), "player_name": o.get("player_name", "")} for o in offers]}
         return list(self._post("/api/agent/market/public-offers/allowed", body).get("allowed_city_ids") or [])
 
+    def public_offer_limits(self, *, game_account_id: str, offers: list[dict], resource_idx: int) -> dict:
+        """N-360: allowed_city_ids without the sellers set aside, and taken = {seller city: what is ours already}."""
+        body = {"game_account_id": game_account_id, "resource_idx": int(resource_idx),
+                "offers": [{"city_id": o.get("city_id"), "player_name": o.get("player_name", "")} for o in offers]}
+        return self._post("/api/agent/market/public-offers/allowed", body) or {}
+
     def create_public_market_order(self, *, game_account_id: str, target_city_id: int, resource_idx: int,
                                    amount_needed: int, amount_target: int, source_job_id: str | None,
                                    purpose: str = "") -> dict:

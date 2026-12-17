@@ -75,6 +75,61 @@ def rank_offers(offers: list[dict], allowed: set[int], max_price: int) -> list[d
     return sorted(fits, key=lambda o: (_to_int(o.get("unit_price")), _to_int(o.get("distance"))))
 
 
+_CARGO_CLASSES = {0: {"wood"}, 1: {"wine"}, 2: {"marble"}, 3: {"glass", "crystal"}, 4: {"sulfur"}}
+
+
+def _is_trade(movement: dict) -> bool:
+    text = str((movement.get("event") or {}).get("missionText") or "")
+    return "Trocar" in text or "Comprar" in text or "trade" in text.lower()
+
+
+def _cargo_of(movement: dict, resource_idx: int) -> int | None:
+    """How much of the resource the movement carries; None when the game sent no cargo list."""
+    items = movement.get("resources")
+    if not isinstance(items, list):
+        return None
+    names = _CARGO_CLASSES.get(int(resource_idx), set())
+    total = 0
+    for item in items:
+        if isinstance(item, dict) and set(str(item.get("cssClass") or "").split()) & names:
+            total += _to_int(str(item.get("amount") or "0").replace(".", "").replace(",", ""))
+    return total
+
+
+def empty_returns(movements: list[dict], seller_city_id: int, resource_idx: int) -> int:
+    """N-360: own trade ships coming back from the seller without the resource -- the seller did not deliver (the game
+    gives the gold back when the ships get there). Counted only when every ship coming back from that seller is empty;
+    a mix (one lot loaded, one not) is left to the usual arrival check."""
+    empty = loaded = 0
+    for m in movements or []:
+        if not isinstance(m, dict) or not m.get("isOwnArmyOrFleet") or not _is_trade(m):
+            continue
+        event = m.get("event") or {}
+        if not (bool(event.get("isFleetReturning")) or _to_int(event.get("isReturning")) == 1):
+            continue
+        cities = {str((m.get(k) or {}).get("cityId") or "") for k in ("origin", "source", "target")}
+        if str(seller_city_id) not in cities:
+            continue
+        cargo = _cargo_of(m, resource_idx)
+        if cargo is None:
+            return 0
+        if cargo > 0:
+            loaded += 1
+        else:
+            empty += 1
+    return 0 if loaded else empty
+
+
+def without_taken(offers: list[dict], taken: dict) -> list[dict]:
+    """N-360: the listing still shows what we bought and the ships did not load yet -- only the rest is for sale."""
+    out = []
+    for offer in offers:
+        left = _to_int(offer.get("amount")) - _to_int((taken or {}).get(str(_to_int(offer.get("city_id")))))
+        if left > 0:
+            out.append({**offer, "amount": left})
+    return out
+
+
 def pick_offer(offers: list[dict], allowed: set[int], max_price: int) -> dict | None:
     ranked = rank_offers(offers, allowed, max_price)
     return ranked[0] if ranked else None
@@ -143,7 +198,14 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
             # 1. the trips at sea
             pending, delays = [], []
             failed = str(inputs.get("stop_failed") or "")
+            refunded = self._refunded_trips(jid, client, trips, buyer_city_id, resource_idx) if trips else set()
             for trip in trips:
+                if id(trip) in refunded:
+                    seller = trip.get("seller") or trip.get("seller_city_id")
+                    self._report_trip(order_id, str(trip.get("purchase_id") or ""), {"status": "refunded"})
+                    self.log(jid, "warn", f"Mercado geral: {seller} nao entregou {_fmt(_to_int(trip.get('amount')))} de {label}"
+                             " -- os barcos voltam vazios e o ouro foi devolvido; compra segue com outro vendedor")
+                    continue
                 status = self._check_purchase_arrival_status(
                     jid=jid, client=client, buyer_city_id=buyer_city_id, seller_city_id=_to_int(trip.get("seller_city_id")),
                     resource_idx=resource_idx, amount=_to_int(trip.get("amount")), baseline_amount=_to_int(trip.get("baseline")),
@@ -302,8 +364,9 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
             }])
         except Exception as exc:
             self.log(jid, "warn", f"Mercado geral: pagina do mercado nao atualizada ({exc})")
-        allowed = set(self.hub.allowed_public_offers(game_account_id=ga_id, offers=offers)) if offers else set()
-        ranked = rank_offers(offers, allowed, max_price)
+        limits = self.hub.public_offer_limits(game_account_id=ga_id, offers=offers, resource_idx=resource_idx) if offers else {}
+        allowed = set(limits.get("allowed_city_ids") or [])
+        ranked = rank_offers(without_taken(offers, limits.get("taken") or {}), allowed, max_price)
         if not ranked:
             out["stop"] = (f"sem oferta de {label} ate {max_price} de ouro por unidade" if max_price
                            else f"sem oferta de {label} ao alcance")
@@ -377,6 +440,24 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
             spent = (gold - gold_after) if gold_after is not None and gold_after <= gold else amount * paid
             gold = gold_after if gold_after is not None else gold - amount * paid
             left -= max(spent, amount * paid)
+        return out
+
+    # ---- N-360: the seller did not deliver ----------------------------------------------------------------------
+    def _refunded_trips(self, jid, client, trips: list[dict], buyer_city_id: int, resource_idx: int) -> set[int]:
+        """Trips whose ships come back from the seller empty (oldest first, as many as the empty ships seen)."""
+        try:
+            movements, _ = self._advisor_movements(client, buyer_city_id)
+        except Exception as exc:
+            logger.debug("Movements not read: %s", exc)
+            return set()
+        out: set[int] = set()
+        by_seller: dict[int, list[dict]] = {}
+        for trip in trips:
+            by_seller.setdefault(_to_int(trip.get("seller_city_id")), []).append(trip)
+        for seller, mine in by_seller.items():
+            count = empty_returns(movements, seller, resource_idx)
+            for trip in sorted(mine, key=lambda t: _to_int(t.get("started_at")))[:count]:
+                out.add(id(trip))
         return out
 
     # ---- hub reports --------------------------------------------------------------------------------------------

@@ -24,6 +24,7 @@ BUY_ACTION_CODE = 812
 MIN_ORDER_AMOUNT = 5_000
 ROUND_TO = 100
 STOPPED_COOLDOWN = timedelta(hours=1)
+REFUND_SET_ASIDE = timedelta(hours=6)   # N-360: a seller that did not deliver stays out for this resource
 RESOURCE_LABELS = {0: "Madeira", 1: "Vinho", 2: "Mármore", 3: "Cristal", 4: "Enxofre"}
 
 
@@ -73,6 +74,32 @@ def allowed_offers(ga: GameAccount, offers: list) -> list[int]:
         if city_id > 0 and city_id not in cities and (not player or player not in players):
             allowed.append(city_id)
     return allowed
+
+
+def offer_limits(ga: GameAccount, resource_idx: int) -> dict:
+    """N-360: what the sellers' listings still show but is already ours, and the sellers set aside.
+
+    The game takes the goods from the seller only when the ships get there, so while they go the offer keeps
+    the full amount and other orders (of this account or of another one of the organization, same world)
+    bought the same lot again. taken = {seller city: amount bought and not loaded yet}; set_aside = sellers
+    that did not deliver this resource in the last hours."""
+    now = timezone.now()
+    org_id = getattr(ga.account, "organization_id", None)
+    same = PublicMarketPurchase._base_manager.filter(order__resource_idx=int(resource_idx),
+                                                     order__game_account__server_id=ga.server_id)
+    if org_id:
+        same = same.filter(order__game_account__account__organization_id=org_id)
+    else:
+        same = same.filter(order__game_account=ga)
+    taken: dict[int, int] = {}
+    for p in same.filter(status="traveling", bought_at__gte=now - timedelta(days=2)):
+        # the ships load at the seller about halfway through the trip; after that the listing already dropped
+        loaded_at = p.bought_at + ((p.arrival_at - p.bought_at) / 2 if p.arrival_at else timedelta(hours=1))
+        if loaded_at > now:
+            taken[p.seller_city_id] = taken.get(p.seller_city_id, 0) + p.amount
+    set_aside = sorted(set(same.filter(status="refunded", updated_at__gte=now - REFUND_SET_ASIDE)
+                           .values_list("seller_city_id", flat=True)))
+    return {"taken": {str(k): v for k, v in taken.items()}, "set_aside": set_aside}
 
 
 def order_amount(needed: int, target: int) -> int:
@@ -257,10 +284,19 @@ def update_purchase(purchase: PublicMarketPurchase, *, status: str, forwarded: b
     """A trip arrived (or failed). forwarded_to = {city_id: amount} sent on from the buyer city to the cities it was for."""
     now = timezone.now()
     fields = ["status", "updated_at"]
+    previous = purchase.status
     purchase.status = status if status in dict(PublicMarketPurchase.STATUS_CHOICES) else purchase.status
     with transaction.atomic():
         order = PublicMarketOrder._base_manager.select_for_update().get(pk=purchase.order_id)
         order_fields = ["updated_at"]
+        if purchase.status == "refunded" and previous != "refunded":
+            # N-360: the gold came back and nothing arrives -- the order buys this amount again, elsewhere
+            order.amount_bought = max(0, order.amount_bought - purchase.amount)
+            order.gold_spent = max(0, order.gold_spent - purchase.total_gold)
+            order_fields += ["amount_bought", "gold_spent"]
+            note = note or "o vendedor não entregou; ouro devolvido"
+            purchase.delivered_at = now
+            fields.append("delivered_at")
         if purchase.status == "delivered" and purchase.delivered_at is None:
             purchase.delivered_at = now
             fields.append("delivered_at")

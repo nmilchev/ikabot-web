@@ -74,8 +74,9 @@ def _offer(city_id, price, amount, player="Fulano"):
 
 
 class _Game:
-    def __init__(self, offers, *, gold=1_000_000, ships_room=10 ** 9, ship_capacity=500):
+    def __init__(self, offers, *, gold=1_000_000, ships_room=10 ** 9, ship_capacity=500, movements=None):
         self.offers = offers
+        self.movements = movements or []
         self.gold = gold
         self.ships_room = ships_room
         self.ship_capacity = ship_capacity
@@ -130,6 +131,7 @@ class _Hub:
     def __init__(self, *, total=5000, targets=None, delivered=0, bought=0, status="open", **terms):
         self.terms = {"open": True, "internal_open": True, "max_price": 0, "min_gold": 0, **terms}
         self.registered = set()
+        self.taken, self.set_aside = {}, set()
         self.order = {"status": status, "amount_target": total, "amount_bought": bought, "amount_delivered": delivered,
                       "buyer_city_id": 10, "purpose": "Esconderijo Lv 11 em Porto",
                       "targets": targets if targets is not None else [{"city_id": 10, "city_name": "Porto", "need": 3000, "sent": 0}]}
@@ -144,6 +146,10 @@ class _Hub:
     def allowed_public_offers(self, *, game_account_id, offers):
         return [o["city_id"] for o in offers if o["city_id"] not in self.registered]
 
+    def public_offer_limits(self, *, game_account_id, offers, resource_idx):
+        allowed = [o["city_id"] for o in offers if o["city_id"] not in self.registered | self.set_aside]
+        return {"allowed_city_ids": allowed, "taken": self.taken, "set_aside": sorted(self.set_aside)}
+
     def save_public_market_scan(self, *, game_account_id, job_id, scans):
         self.scans.append(scans)
 
@@ -156,6 +162,9 @@ class _Hub:
         self.updates.append((trip_id, data))
         if data.get("status") == "delivered":
             self.order["amount_delivered"] += 2000
+        if data.get("status") == "refunded":            # N-360: the hub takes the trip off what was bought
+            self.order["amount_bought"] -= 2000
+            self.set_aside.add(50)
 
     def public_market_order_finish(self, order_id, *, status, reason=""):
         self.finished.append((status, reason))
@@ -172,6 +181,7 @@ def _runner(game, hub, arrival=None):
     runner._preview_purchase_eta = lambda client, **kw: {
         "free_transporters": max(0, game.ships_room) // game.ship_capacity, "ship_capacity": game.ship_capacity,
         "travel_seconds": 600, "total_seconds": 900, "queue_seconds": 0, "loading_seconds": 300}
+    runner._advisor_movements = lambda client, buyer_city_id: (game.movements, 0)
     runner._check_purchase_arrival_status = lambda **kw: arrival or {"state": "pending", "mode": "outbound", "delay_seconds": 300}
     return runner
 
@@ -272,6 +282,50 @@ class PurchaseTests(unittest.TestCase):
         game, hub = _Game([_offer(50, 30, 9000)]), _Hub(max_price=20)
         _run(game, hub, _job())
         self.assertEqual(hub.finished, [("stopped", "sem oferta de madeira ate 20 de ouro por unidade")])
+
+
+def _back_from(seller, wood=None, cargo=True):
+    """A trade movement of ours coming back from the seller (N-360)."""
+    move = {"isOwnArmyOrFleet": True, "event": {"missionText": "Trocar(Comprar) (Voltar)", "isFleetReturning": True},
+            "origin": {"cityId": 10}, "target": {"cityId": seller}}
+    if cargo:
+        move["resources"] = [{"cssClass": "resource_icon wood", "amount": str(wood)}] if wood else []
+    return move
+
+
+class SellerRefundTests(unittest.TestCase):
+    """N-360: a seller that does not deliver -- the ships come back empty, the game gives the gold back."""
+
+    def test_ships_back_empty_mark_the_trip_refunded_and_it_buys_from_another_seller(self):
+        game = _Game([_offer(50, 8, 9000), _offer(52, 9, 9000)], movements=[_back_from(50)])
+        hub = _Hub(bought=2000)
+        result = _run(game, hub, _job(trips=[_trip()]))
+        self.assertEqual(hub.updates, [("p1", {"status": "refunded"})])
+        self.assertEqual(game.bought, [(52, 5000, 9)])            # 50 set aside; the whole 5.000 again
+        self.assertNotIn("failed", hub.finished and hub.finished[0][0] or "")
+        self.assertEqual([t["seller_city_id"] for t in result.reschedule_inputs["trips"]], [52])
+
+    def test_ships_back_loaded_keep_the_usual_follow_up(self):
+        game = _Game([_offer(50, 8, 9000)], movements=[_back_from(50, wood=2000)])
+        hub = _Hub(bought=5000)
+        result = _run(game, hub, _job(trips=[_trip()]))
+        self.assertEqual((hub.updates, game.bought, len(result.reschedule_inputs["trips"])), ([], [], 1))
+
+    def test_one_lot_loaded_and_one_empty_is_not_guessed(self):
+        moves = [_back_from(50, wood=2000), _back_from(50)]
+        self.assertEqual(MODULE.empty_returns(moves, 50, WOOD), 0)
+        self.assertEqual(MODULE.empty_returns([_back_from(50), _back_from(50)], 50, WOOD), 2)
+        self.assertEqual(MODULE.empty_returns([_back_from(50, cargo=False)], 50, WOOD), 0)   # no cargo list: unknown
+        self.assertEqual(MODULE.empty_returns([_back_from(51)], 50, WOOD), 0)
+
+    def test_what_is_ours_already_is_taken_off_the_listing(self):
+        offers = [_offer(50, 8, 5000), _offer(52, 9, 9000)]
+        self.assertEqual([(o["city_id"], o["amount"]) for o in MODULE.without_taken(offers, {"50": 5000, "52": 4000})],
+                         [(52, 5000)])
+        game, hub = _Game(offers), _Hub()
+        hub.taken = {"50": 5000}                                  # another order bought this lot a minute ago
+        _run(game, hub, _job())
+        self.assertEqual(game.bought, [(52, 5000, 9)])
 
 
 if __name__ == "__main__":

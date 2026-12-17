@@ -464,7 +464,9 @@ class PublicMarketPurchase(UUIDTimestampModel):
     """N-350: one trip of a general market order -- bought from a seller, the ships going and coming back."""
     objects = OrgScopedManager()
 
-    STATUS_CHOICES = [("traveling", "A caminho"), ("delivered", "Entregue"), ("failed", "Falhou")]
+    # N-360: refunded = the seller did not deliver; the game gave the gold back and the ships came back empty
+    STATUS_CHOICES = [("traveling", "A caminho"), ("delivered", "Entregue"), ("failed", "Falhou"),
+                      ("refunded", "Devolvida pelo vendedor")]
 
     order = models.ForeignKey(PublicMarketOrder, on_delete=models.CASCADE, related_name="purchases")
     seller_city_id = models.IntegerField()

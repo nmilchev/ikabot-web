@@ -57,6 +57,26 @@ def city_ids_by_account() -> dict:
     }
 
 
+def _cities_by_account() -> dict:
+    """{game_account_id: {city_id: city of the snapshot}} -- the picker shows each city's luxury and coordinates."""
+    out: dict = {}
+    for ga_id, cities in AccountSnapshot.objects.exclude(game_account=None).values_list("game_account_id", "cities"):
+        out[ga_id] = {_int(c.get("id")): c for c in (cities or []) if isinstance(c, dict) and _int(c.get("id"))}
+    return out
+
+
+def sail_seconds(distance: int) -> int:
+    """One way for a merchant ship: 600 s per map unit, 300 s on the same island (as the game counts it)."""
+    from apps.espionage.services.travel import journey_seconds
+
+    return journey_seconds(max(0, _int(distance)), 60)
+
+
+def sail_label(seconds: int) -> str:
+    hours, minutes = divmod(round(seconds / 60), 60)
+    return f"{hours}h{minutes:02d}" if hours else f"{minutes}min"
+
+
 def managed_city_ids() -> set[int]:
     """Ids of every city of the accounts this hub manages."""
     ids: set[int] = set()
@@ -205,6 +225,18 @@ def _trade_url(offer: PublicMarketOffer, sighting: PublicMarketOffer) -> str:
     return f"{reverse('jobs:job-form')}?{urlencode(params)}"
 
 
+def _city_bits(city: dict | None, distance: int) -> dict:
+    city = city or {}
+    x, y = city.get("x"), city.get("y")
+    seconds = sail_seconds(distance)
+    return {
+        "luxury": _int(city.get("tradegood")),
+        "coords": f"{x}:{y}" if x not in (None, "") and y not in (None, "") else "",
+        "sail": sail_label(seconds),
+        "sail_seconds": seconds,
+    }
+
+
 def public_market_overview(*, resource_idx=None, kind="sell", hide_internal=False, game_account_id=None) -> dict:
     """Offers of the latest scans, each one once however many markets see it.
 
@@ -232,6 +264,7 @@ def public_market_overview(*, resource_idx=None, kind="sell", hide_internal=Fals
         groups.setdefault((offer.kind, offer.resource_idx, offer.city_id), []).append(offer)
 
     own_cities = city_ids_by_account()
+    city_info = _cities_by_account()
     rows: list[PublicMarketOffer] = []
     for sightings in groups.values():
         sightings.sort(key=lambda o: (o.distance, -o.scan.scanned_at.timestamp()))
@@ -245,6 +278,7 @@ def public_market_overview(*, resource_idx=None, kind="sell", hide_internal=Fals
                 "city": s.scan.city_name,
                 "distance": s.distance,
                 "url": _trade_url(row, s),
+                **_city_bits(city_info.get(s.scan.game_account_id, {}).get(s.scan.city_id), s.distance),
             }
             for s in sightings
             # an account does not trade with its own city
@@ -257,6 +291,15 @@ def public_market_overview(*, resource_idx=None, kind="sell", hide_internal=Fals
                 enumerate(row.trades), key=lambda item: (item[1]["account"].lower(), item[1]["distance"], item[1]["city"].lower()),
             )
         ]
+        # the picker: one group per account, its cities nearest first
+        groups_by_account: dict[str, list] = {}
+        for trade in row.trade_options:
+            groups_by_account.setdefault(trade["account"], []).append(trade)
+        row.trade_groups = [
+            {"account": account, "options": sorted(options, key=lambda t: (t["distance"], t["city"].lower()))}
+            for account, options in groups_by_account.items()
+        ]
+        row.trade_default = row.trades[0] if row.trades else None
         rows.append(row)
     rows.sort(key=lambda o: (o.resource_idx, o.unit_price if kind == "sell" else -o.unit_price, o.distance))
 

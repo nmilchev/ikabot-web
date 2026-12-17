@@ -40,23 +40,39 @@
           <td class="r num"><b>{{ offer.unit_price }}</b></td>
           <td>
             {% if offer.trades and not offer.is_internal %}
-            <div style="display:flex;gap:6px;align-items:center;flex-wrap:nowrap;">
-              {% if offer.trades|length > 1 %}
-              <select class="mk-sel" style="width:210px;height:30px;font-size:12px" aria-label="Conta e cidade"
-                      onchange="var b=this.parentElement.querySelector('button'); b.setAttribute('hx-get', this.value); htmx.process(b);">
-                {% for trade in offer.trade_options %}<option value="{{ trade.url }}"{% if trade.nearest %} selected{% endif %}>{{ trade.account }} / {{ trade.city }} · {{ trade.distance }}</option>{% endfor %}
-              </select>
-              {% else %}
-              <span class="mk-sub" style="width:210px;color:var(--ik-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{ offer.trades.0.account }} / {{ offer.trades.0.city }} · {{ offer.trades.0.distance }}</span>
-              {% endif %}
-              <button type="button" class="btn btn-primary btn-sm" style="flex-shrink:0"
-                      hx-get="{{ offer.trades.0.url }}" hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false"
+            {% with d=offer.trade_default %}
+            <div class="mk-tp" x-data="{ open: false, pick: { url: '{{ d.url|escapejs }}', city: '{{ d.city|escapejs }}', account: '{{ d.account|escapejs }}', lux: '{% if d.luxury %}{% static resource_icons|get_item:d.luxury %}{% endif %}', coords: '{{ d.coords }}', sail: '{{ d.sail }}' }, x: 0, y: 0,
+                 toggle() { const r = this.$refs.b.getBoundingClientRect(); this.x = r.left; this.y = r.bottom + 4; this.open = !this.open; },
+                 choose(o) { this.pick = o; this.open = false; const btn = this.$refs.go; btn.setAttribute('hx-get', o.url); htmx.process(btn); } }"
+                 @keydown.escape.window="open = false" @scroll.window="open = false">
+              <button type="button" x-ref="b" class="mk-tp-btn" @click="toggle()" {% if offer.trades|length == 1 %}disabled{% endif %} :title="pick.account + ' / ' + pick.city">
+                <img x-show="pick.lux" :src="pick.lux" alt=""><b x-text="pick.city">{{ d.city }}</b>
+                <span class="c" x-show="pick.coords" x-text="'[' + pick.coords + ']'"></span><span class="h" x-text="pick.sail">{{ d.sail }}</span>
+                {% if offer.trades|length > 1 %}<i class="bi bi-chevron-down"></i>{% endif %}
+              </button>
+              <button type="button" x-ref="go" class="btn btn-primary btn-sm" style="flex-shrink:0"
+                      hx-get="{{ d.url }}" hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false"
                       onclick="this.dispatchEvent(new CustomEvent('open-modal-jobcreate', {bubbles: true}));">
                 {% if selected_kind == "sell" %}Comprar{% else %}Vender{% endif %}</button>
+              {% if offer.trades|length > 1 %}
+              <div class="mk-tp-list" x-show="open" x-cloak @click.outside="if (!$refs.b.contains($event.target)) open = false" :style="`left:${x}px; top:${y}px`">
+                {% for group in offer.trade_groups %}
+                <div class="g">{{ group.account }}</div>
+                {% for t in group.options %}
+                <button type="button" class="o" :class="pick.url === '{{ t.url|escapejs }}' && 'on'"
+                        @click="choose({ url: '{{ t.url|escapejs }}', city: '{{ t.city|escapejs }}', account: '{{ t.account|escapejs }}', lux: '{% if t.luxury %}{% static resource_icons|get_item:t.luxury %}{% endif %}', coords: '{{ t.coords }}', sail: '{{ t.sail }}' })">
+                  {% if t.luxury %}<img src="{% static resource_icons|get_item:t.luxury %}" alt="">{% else %}<span class="ni"></span>{% endif %}<b>{{ t.city }}</b>
+                  {% if t.coords %}<span class="c">[{{ t.coords }}]</span>{% endif %}<span class="h">{{ t.sail }}</span>
+                </button>
+                {% endfor %}
+                {% endfor %}
+              </div>
+              {% endif %}
             </div>
+            {% endwith %}
             {% else %}<span class="mk-sub">—</span>{% endif %}
           </td>
-          <td class="mk-sub" style="white-space:nowrap" title="{{ offer.seen_at|date:'d/m/Y H:i' }}">{{ offer.seen_at|timesince }}</td>
+          <td style="white-space:nowrap" title="{{ offer.seen_at|date:'d/m/Y H:i' }}"><span class="mk-sub">{{ offer.seen_at|timesince }}</span></td>
         </tr>
         {% empty %}
         <tr><td colspan="7" class="mk-empty"><img src="{% static 'game/buildings/tradingpost.png' %}" alt="" style="width:46px;display:block;margin:0 auto 6px;opacity:.7">Nenhuma oferta. Use <b>Ler ofertas</b>.</td></tr>

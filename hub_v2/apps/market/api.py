@@ -610,19 +610,28 @@ class PublicMarketTermsView(APIView):
 
 
 class PublicMarketAllowedOffersView(APIView):
-    """POST /api/agent/market/public-offers/allowed/ {game_account_id, offers: [{city_id, player_name}]}
-    -> {allowed_city_ids}: never a city or player registered in this hub (the list itself is not sent)."""
+    """POST /api/agent/market/public-offers/allowed/ {game_account_id, offers: [{city_id, player_name}], resource_idx?}
+    -> {allowed_city_ids}: never a city or player registered in this hub (the list itself is not sent).
+    N-360: with resource_idx (a purchase) also {taken: {seller city: amount}, set_aside: [seller cities]}."""
 
     authentication_classes = [AgentTokenAuthentication]
     permission_classes = [IsAgent]
 
     def post(self, request):
-        from .public_buy import allowed_offers
+        from .public_buy import allowed_offers, offer_limits
 
         ga = _node_game_account(request, request.data.get("game_account_id"))
         if ga is None:
             return Response({"error": "GameAccount not found"}, status=status.HTTP_404_NOT_FOUND)
-        return Response({"allowed_city_ids": allowed_offers(ga, request.data.get("offers"))})
+        allowed = allowed_offers(ga, request.data.get("offers"))
+        resource_idx = request.data.get("resource_idx")
+        if resource_idx is None or str(resource_idx) == "":
+            return Response({"allowed_city_ids": allowed})
+        # N-360: a purchase -- sellers that did not deliver stay out, and what is ours already is said
+        limits = offer_limits(ga, int(resource_idx))
+        aside = set(limits["set_aside"])
+        return Response({"allowed_city_ids": [c for c in allowed if c not in aside], "taken": limits["taken"],
+                         "set_aside": limits["set_aside"]})
 
 
 class PublicMarketOrderCreateView(APIView):
