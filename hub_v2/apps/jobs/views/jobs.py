@@ -2953,7 +2953,7 @@ class WorldSpyCampaignPanelView(LoginRequiredMixin, View):
             return HttpResponse("")
         return render(request, "jobs/partials/world_spy_campaign.html", {"world_spy_campaign": summary, "object": job})
 
-
+
 def _safe_json(text) -> dict:
     try:
         value = json.loads(text or "{}")
