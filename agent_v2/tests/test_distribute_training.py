@@ -32,6 +32,9 @@ def _load_military():
     runners_pkg = types.ModuleType("runners")
     runners_pkg.base = base
     transport = types.ModuleType("services.resource_transport")
+    transport.account_ship_capacity = lambda *_args, **_kwargs: (500, 50000)   # N-347
+    transport.fetch_city_state = lambda *_args, **_kwargs: None   # N-347
+    transport.incoming_cargo_to_city = lambda *_args, **_kwargs: []   # N-347
     transport.change_current_city = lambda *a, **k: None
     services_pkg = types.ModuleType("services")
     services_pkg.resource_transport = transport

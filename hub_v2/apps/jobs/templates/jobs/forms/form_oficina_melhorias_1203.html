@@ -18,8 +18,10 @@
                if (!this.units[t.key]) continue;
                const hasAttack = t.attack_max !== null && t.attack_max !== undefined;
                const hasDefense = t.defense_max !== null && t.defense_max !== undefined;
+               const hasCapacity = t.capacity_max !== null && t.capacity_max !== undefined;
                this.units[t.key] = { enabled: true, attack: hasAttack, attack_max: hasAttack ? String(t.attack_max) : '',
-                                     defense: hasDefense, defense_max: hasDefense ? String(t.defense_max) : '' };
+                                     defense: hasDefense, defense_max: hasDefense ? String(t.defense_max) : '',
+                                     capacity: hasCapacity, capacity_max: hasCapacity ? String(t.capacity_max) : '' };
              }
              if (init.priority_mode) this.priorityMode = init.priority_mode;
              if (init.min_crystal_reserve) this.minCrystal = String(init.min_crystal_reserve);
@@ -29,11 +31,12 @@
            // N-138: what will be researched, in words
            summaryItems() {
              return Object.entries(this.units)
-               .filter(([key, u]) => u.enabled && (u.attack || u.defense))
+               .filter(([key, u]) => u.enabled && (u.attack || u.defense || u.capacity))
                .map(([key, u]) => {
                  const parts = [];
                  if (u.attack) parts.push('ataque' + (this.normalizeLevel(u.attack_max) ? ' até ' + this.normalizeLevel(u.attack_max) : ''));
                  if (u.defense) parts.push('defesa' + (this.normalizeLevel(u.defense_max) ? ' até ' + this.normalizeLevel(u.defense_max) : ''));
+                 if (u.capacity) parts.push('carga' + (this.normalizeLevel(u.capacity_max) ? ' até ' + this.normalizeLevel(u.capacity_max) : ''));
                  return { key, name: this.unitNames[key] || key, text: parts.join(' · ') };
                });
            },
@@ -43,12 +46,12 @@
            cityId: '{{ form.city_id.value|default:''|escapejs }}',
            cities: JSON.parse(document.getElementById('upgrade-units-cities-data')?.textContent || '[]'),
            units: {
-             {% for unit in upgrade_units_ui.all_units %}{{ unit.key }}: { enabled: false, attack: false, attack_max: '', defense: false, defense_max: '' }{% if not forloop.last %}, {% endif %}{% endfor %}
+             {% for unit in upgrade_units_ui.all_units %}{{ unit.key }}: { enabled: false, attack: false, attack_max: '', defense: false, defense_max: '', capacity: false, capacity_max: '' }{% if not forloop.last %}, {% endif %}{% endfor %}
            },
            minCrystal: '0',
            minGold: '0',
            branchCount() {
-             return Object.values(this.units).reduce((count, unit) => count + (unit.attack ? 1 : 0) + (unit.defense ? 1 : 0), 0);
+             return Object.values(this.units).reduce((count, unit) => count + (unit.attack ? 1 : 0) + (unit.defense ? 1 : 0) + (unit.capacity ? 1 : 0), 0);
            },
            filteredCities() {
              const query = (this.cityQuery || '').toLowerCase().trim();
@@ -78,6 +81,8 @@
                unit.attack_max = '';
                unit.defense = false;
                unit.defense_max = '';
+               unit.capacity = false;
+               unit.capacity_max = '';
              }
            },
            toggleBranch(key, branch) {
@@ -99,8 +104,9 @@
                  key,
                  attack_max: value.attack ? this.normalizeLevel(value.attack_max) : null,
                  defense_max: value.defense ? this.normalizeLevel(value.defense_max) : null,
+                 capacity_max: value.capacity ? this.normalizeLevel(value.capacity_max) : null,
                }))
-               .filter((target) => target.attack_max !== null || target.defense_max !== null);
+               .filter((target) => target.attack_max !== null || target.defense_max !== null || target.capacity_max !== null);
              return JSON.stringify(targets);
            }
          }">
@@ -349,6 +355,36 @@
                   {% else %}
                   <div class="mt-1 text-[10px] text-muted" x-show="!unitSelected('{{ unit.key }}')" x-cloak>Clique para ativar</div>
                   {% endif %}
+                  {% if unit.cargo %}
+                  <div class="mt-2 space-y-2" x-show="unitSelected('{{ unit.key }}')" x-cloak>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <button type="button"
+                              @click.stop="toggleBranch('{{ unit.key }}', 'capacity')"
+                              class="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-semibold transition-all"
+                              :style="units.{{ unit.key }}.capacity
+                                ? 'border-color: {{ unit.accent }}; background: {{ unit.surface }}; color: {{ unit.accent }};'
+                                : 'border-color: rgba(219,201,167,0.9); background: rgba(255,255,255,0.82); color: var(--ik-ink);'">
+                        <span class="inline-flex h-5 w-5 items-center justify-center rounded-full border"
+                              :style="units.{{ unit.key }}.capacity
+                                ? 'border-color: {{ unit.accent }}; background: {{ unit.accent }}; color: white;'
+                                : 'border-color: rgba(219,201,167,0.9); background: white; color: rgba(120,100,70,0.6);'">
+                          <i class="bi text-[9px]" :class="units.{{ unit.key }}.capacity ? 'bi-check-lg' : 'bi-plus-lg'"></i>
+                        </span>
+                        Carga
+                      </button>
+                      <div class="flex items-center gap-2" x-show="units.{{ unit.key }}.capacity" x-cloak>
+                        <input type="number"
+                               min="0" max="99"
+                               x-model="units.{{ unit.key }}.capacity_max"
+                               @click.stop
+                               placeholder="max"
+                               class="w-16 rounded-lg border px-2 py-0.5 text-center text-xs font-semibold text-ink focus:outline-none"
+                               style="border-color: {{ unit.accent }}; background: rgba(255,255,255,0.9);">
+                        <span class="text-[10px] text-muted">nível ou 0=max</span>
+                      </div>
+                    </div>
+                  </div>
+                  {% else %}
                   <div class="mt-2 space-y-2" x-show="unitSelected('{{ unit.key }}')" x-cloak>
                     <div class="flex flex-wrap gap-2">
                       <button type="button"
@@ -405,6 +441,7 @@
                       </div>
                     </div>
                   </div>
+                  {% endif %}
                 </div>
               </div>
               {% endfor %}

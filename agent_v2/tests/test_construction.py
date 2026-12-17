@@ -49,10 +49,12 @@ def _load_city_runner_module():
 
     services_pkg = types.ModuleType("services")
     resource_transport = types.ModuleType("services.resource_transport")
+    resource_transport.account_ship_capacity = lambda *_args, **_kwargs: (500, 50000)   # N-347
+    resource_transport.fetch_city_state = lambda *_args, **_kwargs: None   # N-347
     resource_transport.estimate_incoming_transport_wait_seconds = lambda *_args, **_kwargs: 0
     resource_transport.incoming_cargo_to_city = lambda *_args, **_kwargs: []
     resource_transport.change_current_city = lambda *_args, **_kwargs: None
-    resource_transport.split_shipment = lambda cargo_by_resource, threshold, free_freighters: [(cargo_by_resource, False)]
+    resource_transport.split_shipment = lambda cargo_by_resource, threshold, free_freighters, **_kw: [(cargo_by_resource, False)]
     island_donation = types.ModuleType("services.island_donation")
     island_donation.extract_city_data = lambda _html: {}
     services_pkg.resource_transport = resource_transport
@@ -1314,7 +1316,7 @@ class ConstructionMarketInterventionTests(unittest.TestCase):
         runner._get_snapshot = lambda jid, ga_id: snapshot_calls.append((jid, ga_id)) or {"base_snapshot": {"free_freighters": 7}}
 
         original_split = CITY_MODULE.split_shipment
-        CITY_MODULE.split_shipment = lambda cargo_by_resource, threshold, free_freighters: (
+        CITY_MODULE.split_shipment = lambda cargo_by_resource, threshold, free_freighters, **_kw: (
             split_calls.append((dict(cargo_by_resource), threshold, free_freighters)) or [(cargo_by_resource, True)]
         )
         try:

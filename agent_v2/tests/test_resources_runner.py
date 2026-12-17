@@ -40,6 +40,9 @@ def _load_resources_runner_module():
     island_donation = types.ModuleType("services.island_donation")
     island_donation.fetch_city_context = lambda *_args, **_kwargs: {}
     resource_transport = types.ModuleType("services.resource_transport")
+    resource_transport.account_ship_capacity = lambda *_args, **_kwargs: (500, 50000)   # N-347
+    resource_transport.fetch_city_state = lambda *_args, **_kwargs: None   # N-347
+    resource_transport.incoming_cargo_to_city = lambda *_args, **_kwargs: []   # N-347
     resource_transport.split_shipment = lambda *_args, **_kwargs: []
     resource_transport.RESOURCE_ORDER = ("wood", "wine", "marble", "crystal", "sulfur")
     # N-93: names the runner imports to plan within the port and the fleet

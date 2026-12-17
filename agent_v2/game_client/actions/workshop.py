@@ -58,6 +58,14 @@ def _parse_duration_seconds(raw: str) -> int:
     return total
 
 
+def _branch_key(game_key: str, stat: str) -> str:
+    """N-347: "capacity" for a cargo upgrade (merchant ship, freighter), else the game's own key (offensive/defensive)."""
+    text = stat.lower()
+    if "carga" in text or "cargo" in text or "capacit" in text or "capacid" in text:
+        return "capacity"
+    return game_key
+
+
 def _now_utc_ts() -> int:
     return int(datetime.now(timezone.utc).timestamp())
 
@@ -148,6 +156,7 @@ class WorkshopAction(BaseAction):
                 for imp in fleet_state.get("improvements") or []:
                     if imp.get("id") not in seen_ids:
                         land_state.setdefault("improvements", []).append(imp)
+                land_state["units"] = {**(fleet_state.get("units") or {}), **(land_state.get("units") or {})}
             except Exception:
                 pass  # fleet tab unavailable or parse error — use land-only result
 
@@ -424,6 +433,7 @@ class WorkshopAction(BaseAction):
                     remaining_text = raw_remaining
 
         improvements = []
+        units: dict[str, dict[str, Any]] = {}
         if isinstance(complete_data, dict):
             for unit_id_raw, upgrade_data in complete_data.items():
                 unit_id = _to_int(unit_id_raw, 0)
@@ -432,41 +442,65 @@ class WorkshopAction(BaseAction):
                 unit_meta = unit_details.get(str(unit_id)) or unit_details.get(unit_id) or {}
                 unit_name = _clean_text(unit_meta.get("unitName") or f"Unidade #{unit_id}")
 
-                for upgrade_type in ("offensive", "defensive"):
-                    branch = upgrade_data.get(upgrade_type) or {}
-                    if not isinstance(branch, dict):
+                # N-347: every branch the game sends -- attack and defence, and the cargo of the merchant ship and
+                # the freighter -- also the ones at the top and the blocked ones, so their level is never lost
+                branches = []
+                for upgrade_type, branch in upgrade_data.items():
+                    if not isinstance(branch, dict) or not any(k in branch for k in ("currentLevel", "nextLevel")):
                         continue
+                    stat = _clean_text(branch.get("upgradeTypeDesc") or "")
+                    key = _branch_key(str(upgrade_type), stat)
                     next_level = branch.get("nextLevel") or {}
                     current_level = branch.get("currentLevel") or {}
-                    if not isinstance(next_level, dict) or not next_level:
-                        continue
-                    if branch.get("errorText"):
+                    if not isinstance(next_level, dict):
+                        next_level = {}
+                    if not isinstance(current_level, dict):
+                        current_level = {}
+                    current_lv = _to_int(current_level.get("upgradeLevel"), 0)
+                    current_bonus = _to_int(current_level.get("upgradeEffect"), 0)
+                    blocked = _clean_text(branch.get("errorText") or "")
+                    nxt = None
+                    if next_level:
+                        nxt = {
+                            "name": _clean_text(next_level.get("upgradeName") or ""),
+                            "effect": _to_int(next_level.get("upgradeEffect"), 0),
+                            "gold": _to_int(next_level.get("goldCosts") or next_level.get("goldCostsShortened") or 0),
+                            "crystal": _to_int(next_level.get("crystalCosts") or next_level.get("crystalCostsShortened") or 0),
+                            "duration": _clean_text(next_level.get("duration") or ""),
+                            "blocked": blocked,
+                        }
+                    image = str(current_level.get("upgradeImage") or next_level.get("upgradeImage") or "")
+                    branches.append({"key": key, "game_key": str(upgrade_type), "stat": stat, "image": image,
+                                     "label": _clean_text(branch.get("upgradeTypeName") or ""),
+                                     "level": current_lv, "effect": current_bonus, "next": nxt})
+                    if not nxt or blocked:
                         continue
 
-                    current_lv = _to_int(current_level.get("upgradeLevel"), 0)
                     next_lv = _to_int(next_level.get("upgradeLevel"), current_lv + 1)
-                    current_bonus = _to_int(current_level.get("upgradeEffect"), 0)
-                    next_bonus = _to_int(next_level.get("upgradeEffect"), 0)
+                    next_bonus = nxt["effect"]
                     bonus_per_level = (next_bonus - current_bonus) if next_bonus > current_bonus else 0
-                    duration_text = _clean_text(next_level.get("duration") or "")
+                    duration_text = nxt["duration"]
                     improvements.append({
                         "id": unit_id,
                         "unit_id": unit_id,
                         "unit_name": unit_name,
-                        "upgrade_type": upgrade_type,
-                        "upgrade_type_desc": _clean_text(branch.get("upgradeTypeDesc") or ""),
-                        "upgrade_name": _clean_text(next_level.get("upgradeName") or ""),
+                        "upgrade_type": str(upgrade_type),
+                        "branch": key,
+                        "upgrade_type_desc": stat,
+                        "upgrade_name": nxt["name"],
                         "name": f"{unit_name} - {branch.get('upgradeTypeName') or upgrade_type} Nivel {next_lv}",
                         "current_level": current_lv,
                         "next_level": next_lv,
                         "current_bonus": current_bonus,
                         "next_bonus": next_bonus,
                         "bonus_per_level": bonus_per_level,
-                        "gold_cost": _to_int(next_level.get("goldCosts") or next_level.get("goldCostsShortened") or 0),
-                        "crystal_cost": _to_int(next_level.get("crystalCosts") or next_level.get("crystalCostsShortened") or 0),
+                        "gold_cost": nxt["gold"],
+                        "crystal_cost": nxt["crystal"],
                         "duration_seconds": _parse_duration_seconds(duration_text),
                         "duration_text": duration_text,
                     })
+                if branches:
+                    units[str(unit_id)] = {"name": unit_name, "branches": branches}
 
         if isinstance(research_list, list):
             for entry in research_list:
@@ -490,6 +524,7 @@ class WorkshopAction(BaseAction):
             "remaining_seconds": remaining_seconds,
             "remaining_text": remaining_text,
             "improvements": improvements,
+            "units": units,
             "gold": gold,
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }

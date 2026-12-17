@@ -12,6 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def _load_market_action_module():
     services_pkg = types.ModuleType("services")
     resource_transport = types.ModuleType("services.resource_transport")
+    resource_transport.account_ship_capacity = lambda *_args, **_kwargs: (500, 50000)   # N-347
+    resource_transport.fetch_city_state = lambda *_args, **_kwargs: None   # N-347
+    resource_transport.incoming_cargo_to_city = lambda *_args, **_kwargs: []   # N-347
     resource_transport._capacity_step_from_percent = lambda *args, **kwargs: 0
     resource_transport._parse_free_transporters = lambda *args, **kwargs: 0
     resource_transport._parse_ship_capacity = lambda *args, **kwargs: 500

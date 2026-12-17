@@ -134,8 +134,8 @@ WORKSHOP_UNITS_UI = (
     {"key": "submergivel",    "game_id": 212, "name": "Submergível",     "tab": "sea", "icon": "game/units/Submergível.png",     "bi": "bi-water",         "accent": "rgba(25,80,145,0.85)",   "surface": "rgba(25,80,145,0.08)"},
     {"key": "lancha_rapida",  "game_id": 218, "name": "Lancha Rápida",   "tab": "sea", "icon": "game/units/Lancha Rápida.png",   "bi": "bi-tsunami",       "accent": "rgba(45,165,120,0.85)",  "surface": "rgba(45,165,120,0.08)"},
     {"key": "porta_balaos",   "game_id": 219, "name": "Porta-balões",    "tab": "sea", "icon": "game/units/Porta-balões.png",    "bi": "bi-box-seam",      "accent": "rgba(155,200,70,0.85)",  "surface": "rgba(155,200,70,0.08)"},
-    {"key": "barco_mercante", "game_id": 201, "name": "Barco Mercante",  "tab": "sea", "icon": "game/units/barco_mercante.png", "bi": "bi-shop",          "accent": "rgba(180,140,60,0.85)",  "surface": "rgba(180,140,60,0.08)"},
-    {"key": "cargueiro",      "game_id": 204, "name": "Cargueiro",       "tab": "sea", "icon": "game/units/cargueiro.png",      "bi": "bi-box-seam-fill", "accent": "rgba(110,90,70,0.85)",   "surface": "rgba(110,90,70,0.08)"},
+    {"key": "barco_mercante", "game_id": 201, "name": "Barco Mercante",  "tab": "sea", "icon": "game/units/barco_mercante.png", "bi": "bi-shop",          "accent": "rgba(180,140,60,0.85)",  "surface": "rgba(180,140,60,0.08)", "cargo": True},
+    {"key": "cargueiro",      "game_id": 204, "name": "Cargueiro",       "tab": "sea", "icon": "game/units/cargueiro.png",      "bi": "bi-box-seam-fill", "accent": "rgba(110,90,70,0.85)",   "surface": "rgba(110,90,70,0.08)", "cargo": True},
 )
 
 _UNIT_STATS_DB: dict[int, dict] = {}
@@ -2358,6 +2358,7 @@ def upgrade_units_inputs(data) -> dict:
 
         attack_max = _coerce_branch(attack_raw)
         defense_max = _coerce_branch(defense_raw)
+        capacity_max = _coerce_branch(t.get("capacity_max"))   # N-347: cargo of the merchant ship / freighter
 
         if attack_max is None and defense_max is None and legacy_raw not in ("", None):
             try:
@@ -2367,14 +2368,13 @@ def upgrade_units_inputs(data) -> dict:
             attack_max = legacy_max
             defense_max = legacy_max
 
-        if attack_max is None and defense_max is None:
+        if attack_max is None and defense_max is None and capacity_max is None:
             continue
 
-        clean_targets.append({
-            "key": key,
-            "attack_max": attack_max,
-            "defense_max": defense_max,
-        })
+        target = {"key": key, "attack_max": attack_max, "defense_max": defense_max}
+        if capacity_max is not None:
+            target["capacity_max"] = capacity_max
+        clean_targets.append(target)
 
     # Resource reserves
     try:
@@ -2471,6 +2471,8 @@ def _job_form_context(form, action_meta, action_code, ga, cities, request=None, 
             base = snapshot.base_snapshot or {}
             ctx["free_transporters"] = int(base.get("free_transporters") or 0)
             ctx["max_transporters"] = int(base.get("max_transporters") or 0)
+            from apps.game.services.workshop import ship_capacity
+            ctx["merchant_capacity"] = ship_capacity(base)["merchant"]   # N-347: with the Workshop's cargo levels
     if int(action_code) == 16:
         # World spy: safehouses from selected GAs (passed via ?gas=) or all on same server
         ctx.update(_world_spy_context(ga, gas=gas))

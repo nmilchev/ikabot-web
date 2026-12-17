@@ -68,11 +68,21 @@ def fetch_free_ships(client) -> dict[str, int] | None:
     }
 
 
+def account_ship_capacity(base: dict | None) -> tuple[int, int]:
+    """N-347: cargo of one merchant ship and one freighter for the account -- the base plus the Workshop's cargo
+    levels (+20 and +500 a level), read by 1203/1205 into base_snapshot.unit_improvements."""
+    levels = (base or {}).get("unit_improvements") or {}
+    merchant = _num((levels.get("201") or {}).get("capacity"), default=0)
+    freighter = _num((levels.get("204") or {}).get("capacity"), default=0)
+    return TRANSPORT_CAPACITY + 20 * max(0, merchant), FREIGHTER_CAPACITY + 500 * max(0, freighter)
+
+
 def split_shipment(
     cargo_by_resource: dict[str, int],
     *,
     threshold: int = 30000,
     free_freighters: int = 0,
+    freighter_capacity: int = FREIGHTER_CAPACITY,
 ) -> list[tuple[dict[str, int], bool]]:
     """Decide split de cargo entre cargueiros e mercantes.
 
@@ -96,8 +106,9 @@ def split_shipment(
     if total <= 0:
         return []
 
-    cargueiros_cheios = total // FREIGHTER_CAPACITY
-    resto = total % FREIGHTER_CAPACITY
+    freighter_capacity = max(1, int(freighter_capacity or FREIGHTER_CAPACITY))   # N-347: with the Workshop's cargo
+    cargueiros_cheios = total // freighter_capacity
+    resto = total % freighter_capacity
 
     if resto >= threshold:
         cargueiros = cargueiros_cheios + 1
@@ -108,14 +119,14 @@ def split_shipment(
 
     # Clamp ao disponível
     if free_freighters >= 0 and cargueiros > free_freighters:
-        sobra_mercante += (cargueiros - free_freighters) * FREIGHTER_CAPACITY
+        sobra_mercante += (cargueiros - free_freighters) * freighter_capacity
         cargueiros = free_freighters
 
     splits: list[tuple[dict[str, int], bool]] = []
     # Distribui cargo proporcionalmente pelos recursos pra cada split
     remaining = dict(cargo_by_resource)
     if cargueiros > 0:
-        cap_total = cargueiros * FREIGHTER_CAPACITY
+        cap_total = cargueiros * freighter_capacity
         cap_used = min(total - sobra_mercante, cap_total)
         chunk = {}
         running = 0

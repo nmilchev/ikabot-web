@@ -18,6 +18,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import GameAccount
+from apps.game.services.workshop import ship_capacity
 from apps.settings_app.models import AppSetting
 from core.auth.backends import AgentTokenAuthentication
 from core.auth.permissions import IsAgent
@@ -482,6 +483,8 @@ def _choose_raid_account(target_city_id: str, target_owner_id: str, server_id: s
             "source_city_id": best["city_id"],
             "source_city_name": best["city_name"],
             "transporters": free_t,
+            # N-347: cargo of one merchant ship of this account, with the Workshop's levels
+            "ship_capacity": ship_capacity(snap.base_snapshot or {})["merchant"],
             "frontline": best["frontline"],
             "siege": best["siege"],
             "has_spied": has_report,
@@ -931,7 +934,7 @@ class ScanRaidAlertsView(APIView):
                     troops_text += f"\n⚓ Frota p/ bloquear porto: {fleet_lines}{verdict}"
                 origin_block = (
                     f"🚢 Sugestão: {top['source_city_name']} ({top['ga_name']})\n"
-                    f"  Mercantes: {min(top['transporters'], -(-total_res // 500))} para o saque "
+                    f"  Mercantes: {min(top['transporters'], -(-total_res // (top.get('ship_capacity') or 500)))} para o saque "
                     f"(de {top['transporters']} livres) | Frontline: {top['frontline']} | Cerco: {top['siege']}\n"
                     f"  Viagem estimada: {eta_text}"
                     f"{win_text}"

@@ -28,6 +28,7 @@ from apps.game.services.kpi_history import build_history_map, clean_period, scor
 from apps.game.services.gold import gold_income, net_gold_income
 from apps.game.services.vacation import read_vacation_state
 from apps.game.services.transit import units_in_transit
+from apps.game.services.workshop import unit_cards, workshop_reservations
 from apps.game.services.movements import account_movements, add_job_sends, decorate, link_hostile_players, merge_routes, movement_routes
 from apps.jobs.models import ConstructionResourceReservation, Job
 from apps.jobs.services.construction_preview import construction_window, plan_support_in_transit, window_label
@@ -83,6 +84,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                 )
                 resource_bucket["reserved_local"] += _si(reservation.reserved_local_amount)
                 resource_bucket["shortfall"] += _si(reservation.shortfall_amount)
+        workshop_holds = workshop_reservations(game_account_ids)   # N-347: crystal held for the Workshop
         # N-309: the active construction plan of each account — which work the reservation is for and what
         # the plan still costs until the end (information only, not held)
         plan_steps_by_ga: dict[str, list] = {}
@@ -209,6 +211,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                         "population": _si(city.get("population")),
                         "construction_end_at": city_construction_end_at,
                         "construction_reserved": ga_reservations.get(str(city.get("id") or ""), {}),
+                        "workshop_reserved": workshop_holds.get(str(ga.pk), {}).get(str(city.get("id") or ""), {}),
                         "construction_plan": ga_plan.get(str(city.get("id") or ""), {}),
                         "construction_transit": (plan_transit.get(plan_root_by_ga.get(str(ga.pk), ""), {})
                                                  .get(str(city.get("id") or ""), {})),
@@ -270,8 +273,16 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                             stock = max(0, _si(res.get("current")))
                             held = min(window_cost, stock)
                             missing = max(0, window_cost - stock - en_route)
+                        # N-347: the Workshop's crystal comes after the work's -- held from what is left in the city
+                        workshop = ec.get("workshop_reserved") or {}
+                        workshop_cost = _si(workshop.get("crystal")) if store_key == "glas" else 0
+                        workshop_held = min(workshop_cost, max(0, _si(res.get("current")) - held)) if workshop_cost else 0
                         resources_with_reservations.append({
                             **res,
+                            "workshop_reserved_local": workshop_held,
+                            "workshop_reserved_shortfall": workshop_cost - workshop_held,
+                            "workshop_en_route": 0,
+                            "workshop_label": str(workshop.get("label") or "") if workshop_cost else "",
                             "construction_reserved_local": held,
                             "construction_reserved_shortfall": missing,
                             "construction_label": plan_label if (reservation or window_cost) else "",
@@ -383,6 +394,11 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                         routes = city_transit.get(res.get("key") or "", [])
                         res["in_transit_total"] = sum(r["amount"] for r in routes)
                         res["in_transit_routes"] = routes
+                        if res.get("workshop_reserved_shortfall"):
+                            # N-347: what is on its way, beyond the work's share, covers the Workshop's shortfall
+                            spare = max(0, res["in_transit_total"] - _si(res.get("construction_en_route")))
+                            res["workshop_en_route"] = min(spare, res["workshop_reserved_shortfall"])
+                            res["workshop_reserved_shortfall"] -= res["workshop_en_route"]
 
                 near_full_count = sum(1 for city in enriched_cities if _si(city.get("cap_pct")) >= 85)
                 wine_risk_count = sum(
@@ -561,6 +577,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                     ],
                     "troop_away": troop_away,
                     "fleet_away": fleet_away,
+                    "unit_cards": unit_cards(base, list(troop_columns) + list(fleet_columns)),   # N-347
                     "troops_training": sum(_training_quantity(city.get("troop_training", {})) for city in enriched_cities),
                     "ships_training": sum(_training_quantity(city.get("fleet_training", {})) for city in enriched_cities),
                     "troop_display_total": sum(row["total"] for city in enriched_cities for row in city.get("troop_rows", []) if row["kind"] == "own"),

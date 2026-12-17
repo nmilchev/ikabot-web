@@ -14,7 +14,9 @@ from core.runner_registry import register_runner
 from game_client.constants import GAME_AJAX_HEADERS
 from runners.base import BaseRunner, RunnerResult
 from sessions.game_session_service import LoginCooldownActive
-from services.resource_transport import estimate_incoming_transport_wait_seconds, change_current_city, split_shipment
+from services.resource_transport import (
+    account_ship_capacity, estimate_incoming_transport_wait_seconds, change_current_city, split_shipment,
+)
 from services.resource_transport import incoming_cargo_to_city
 from services.island_donation import extract_city_data
 from services.gold_income import net_gold_income
@@ -58,8 +60,6 @@ UNCONFIRMED_MAX_WAIT_SECONDS = 6 * 60 * 60  # N-220: longest pause after the gam
 FINISH_BUFFER_SECONDS = 2 * 60
 # N-309: a plan holds, in each city, the next two levels it will build — the same two it brings resources for
 RESERVATION_WINDOW_LEVELS = 2
-# N-312: merchant ships carry 500 each
-MERCHANT_SHIP_CAPACITY = 500
 # N-317: a shipment counts for a level when it arrives before the level can start; a level short of something can
 # start, at the earliest, when a merchant ship sent now arrives (plus this tolerance)
 ARRIVAL_TOLERANCE_SECONDS = 10 * 60
@@ -3708,10 +3708,11 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         snap = self._get_snapshot(job_id, str(game_account_id or "")) if game_account_id and hasattr(self, "_get_snapshot") else None
         base_snap = (snap or {}).get("base_snapshot") or {}
         free_freighters = int(base_snap.get("free_freighters") or 0)
+        merchant_cap, freighter_cap = account_ship_capacity(base_snap)   # N-347: with the Workshop's cargo levels
         freighter_threshold = max(0, _to_int(freighter_threshold, 30000))
         if getattr(self, "_merchants_left", None) is None:
             self._merchants_left = max(0, _to_int(base_snap.get("free_transporters"), 0))
-        room = self._merchants_left * MERCHANT_SHIP_CAPACITY
+        room = self._merchants_left * merchant_cap
 
         merchant_cargo = {field: 0 for field in fields}
         freighter_cargo = {field: 0 for field in fields}
@@ -3742,7 +3743,8 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         jobs: list[tuple[dict[str, int], bool]] = []
         if any(freighter_cargo.values()):
             cargo = {field: amount for field, amount in freighter_cargo.items() if amount > 0}
-            for chunk, use_freighters in split_shipment(cargo, threshold=freighter_threshold, free_freighters=free_freighters) or [(cargo, False)]:
+            for chunk, use_freighters in split_shipment(cargo, threshold=freighter_threshold, free_freighters=free_freighters,
+                                                       freighter_capacity=freighter_cap) or [(cargo, False)]:
                 if use_freighters:
                     jobs.append((dict(chunk), True))
                 else:                     # under the freighter threshold: merchant ship
@@ -3751,7 +3753,7 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         merchant_cargo = {field: amount for field, amount in merchant_cargo.items() if amount > 0}
         if merchant_cargo:
             jobs.insert(0, (merchant_cargo, False))
-            used = -(-sum(merchant_cargo.values()) // MERCHANT_SHIP_CAPACITY)
+            used = -(-sum(merchant_cargo.values()) // merchant_cap)
             self._merchants_left = max(0, self._merchants_left - used)
 
         target_key = str(target_city.get("id") or "")

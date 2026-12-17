@@ -900,6 +900,14 @@ class ConstructionReservationsView(APIView):
             if key in bucket:
                 bucket[key] += total
 
+        # N-347: the crystal the Workshop job holds for its next improvement
+        from apps.game.services.workshop import workshop_reservations
+        for city_id, held in workshop_reservations([game_account_id]).get(str(game_account_id), {}).items():
+            if city_ids and city_id not in city_ids:
+                continue
+            bucket = reservations.setdefault(city_id, {"wood": 0, "wine": 0, "marble": 0, "crystal": 0, "sulfur": 0})
+            bucket["crystal"] = bucket.get("crystal", 0) + int(held["crystal"])
+
         return Response({"ok": True, "reservations": reservations})
 
 

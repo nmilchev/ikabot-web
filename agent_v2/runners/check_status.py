@@ -562,6 +562,13 @@ class CheckStatusRunner(BaseRunner):
                 except Exception as exc:
                     self.log(jid, "warning", f"Nao foi possivel agendar a leitura dos templos: {exc}")
 
+            if self.workshop_refresh_needed(cities_data, existing_base):
+                try:
+                    self.hub.spawn_job(jid, action_code=1205, inputs={}, delay_seconds=3 * 60)
+                    self.log(jid, "info", "Leitura da Oficina agendada (mais de 7 dias sem atualizar)")
+                except Exception as exc:
+                    self.log(jid, "warning", f"Nao foi possivel agendar a leitura da Oficina: {exc}")
+
             if self._building_options_refresh_needed(cities_data):
                 try:
                     self.hub.spawn_job(jid, action_code=1001, inputs={}, delay_seconds=5 * 60)
@@ -642,6 +649,29 @@ class CheckStatusRunner(BaseRunner):
         if when.tzinfo is None:
             when = when.replace(tzinfo=timezone.utc)
         return (datetime.now(timezone.utc) - when).total_seconds() > cls.TEMPLES_STALE_SECONDS
+
+    WORKSHOP_STALE_SECONDS = 7 * 24 * 3600
+
+    @classmethod
+    def workshop_refresh_needed(cls, cities: list[dict], base: dict) -> bool:
+        """N-347: the account has a Workshop and it was not read in the last 7 days (1203 also reads it each cycle)."""
+        has_workshop = any(
+            str(b.get("building") or "") == "workshop"
+            for city in cities if isinstance(city, dict)
+            for b in (city.get("buildings") or []) if isinstance(b, dict)
+        )
+        if not has_workshop:
+            return False
+        raw = str(((base or {}).get("workshop") or {}).get("read_at") or "").strip()
+        if not raw:
+            return True
+        try:
+            when = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            return True
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - when).total_seconds() > cls.WORKSHOP_STALE_SECONDS
 
     def _building_options_refresh_needed(self, cities: list[dict]) -> bool:
         stale_seconds = self.get_building_options_stale_seconds()

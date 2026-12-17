@@ -40,7 +40,7 @@
          const fleet = this.availableFleet(cityId);
          return (parseInt(fleet['201'] || fleet['Barco Mercante'] || 0));
        },
-       lootCapacity() { return this.transporters * 500; },
+       lootCapacity() { return this.transporters * {{ merchant_capacity|default:500 }}; },
        filteredCities(q) {
          return this.cities.filter(c => {
            if (!q) return true;

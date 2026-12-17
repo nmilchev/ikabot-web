@@ -155,7 +155,8 @@ class UpdateSnapshotView(APIView):
             base_snapshot["unit_improvements"] = existing_base_snapshot["unit_improvements"]
         # N-329: the barracks/shipyard queues come only from the training jobs (the military view has no queue)
         # N-332: and so do the unit costs those jobs read in the barracks/shipyard (citizens included)
-        for key in ("training_queue_troops", "training_queue_fleet", "unit_costs_troops", "unit_costs_fleet"):
+        # N-347: and the Workshop reading comes only from 1203/1205
+        for key in ("training_queue_troops", "training_queue_fleet", "unit_costs_troops", "unit_costs_fleet", "workshop"):
             if key not in base_snapshot and existing_base_snapshot.get(key):
                 base_snapshot[key] = existing_base_snapshot[key]
 

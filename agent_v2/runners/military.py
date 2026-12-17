@@ -27,7 +27,7 @@ def _parse_int(v, default: int = 0) -> int:
 from core.runner_registry import register_runner
 from runners.base import BaseRunner, RunnerResult
 from sessions.game_session_service import LoginCooldownActive
-from services.resource_transport import change_current_city
+from services.resource_transport import change_current_city, fetch_city_state, incoming_cargo_to_city
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +61,7 @@ def _collect_improvement_levels(
         uid = str(imp.get("unit_id") or imp.get("id") or "")
         if not uid:
             continue
-        upgrade_type = str(imp.get("upgrade_type") or "offensive").lower()
+        upgrade_type = str(imp.get("branch") or imp.get("upgrade_type") or "offensive").lower()
         current_lv = _to_int(imp.get("current_level"), -1)
         if current_lv < 0:
             continue
@@ -70,6 +70,35 @@ def _collect_improvement_levels(
         existing = target[uid].get(upgrade_type, -1)
         if current_lv > existing:
             target[uid][upgrade_type] = current_lv
+
+
+def workshop_reading(state: dict[str, Any], city_id: Any, city_name: str) -> dict[str, Any] | None:
+    """N-347: what the panel shows of the Workshop -- every unit and branch, with level, effect and the next level."""
+    units = state.get("units") or {}
+    if not units:
+        return None
+    from datetime import datetime, timezone
+    return {"read_at": datetime.now(timezone.utc).isoformat(), "city_id": city_id, "city_name": city_name, "units": units}
+
+
+def levels_from_units(units: dict[str, Any]) -> dict[str, dict[str, int]]:
+    """{unit_id: {branch: level}} -- attack/defence, and the cargo of the merchant ship and the freighter."""
+    out: dict[str, dict[str, int]] = {}
+    for uid, unit in (units or {}).items():
+        for branch in (unit or {}).get("branches") or []:
+            if isinstance(branch, dict) and branch.get("key"):
+                out.setdefault(str(uid), {})[str(branch["key"])] = _to_int(branch.get("level"), 0)
+    return out
+
+
+def workshop_label(imp: dict[str, Any]) -> str:
+    """N-347: "Fundeiro - Dano 5" -- which improvement the held crystal is for."""
+    unit = str(imp.get("unit_name") or "").strip()
+    stat = str(imp.get("upgrade_type_desc") or "").strip()
+    level = _to_int(imp.get("next_level"), 0)
+    if unit and stat and level:
+        return f"{unit} - {stat} {level}"
+    return str(imp.get("name") or "Oficina")
 
 
 def _duration_human(seconds: int) -> str:
@@ -363,14 +392,18 @@ class UpgradeUnitsRunner(BaseRunner):
                         defense_raw = t.get("defense_max")
 
                         def _branch_limit(value):
+                            # N-347: a branch left unmarked in the form is not researched (-1); 0 = up to the max
                             if value in ("", None):
-                                return None
+                                return -1
                             return max(0, _to_int(value, 0))
 
                         unit_filter[key] = {
                             "offensive": _branch_limit(attack_raw),
                             "defensive": _branch_limit(defense_raw),
                         }
+                    if "capacity_max" in t:   # N-347: cargo of the merchant ship / freighter
+                        unit_filter.setdefault(key, {})["capacity"] = (
+                            -1 if t.get("capacity_max") in ("", None) else max(0, _to_int(t.get("capacity_max"), 0)))
                     else:
                         # Backward compatibility for older jobs that used one max level for both branches.
                         legacy_max = max(0, _to_int(t.get("max_level"), 0))
@@ -406,12 +439,15 @@ class UpgradeUnitsRunner(BaseRunner):
             return RunnerResult(success=False, data={"error": str(exc)})
 
         wait_seconds_per_city: list[int] = []
+        # N-347: crystal held in each Workshop city for the improvement it waits on (the panel and the transports see it)
+        reservations: dict[str, dict[str, Any]] = {}
         started: list[dict[str, Any]] = []
         completed_cities: list[str] = []
         failed: list[dict[str, Any]] = []
 
         # Accumulated improvement levels across all workshop cities → saved to snapshot once
         accumulated_levels: dict[str, dict[str, int]] = {}
+        reading: dict[str, Any] | None = None   # N-347: the full Workshop reading for the panel
 
         for city_id, city_name, position in workshop_cities:
             try:
@@ -426,6 +462,9 @@ class UpgradeUnitsRunner(BaseRunner):
 
                 # ── Collect current improvement levels from this workshop ──
                 _collect_improvement_levels(state.get("improvements") or [], accumulated_levels)
+                for uid, branch_levels in levels_from_units(state.get("units") or {}).items():
+                    accumulated_levels.setdefault(uid, {}).update(branch_levels)
+                reading = workshop_reading(state, city_id, city_name) or reading
 
                 current_gold = _to_int(state.get("gold"), 0)
 
@@ -479,7 +518,27 @@ class UpgradeUnitsRunner(BaseRunner):
                 imp_duration = _to_int(chosen.get("duration_seconds"), 0)
                 imp_duration_text = str(chosen.get("duration_text") or _duration_human(imp_duration))
                 imp_upgrade_type = str(chosen.get("upgrade_type") or "offensive")
+                if imp_crystal > 0:
+                    reservations[str(city_id)] = {"city_name": city_name, "crystal": imp_crystal,
+                                                  "label": workshop_label(chosen)}
 
+                # N-347: gold is the account's; crystal must be in this city -- what is missing comes from the others
+                if imp_gold and current_gold - imp_gold < min_gold:
+                    self.log(jid, "info", f"[{city_name}] {imp_name}: ouro {current_gold:,} nao cobre {imp_gold:,}"
+                                          + (f" mantendo a reserva {min_gold:,}" if min_gold else "") + "; aguardando")
+                    wait_seconds_per_city.append(_GOLD_RECHECK)
+                    continue
+                try:
+                    live_crystal = int(fetch_city_state(client, city_id).available_resources.get("crystal", current_crystal))
+                except Exception:
+                    live_crystal = current_crystal
+                missing = imp_crystal + min_crystal - live_crystal
+                if missing > 0:
+                    wait = self._bring_crystal(jid, client, ga_id, snapshot, city_id, city_name, missing, min_crystal, imp_name)
+                    wait_seconds_per_city.append(wait)
+                    continue
+
+                reservations.pop(str(city_id), None)   # started: the crystal is spent, nothing held any more
                 self.log(
                     jid, "info",
                     f"[{city_name}] Iniciando: {imp_name} "
@@ -531,7 +590,10 @@ class UpgradeUnitsRunner(BaseRunner):
                     if uid not in merged:
                         merged[uid] = {}
                     merged[uid].update(branch_data)
-                self.hub.patch_snapshot_base(ga_id, {"unit_improvements": merged})
+                patch: dict[str, Any] = {"unit_improvements": merged}
+                if reading:
+                    patch["workshop"] = reading
+                self.hub.patch_snapshot_base(ga_id, patch)
             except Exception as exc:
                 logger.warning("UpgradeUnitsRunner: falha ao salvar unit_improvements: %s", exc)
 
@@ -556,6 +618,7 @@ class UpgradeUnitsRunner(BaseRunner):
         return RunnerResult(
             success=True,
             reschedule_seconds=next_wait,
+            reschedule_inputs={"workshop_reservations": reservations},
             data={
                 "status": "running",
                 "started": started,
@@ -565,6 +628,61 @@ class UpgradeUnitsRunner(BaseRunner):
         )
 
     # ── Helpers ──
+
+    _CRYSTAL_MIN_SEND = 500
+
+    def _bring_crystal(self, jid: str, client: Any, ga_id: str, snapshot: dict[str, Any], city_id: Any, city_name: str,
+                       missing: int, keep: int, imp_name: str) -> int:
+        """N-347: ask the other cities for the crystal this Workshop lacks, within what each can spare (its own
+        construction reservation and the job's crystal reserve stay). Returns how long to wait before the next look."""
+        try:
+            on_way = sum(int(cargo.get("glas", 0)) for _, cargo in incoming_cargo_to_city(client, city_id))
+            eta = min((secs for secs, cargo in incoming_cargo_to_city(client, city_id) if cargo.get("glas")), default=0)
+        except Exception:
+            on_way, eta = 0, 0
+        if on_way >= missing:
+            self.log(jid, "info", f"[{city_name}] {imp_name}: {on_way:,} de cristal ja a caminho; aguardando a chegada")
+            return max(_MIN_RECHECK, eta + _FINISH_BUFFER)
+        need = missing - on_way
+        try:
+            reserved = (self.hub.get_construction_reservations(game_account_id=ga_id) or {}).get("reservations") or {}
+        except Exception as exc:  # noqa: BLE001 - without the reservations, the donors keep only the job's reserve
+            self.log(jid, "warn", f"Reservas de construcao indisponiveis: {exc}")
+            reserved = {}
+        cities = snapshot.get("cities") or []
+        if isinstance(cities, dict):
+            cities = list(cities.values())
+        donors = []
+        for city in cities:
+            if not isinstance(city, dict) or str(city.get("id")) == str(city_id):
+                continue
+            stock = _to_int((city.get("resources") or {}).get("crystal"), _to_int(city.get("crystal"), 0))
+            bucket = reserved.get(str(city.get("id"))) or {}
+            hold = _to_int(bucket.get("glas", bucket.get("crystal", 0)), 0) + keep
+            spare = stock - hold
+            if spare >= self._CRYSTAL_MIN_SEND:
+                donors.append((spare, str(city.get("id")), str(city.get("name") or city.get("id"))))
+        donors.sort(reverse=True)
+        sent = 0
+        for spare, donor_id, donor_name in donors:
+            if sent >= need:
+                break
+            amount = min(spare, need - sent)
+            if amount < min(self._CRYSTAL_MIN_SEND, need - sent):
+                continue
+            self.hub.spawn_job(jid, action_code=2, inputs={
+                "from_city": donor_id, "to_city": str(city_id), "crystal": int(amount),
+                "transport_load_percent": "100", "confirm_arrival": True,
+            })
+            sent += amount
+            self.log(jid, "info", f"[{city_name}] {imp_name}: pedindo {amount:,} de cristal de {donor_name}")
+        if not sent:
+            self.log(jid, "info", f"[{city_name}] {imp_name}: faltam {need:,} de cristal e nenhuma cidade tem sobrando"
+                                  " (fora reservas); aguardando")
+            return _GOLD_RECHECK
+        if sent < need:
+            self.log(jid, "info", f"[{city_name}] {imp_name}: so {sent:,} de {need:,} de cristal disponivel nas outras cidades")
+        return _GOLD_RECHECK
 
     def _pick_improvement(
         self,
@@ -587,15 +705,7 @@ class UpgradeUnitsRunner(BaseRunner):
             imp_crystal = _to_int(imp.get("crystal_cost"), 0)
             imp_upgrade_type = str(imp.get("upgrade_type") or "offensive").strip().lower() or "offensive"
 
-            # Crystal reserve check
-            if min_crystal > 0 and imp_crystal > 0:
-                if current_crystal - imp_crystal < min_crystal:
-                    self.log(
-                        job_id, "info",
-                        f"[{city_name}] {imp_name} — cristal insuficiente para manter reserva "
-                        f"({current_crystal} - {imp_crystal} < {min_crystal}); pulando",
-                    )
-                    continue
+            # N-347: a crystal shortfall no longer skips the improvement -- the runner brings what is missing
 
             # Unit filter
             if not target_all and unit_filter:
@@ -603,8 +713,10 @@ class UpgradeUnitsRunner(BaseRunner):
                 if matched_key is None:
                     continue
                 branch_limits = unit_filter[matched_key]
-                max_lv = branch_limits.get(imp_upgrade_type)
-                # None = no limit for this branch → allow upgrade
+                limit = branch_limits.get(str(imp.get("branch") or imp_upgrade_type), -1)
+                if limit is not None and limit < 0:
+                    continue   # this branch was not chosen for the unit
+                max_lv = limit or 0   # None (older jobs) or 0 = no limit
                 current_lv = _to_int(imp.get("current_level"), -1)
                 if max_lv > 0 and current_lv >= max_lv:
                     self.log(
@@ -700,6 +812,8 @@ class UpgradeUnitsRunner(BaseRunner):
             "lanca_foguetes": ["rocket ship", "lança-foguetes"],
             "porta_balaos": ["tender", "porta-balões", "porta balaos"],
             "barcoreparador": ["repair ship", "barco reparador"],
+            "barco_mercante": ["merchant ship", "trade ship", "barco mercante", "navio mercante", "mercante"],
+            "cargueiro": ["freighter", "navio cargueiro", "cargueiro"],
         }
         for key, alias_list in aliases.items():
             if key not in unit_filter:
@@ -2153,3 +2267,43 @@ class DismissUnitsRunner(BaseRunner):
                     failed += 1
                     self.log(jid, "error", f"Cidade {city_id}: falha ao dispensar ({kind}): {exc}")
         return RunnerResult(success=failed == 0 and bool(done), data={"dismissed": done})
+
+
+@register_runner(1205)
+class ReadWorkshopRunner(UpgradeUnitsRunner):
+    """N-347: read the Workshop once (improvements are the account's, any Workshop city shows them all) and keep
+    the levels, the cargo of the merchant ship/freighter and the next level of each branch in the snapshot.
+    check_status asks for it when the last reading is older than a week."""
+
+    def execute(self, job: dict[str, Any]) -> RunnerResult:
+        jid = job["job_id"]
+        aid = job["account_id"]
+        ga_id = job.get("game_account_id")
+        if not ga_id:
+            return RunnerResult(success=False, data={"error": "missing_game_account"})
+        snapshot = self._get_snapshot(jid, ga_id)
+        if snapshot is None:
+            return RunnerResult(success=False, data={"error": "snapshot_unavailable"})
+        cities = self._find_workshop_cities(snapshot, {})
+        if not cities:
+            self.log(jid, "info", "Nenhuma cidade com Oficina do Inventor")
+            return RunnerResult(success=True, data={"status": "no_workshop"})
+        creds = self.resolve_credentials(aid, {}, game_account_id=ga_id)
+        if not creds:
+            return RunnerResult(success=False, data={"error": "missing_credentials"})
+        client = self.get_or_login_game_client(jid, aid, ga_id, creds)
+        city_id, city_name, position = cities[0]
+        change_current_city(client, city_id)
+        state = client.get_workshop_state(city_id, position)
+        self.save_game_client(ga_id, client)
+        reading = workshop_reading(state, city_id, city_name)
+        if not reading:
+            self.log(jid, "warn", f"[{city_name}] Oficina sem unidades na leitura")
+            return RunnerResult(success=False, data={"error": "empty_reading"})
+        levels = levels_from_units(reading["units"])
+        merged = dict(((snapshot.get("base_snapshot") or {}).get("unit_improvements")) or {})
+        for uid, branch_levels in levels.items():
+            merged.setdefault(uid, {}).update(branch_levels)
+        self.hub.patch_snapshot_base(ga_id, {"unit_improvements": merged, "workshop": reading})
+        self.log(jid, "info", f"[{city_name}] Oficina lida: {len(reading['units'])} unidades")
+        return RunnerResult(success=True, data={"status": "read", "units": len(reading["units"])})
