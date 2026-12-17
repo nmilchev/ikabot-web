@@ -179,3 +179,46 @@ class PublicMarketOrderTests(TestCase):
         detail = self.client.get(reverse("jobs:job-detail", args=[plan.pk])).content.decode()
         self.assertIn("Compras no mercado geral", detail)
 
+    # ---- N-354 -------------------------------------------------------------------------------------------------
+    def _get(self, path):
+        return self.client.get(f"/api/agent/market/{path}", HTTP_X_AGENT_TOKEN="test-agent-token",
+                               HTTP_X_AGENT_NODE_ID=str(self.node.pk))
+
+    def test_cities_of_the_same_branch_office_join_one_purchase(self):
+        first = self._order(purpose="Esconderijo Lv 11")                        # Vila lacks 3.000 -> 8.000
+        joined = self._order(target_city_id=10, amount_needed=1000, amount_target=6000, purpose="Esconderijo Lv 11")
+        self.assertEqual((joined["created"], joined["joined"], joined["order_id"]), (False, True, first["order_id"]))
+        order = PublicMarketOrder.objects.get()
+        self.assertEqual((order.amount_needed, order.amount_target), (4000, 8000))     # 4.000 fit in the 8.000
+        self.assertEqual(order.purpose, "Esconderijo Lv 11 em Vila e Porto")
+        self._order(amount_needed=9000)                                          # Vila now lacks 9.000
+        order.refresh_from_db()
+        self.assertEqual((order.amount_needed, order.amount_target), (10000, 10000))   # the order grows
+        self.assertEqual(Job.objects.filter(action_code=812).count(), 1)
+
+    def test_another_branch_office_makes_another_purchase(self):
+        self._order()
+        other = self._order(target_city_id=12, amount_needed=2000, amount_target=5000)  # Ilha buys at its own
+        self.assertTrue(other["created"])
+        self.assertEqual(sorted(PublicMarketOrder.objects.values_list("buyer_city_id", flat=True)), [10, 12])
+
+    def test_the_job_reads_the_order_and_what_each_city_was_sent(self):
+        order_id = self._order(purpose="Muro Lv 3")["order_id"]
+        trip = self._post(f"public-orders/{order_id}/purchase/", {"seller_city_id": 91, "amount": 3000, "unit_price": 8}).json()
+        self._post(f"public-orders/{order_id}/purchases/{trip['purchase_id']}/",
+                   {"status": "delivered", "forwarded_to": {"11": 3000}})
+        state = self._get(f"public-orders/{order_id}/").json()
+        self.assertEqual((state["status"], state["amount_target"], state["amount_bought"], state["amount_delivered"]),
+                         ("open", 8000, 3000, 3000))
+        self.assertEqual([(t["city_id"], t["need"], t["sent"]) for t in state["targets"]], [(11, 3000, 3000)])
+        self.assertEqual(state["purpose"], "Muro Lv 3 em Vila")
+
+    def test_buying_trips_are_not_shown_as_combat(self):
+        from apps.combat.services.outgoing import outgoing
+
+        AccountSnapshot.objects.filter(game_account=self.ga).update(movements={"movement_details": [
+            {"mission": "trade", "is_own": True, "origin": {"name": "Porto"}, "target": {"name": "Longe"}},
+            {"mission": "plunder", "is_own": True, "origin": {"name": "Porto"}, "target": {"name": "Alvo"}},
+        ]})
+        self.assertEqual([m["target"] for m in outgoing()["others"]], ["Alvo"])
+

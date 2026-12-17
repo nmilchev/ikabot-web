@@ -53,6 +53,7 @@ class PublicMarketOrderRequestTests(unittest.TestCase):
             (2, 3000, 3000 + 5000),
         ])
         self.assertEqual(wait, CITY_MODULE.TRANSPORT_RECHECK_SECONDS)
+        self.assertEqual(hub.orders[0]["purpose"], "Armazem Lv 5")       # N-354: what asked for it
 
     def test_at_least_five_thousand(self):
         hub = _Hub()

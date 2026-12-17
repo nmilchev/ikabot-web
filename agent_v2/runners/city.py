@@ -3289,13 +3289,18 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                 order = self.hub.create_public_market_order(
                     game_account_id=str(job.get("game_account_id") or ""), target_city_id=city_id,
                     resource_idx=self._RESOURCE_KEY_TO_IDX[key], amount_needed=need, amount_target=target,
-                    source_job_id=jid,
+                    source_job_id=jid, purpose=f"{pending.get('building_name') or ''} Lv {next_level}".strip(),
                 ) or {}
             except Exception as exc:
                 self.log(jid, "warn", f"[{name}] Mercado geral: pedido de {labels[key]} nao feito ({exc})")
                 continue
             if order.get("ok"):
-                waiting.append(f"{labels[key]} {target:,}".replace(",", ".") if order.get("created") else f"{labels[key]} (em andamento)")
+                if order.get("created"):
+                    waiting.append(f"{labels[key]} {target:,}".replace(",", "."))
+                elif order.get("joined"):
+                    waiting.append(f"{labels[key]} (junto da compra que ja esta em andamento)")
+                else:
+                    waiting.append(f"{labels[key]} (em andamento)")
             else:
                 error = str(order.get("error") or "")
                 detail = str(order.get("detail") or "")

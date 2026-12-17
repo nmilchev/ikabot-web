@@ -430,7 +430,11 @@ class PublicMarketOrder(UUIDTimestampModel):
     buyer_city_id = models.IntegerField()
     buyer_city_name = models.CharField(max_length=128, blank=True, default="")
     buyer_branchoffice_pos = models.IntegerField(default=0)
-    amount_needed = models.IntegerField(default=0, help_text="What the next level lacks.")
+    amount_needed = models.IntegerField(default=0, help_text="What the cities asking for it lack (sum of targets).")
+    # N-354: the cities this purchase is for -- [{city_id, city_name, need, purpose, sent}]; the goods land in the buyer
+    # city (its Branch Office) and each other city gets its need from there
+    targets = models.JSONField(default=list, blank=True)
+    purpose = models.CharField(max_length=255, blank=True, default="", help_text="What asked for it (building and level).")
     amount_target = models.IntegerField(default=0, help_text="What the order buys (up to two levels, minimum 5000).")
     amount_bought = models.IntegerField(default=0)
     amount_delivered = models.IntegerField(default=0)

@@ -83,7 +83,7 @@ def outgoing(organization=None) -> dict:
     for ga_id, account, movements in AccountSnapshot.objects.values_list("game_account_id", "game_account__name", "movements"):
         for move in (movements or {}).get("movement_details") or []:
             mission = str(move.get("mission") or "")
-            if not move.get("is_own") or mission == "transport":
+            if not move.get("is_own") or mission in ("transport", "trade"):   # N-354: buying/selling shows on the market page
                 continue
             target = move.get("target") or {}
             if mission == "plunder" and (str(ga_id), str(target.get("cityId") or "")) in raid_keys:

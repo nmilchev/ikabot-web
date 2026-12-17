@@ -1,18 +1,20 @@
-"""Runner Compra no Mercado Geral (ac=812, N-350).
+"""Runner Compra no Mercado Geral (ac=812, N-350, N-354).
 
-Created by the hub when a construction plan of an account open to the general market lacks a resource. Buys it from
-other players' offers in trips, as many as the free merchant ships need: each run either follows the trip at sea
-(the ships going to the seller and coming back, "Trocar(Comprar)" in the military advisor, confirmed by the trade
-advisor) or buys the next trip. Rules:
+Created by the hub when a construction plan of an account open to the general market lacks a resource. Each run:
 
-- never from a city or player registered in the hub (the hub filters the offers);
-- cheapest first, never above the account's price per unit; the price is checked again when buying;
-- the gold kept is the account's reserve (Res. Ouro), read live from the game;
-- the offers read go to the general market page (only the resource read is replaced there);
-- a trip bought for a city without a Branch Office is sent on to it when it arrives.
+1. reads the order from the hub -- it grows when another city of the same Branch Office joins it, and stops buying
+   when it is no longer open;
+2. follows every trip at sea (the ships take the gold to the seller and come back loaded, "Trocar(Comprar)" in the
+   military advisor; the trade advisor confirms the arrival); a trip that arrives is sent on to the cities it was for;
+3. buys what is still missing from as many sellers as the free merchant ships and the gold allow.
+
+Rules: never from a city or player registered in the hub (the hub filters the offers); cheapest first, never above
+the account's price per unit, the price checked again when buying; the gold kept is the account's reserve (Res. Ouro),
+read live from the game; the offers read go to the general market page (only the resource read is replaced there).
 
 Inputs (from the hub): public_order_id, resource_idx, target_city_id/name, buyer_city_id/name,
-buyer_branchoffice_pos, amount_total, amount_needed; delivered (carried between runs); the trip being followed.
+buyer_branchoffice_pos, amount_total, amount_needed; carried between runs: trips (the ones at sea), stop (why buying
+ended while trips were still at sea).
 """
 
 from __future__ import annotations
@@ -31,8 +33,10 @@ logger = logging.getLogger(__name__)
 MAX_PAGES = 2
 SHIPS_RETRY_SECONDS = 10 * 60
 OFFER_GONE_RETRIES = 5
-_TRIP_KEYS = ("purchase_monitor_mode", "trip_purchase_id", "trip_amount", "trip_seller_city_id", "purchase_started_at",
-              "purchase_expected_outbound_seconds", "purchase_expected_total_seconds", "purchase_baseline_amount")
+MAX_SELLERS_PER_RUN = 5
+_LEGACY_TRIP_KEYS = ("purchase_monitor_mode", "trip_purchase_id", "trip_amount", "trip_seller_city_id",
+                     "purchase_started_at", "purchase_expected_outbound_seconds", "purchase_expected_total_seconds",
+                     "purchase_baseline_amount", "delivered")
 
 
 def _to_int(value: Any, default: int = 0) -> int:
@@ -63,12 +67,46 @@ def live_gold(client) -> int | None:
     return None
 
 
-def pick_offer(offers: list[dict], allowed: set[int], max_price: int) -> dict | None:
-    """The cheapest offer of a city the account may buy from, within the price per unit (then the nearest)."""
+def rank_offers(offers: list[dict], allowed: set[int], max_price: int) -> list[dict]:
+    """Offers of cities the account may buy from, within the price per unit: cheapest first, then the nearest."""
     fits = [o for o in offers
             if _to_int(o.get("city_id")) in allowed and _to_int(o.get("unit_price")) > 0 and _to_int(o.get("amount")) > 0
             and (not max_price or _to_int(o.get("unit_price")) <= max_price)]
-    return min(fits, key=lambda o: (_to_int(o.get("unit_price")), _to_int(o.get("distance")))) if fits else None
+    return sorted(fits, key=lambda o: (_to_int(o.get("unit_price")), _to_int(o.get("distance"))))
+
+
+def pick_offer(offers: list[dict], allowed: set[int], max_price: int) -> dict | None:
+    ranked = rank_offers(offers, allowed, max_price)
+    return ranked[0] if ranked else None
+
+
+def split_to_targets(amount: int, buyer_city_id: int, targets: list[dict]) -> dict[int, int]:
+    """What of a trip that arrived in the buyer city goes on to each other city: what it still lacks, in the order the
+    cities asked; the rest stays in the buyer city."""
+    left, out = int(amount), {}
+    for t in targets:
+        city_id = _to_int(t.get("city_id"))
+        if city_id <= 0 or city_id == buyer_city_id or left <= 0:
+            continue
+        give = min(left, max(0, _to_int(t.get("need")) - _to_int(t.get("sent"))))
+        if give > 0:
+            out[city_id] = give
+            left -= give
+    return out
+
+
+def _legacy_trips(inputs: dict) -> list[dict]:
+    """A trip followed by an agent before 0.6.19 (one at a time) becomes the list."""
+    if inputs.get("purchase_monitor_mode") != "await_arrival":
+        return []
+    return [{
+        "purchase_id": str(inputs.get("trip_purchase_id") or ""), "amount": _to_int(inputs.get("trip_amount")),
+        "seller_city_id": _to_int(inputs.get("trip_seller_city_id")), "seller": "",
+        "started_at": _to_int(inputs.get("purchase_started_at")),
+        "outbound": _to_int(inputs.get("purchase_expected_outbound_seconds")),
+        "total": _to_int(inputs.get("purchase_expected_total_seconds")),
+        "baseline": _to_int(inputs.get("purchase_baseline_amount")),
+    }]
 
 
 @register_runner(812)
@@ -81,93 +119,177 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
         order_id = str(inputs.get("public_order_id") or "")
         resource_idx = _to_int(inputs.get("resource_idx"))
         buyer_city_id = _to_int(inputs.get("buyer_city_id"))
-        target_city_id = _to_int(inputs.get("target_city_id"))
         bo_pos = _to_int(inputs.get("buyer_branchoffice_pos"), -1)
-        total = _to_int(inputs.get("amount_total"))
-        delivered = _to_int(inputs.get("delivered"))
         label = RESOURCE_LABELS.get(resource_idx, str(resource_idx)).lower()
         buyer_name = str(inputs.get("buyer_city_name") or buyer_city_id)
-        target_name = str(inputs.get("target_city_name") or target_city_id)
-        if not order_id or buyer_city_id <= 0 or bo_pos < 0 or total <= 0:
+        if not order_id or buyer_city_id <= 0 or bo_pos < 0 or _to_int(inputs.get("amount_total")) <= 0:
             self.log(jid, "error", "Compra no mercado geral sem os dados da ordem")
             return RunnerResult(success=False, data={"error": "missing_inputs"})
+
+        trips = [dict(t) for t in (inputs.get("trips") or []) if isinstance(t, dict)] or _legacy_trips(inputs)
+        inputs = {k: v for k, v in inputs.items() if k not in _LEGACY_TRIP_KEYS}
+        state = self._order_state(order_id, inputs)
+        total, open_ = state["amount_target"], state["status"] == "open"
+        targets = state["targets"]
 
         creds = self.resolve_credentials(aid, inputs, game_account_id=ga_id)
         if not creds:
             self.log(jid, "error", "Credenciais nao encontradas")
             return RunnerResult(success=False, data={"error": "missing_credentials"})
+        session_key = ga_id or aid
         try:
             client = self.get_or_login_game_client(jid, aid, ga_id, creds)
 
-            # 1. a trip at sea: follow it until the goods are in the buyer city
-            if inputs.get("purchase_monitor_mode") == "await_arrival":
-                trip_amount = _to_int(inputs.get("trip_amount"))
+            # 1. the trips at sea
+            pending, delays = [], []
+            failed = str(inputs.get("stop_failed") or "")
+            for trip in trips:
                 status = self._check_purchase_arrival_status(
-                    jid=jid, client=client, buyer_city_id=buyer_city_id,
-                    seller_city_id=_to_int(inputs.get("trip_seller_city_id")), resource_idx=resource_idx,
-                    amount=trip_amount, baseline_amount=_to_int(inputs.get("purchase_baseline_amount")),
-                    purchase_started_at=_to_int(inputs.get("purchase_started_at")),
-                    expected_outbound_seconds=_to_int(inputs.get("purchase_expected_outbound_seconds")),
-                    expected_total_seconds=_to_int(inputs.get("purchase_expected_total_seconds")),
+                    jid=jid, client=client, buyer_city_id=buyer_city_id, seller_city_id=_to_int(trip.get("seller_city_id")),
+                    resource_idx=resource_idx, amount=_to_int(trip.get("amount")), baseline_amount=_to_int(trip.get("baseline")),
+                    purchase_started_at=_to_int(trip.get("started_at")), expected_outbound_seconds=_to_int(trip.get("outbound")),
+                    expected_total_seconds=_to_int(trip.get("total")),
                 )
                 if status["state"] == "pending":
-                    self.save_game_client(ga_id or aid, client)
-                    return RunnerResult(success=True, reschedule_seconds=int(status["delay_seconds"]),
-                                        reschedule_inputs=inputs, data={"status": "trip_at_sea", "phase": status["mode"]})
-                trip_id = str(inputs.get("trip_purchase_id") or "")
-                if status["state"] != "arrived":
-                    reason = f"viagem nao confirmada: {status.get('error') or status.get('mode')}"
-                    self._report_trip(order_id, trip_id, {"status": "failed", "note": reason})
-                    self._finish(order_id, "failed", reason)
-                    self.log(jid, "error", f"Mercado geral: {reason}")
-                    return RunnerResult(success=False, data={"error": "trip_not_confirmed"})
-                forwarded = self._forward(jid, client, buyer_city_id, target_city_id, resource_idx, trip_amount,
-                                          buyer_name, target_name)
-                self._report_trip(order_id, trip_id, {"status": "delivered", "forwarded": forwarded})
-                delivered += trip_amount
-                self.log(jid, "info", f"Mercado geral: {_fmt(trip_amount)} de {label} chegaram em {buyer_name}"
-                         + (f" e seguem para {target_name}" if forwarded else "")
-                         + f" | {_fmt(delivered)} de {_fmt(total)}")
-                inputs = {k: v for k, v in inputs.items() if k not in _TRIP_KEYS}
-                inputs["delivered"] = delivered
-                inputs["offer_gone_retries"] = 0
+                    pending.append(trip)
+                    delays.append(int(status["delay_seconds"]))
+                elif status["state"] == "arrived":
+                    targets = self._arrived(jid, client, order_id, trip, buyer_city_id, buyer_name, resource_idx, label,
+                                            targets)
+                else:
+                    failed = f"viagem de {trip.get('seller') or trip.get('seller_city_id')} nao confirmada"
+                    self._report_trip(order_id, str(trip.get("purchase_id") or ""),
+                                      {"status": "failed", "note": f"{failed}: {status.get('error') or status.get('mode')}"})
+                    self.log(jid, "error", f"Mercado geral: {failed}")
+            state = self._order_state(order_id, {**inputs, "amount_total": total})
+            bought, delivered = state["amount_bought"], state["amount_delivered"]
+            total = max(total, state["amount_target"])
 
+            # 2. buy what is still missing
+            stop = str(inputs.get("stop") or "")
+            stop_status = str(inputs.get("stop_status") or "stopped")
+            wait = None
+            if open_ and not failed and not stop and bought < total:
+                outcome = self._buy_round(jid, job, client, order_id=order_id, resource_idx=resource_idx,
+                                          buyer_city_id=buyer_city_id, bo_pos=bo_pos, missing=total - bought,
+                                          label=label, buyer_name=buyer_name, purpose=state.get("purpose", ""))
+                pending.extend(outcome["trips"])
+                delays.extend(outcome["delays"])
+                bought += sum(_to_int(t.get("amount")) for t in outcome["trips"])
+                stop, stop_status, wait = outcome["stop"], outcome["stop_status"], outcome["wait"]
+            self.save_game_client(session_key, client)
+
+            # 3. what is left: follow the trips, wait for ships, or end
+            if pending or (wait and not failed and not stop and open_):
+                next_inputs = {**inputs, "trips": pending, "stop": stop, "stop_status": stop_status,
+                               "stop_failed": failed, "amount_total": total}
+                delay = min(delays + ([wait] if wait else []))
+                return RunnerResult(success=True, reschedule_seconds=max(self._POLL_MIN_SECONDS, delay),
+                                    reschedule_inputs=next_inputs,
+                                    data={"status": "trips_at_sea" if pending else "waiting_ships", "trips": len(pending)})
+            if failed:
+                self._finish(order_id, "failed", failed)
+                return RunnerResult(success=False, data={"error": failed})
             if delivered >= total:
-                self.save_game_client(ga_id or aid, client)
                 self._finish(order_id, "done", f"{_fmt(delivered)} de {label} comprados")
-                self.log(jid, "info", f"Mercado geral: compra concluida -- {_fmt(delivered)} de {label} para {target_name}")
+                self.log(jid, "info", f"Mercado geral: compra concluida -- {_fmt(delivered)} de {label} em {buyer_name}")
                 return RunnerResult(success=True, data={"status": "done", "delivered": delivered})
-
-            # 2. the next trip
-            return self._buy_trip(jid, job, client, inputs, order_id=order_id, resource_idx=resource_idx,
-                                  buyer_city_id=buyer_city_id, bo_pos=bo_pos, total=total, delivered=delivered,
-                                  label=label, buyer_name=buyer_name, target_name=target_name)
+            if stop:
+                self._finish(order_id, stop_status, stop)
+                self.log(jid, "info", f"Mercado geral: compra parada -- {stop}")
+                return RunnerResult(success=True, data={"status": stop_status, "reason": stop})
+            if open_ and bought >= total:      # everything bought, part of it lost at sea
+                self._finish(order_id, "done", f"{_fmt(delivered)} de {_fmt(total)} de {label} entregues")
+                return RunnerResult(success=True, data={"status": "done", "delivered": delivered})
+            # the order is no longer open (cancelled on the hub) and nothing is at sea
+            return RunnerResult(success=True, data={"status": state["status"]})
         except LoginCooldownActive:
             raise
         except Exception as exc:
             self.log(jid, "error", f"Mercado geral: compra falhou ({exc})")
-            self._finish(order_id, "failed", str(exc)[:200])
-            return RunnerResult(success=False, data={"error": str(exc)})
+            if not trips:
+                self._finish(order_id, "failed", str(exc)[:200])
+                return RunnerResult(success=False, data={"error": str(exc)})
+            # trips still at sea: follow them in the next run instead of losing them
+            return RunnerResult(success=True, reschedule_seconds=self._POLL_MIN_SECONDS * 5,
+                                reschedule_inputs={**inputs, "trips": trips}, data={"status": "retry", "error": str(exc)})
 
-    def _buy_trip(self, jid, job, client, inputs, *, order_id, resource_idx, buyer_city_id, bo_pos, total, delivered,
-                  label, buyer_name, target_name) -> RunnerResult:
+    # ---- the order on the hub -----------------------------------------------------------------------------------
+    def _order_state(self, order_id: str, inputs: dict) -> dict:
+        fallback = {"status": "open", "amount_target": _to_int(inputs.get("amount_total")), "amount_bought": 0,
+                    "amount_delivered": 0, "targets": [{"city_id": _to_int(inputs.get("target_city_id")),
+                                                        "city_name": inputs.get("target_city_name") or "",
+                                                        "need": _to_int(inputs.get("amount_total")), "sent": 0}]}
+        try:
+            state = self.hub.get_public_market_order(order_id) or {}
+        except Exception as exc:       # an older hub or a hiccup: what the job was created with
+            logger.debug("Order %s not read: %s", order_id, exc)
+            return fallback
+        return {**fallback, **{k: v for k, v in state.items() if v is not None},
+                "amount_target": max(_to_int(state.get("amount_target")), 0) or fallback["amount_target"]}
+
+    # ---- a trip that arrived ------------------------------------------------------------------------------------
+    def _arrived(self, jid, client, order_id, trip, buyer_city_id, buyer_name, resource_idx, label, targets) -> list[dict]:
+        amount = _to_int(trip.get("amount"))
+        plan = split_to_targets(amount, buyer_city_id, targets)
+        sent = {}
+        names = {_to_int(t.get("city_id")): str(t.get("city_name") or t.get("city_id")) for t in targets}
+        for city_id, qty in plan.items():
+            done = self._forward(jid, client, buyer_city_id, city_id, resource_idx, qty, buyer_name, names.get(city_id, ""))
+            if done:
+                sent[str(city_id)] = done
+        self._report_trip(order_id, str(trip.get("purchase_id") or ""),
+                          {"status": "delivered", "forwarded": bool(sent), "forwarded_to": sent})
+        where = ", ".join(f"{_fmt(q)} para {names.get(int(c), c)}" for c, q in sent.items())
+        self.log(jid, "info", f"Mercado geral: {_fmt(amount)} de {label} chegaram em {buyer_name}"
+                 + (f"; seguem {where}" if where else ""))
+        for t in targets:
+            t["sent"] = _to_int(t.get("sent")) + _to_int(sent.get(str(t.get("city_id"))))
+        return targets
+
+    def _forward(self, jid, client, buyer_city_id, target_city_id, resource_idx, amount, buyer_name, target_name) -> int:
+        """Send part of a trip on to a city of the order; returns what left."""
+        if target_city_id <= 0 or target_city_id == buyer_city_id or amount <= 0:
+            return 0
+        from services.resource_transport import prepare_transport, submit_transport
+
+        key = RESOURCE_INPUT_KEYS.get(resource_idx, "wood")
+        try:
+            plan = prepare_transport(client, from_city_id=buyer_city_id, to_city_id=target_city_id, requested={key: amount})
+            result = submit_transport(client, plan)
+        except Exception as exc:
+            self.log(jid, "warn", f"Mercado geral: envio de {buyer_name} para {target_name} nao feito ({exc}); o plano leva depois")
+            return 0
+        sent = _to_int(getattr(plan, "total_dispatched", 0))
+        if not (isinstance(result, dict) and result.get("ok", True)) or sent <= 0:
+            self.log(jid, "warn", f"Mercado geral: envio de {buyer_name} para {target_name} nao saiu; o plano leva depois")
+            return 0
+        return min(sent, amount)
+
+    # ---- buying -------------------------------------------------------------------------------------------------
+    def _buy_round(self, jid, job, client, *, order_id, resource_idx, buyer_city_id, bo_pos, missing, label,
+                   buyer_name, purpose) -> dict:
+        """Buys up to `missing` from the cheapest allowed sellers, one after the other, while ships and gold last.
+        Returns {trips, delays, stop, stop_status, wait}."""
         from game_client.actions.market import BuyAction
         from game_client.actions.market_scan import OFFER_TYPE_SELL, MarketScanAction
         from services.resource_transport import estimate_next_ship_availability, fetch_city_state
 
+        out = {"trips": [], "delays": [], "stop": "", "stop_status": "stopped", "wait": None}
         ga_id = str(job.get("game_account_id") or "")
-        aid = job["account_id"]
         terms = self.hub.get_public_market_terms(ga_id) or {}
         if not terms.get("open"):
-            return self._stop(jid, client, ga_id or aid, order_id, "cancelled", "conta fechada para o mercado geral")
+            out.update(stop="conta fechada para o mercado geral", stop_status="cancelled")
+            return out
         max_price, min_gold = _to_int(terms.get("max_price")), _to_int(terms.get("min_gold"))
         gold = live_gold(client)
         if gold is None:
-            return self._stop(jid, client, ga_id or aid, order_id, "stopped", "ouro da conta nao lido")
+            out.update(stop="ouro da conta nao lido")
+            return out
         left = gold - min_gold
         if left <= 0:
-            return self._stop(jid, client, ga_id or aid, order_id, "stopped",
-                              f"ouro ({_fmt(gold)}) na reserva de {_fmt(min_gold)}")
+            out.update(stop=f"ouro ({_fmt(gold)}) na reserva de {_fmt(min_gold)}")
+            return out
 
         listing = MarketScanAction(client).search(buyer_city_id, bo_pos, resource_idx, offer_type=OFFER_TYPE_SELL,
                                                   max_pages=MAX_PAGES)
@@ -181,105 +303,83 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
         except Exception as exc:
             self.log(jid, "warn", f"Mercado geral: pagina do mercado nao atualizada ({exc})")
         allowed = set(self.hub.allowed_public_offers(game_account_id=ga_id, offers=offers)) if offers else set()
-        offer = pick_offer(offers, allowed, max_price)
-        if offer is None:
-            why = f"sem oferta de {label} ate {max_price} de ouro por unidade" if max_price else f"sem oferta de {label} ao alcance"
-            return self._stop(jid, client, ga_id or aid, order_id, "stopped", why)
-        price = _to_int(offer.get("unit_price"))
-        seller_id = _to_int(offer.get("city_id"))
-        qty = min(total - delivered, _to_int(offer.get("amount")), left // price)
-        if qty <= 0:
-            return self._stop(jid, client, ga_id or aid, order_id, "stopped", f"reserva de ouro de {_fmt(min_gold)}")
+        ranked = rank_offers(offers, allowed, max_price)
+        if not ranked:
+            out["stop"] = (f"sem oferta de {label} ate {max_price} de ouro por unidade" if max_price
+                           else f"sem oferta de {label} ao alcance")
+            return out
 
-        preview = self._preview_purchase_eta(client, buyer_city_id=buyer_city_id, buyer_branchoffice_pos=bo_pos,
-                                             seller_city_id=seller_id, resource_idx=resource_idx, amount=qty)
-        fits = self._available_purchase_amount(amount=qty, preview=preview)
-        if fits <= 0:      # every merchant ship is out: the next trip waits for them to come back
-            wait = _to_int((estimate_next_ship_availability(client, use_freighters=False) or {}).get("wait_seconds"))
-            wait = max(self._POLL_MIN_SECONDS, min(wait or SHIPS_RETRY_SECONDS, self._POLL_MAX_SECONDS))
-            self.save_game_client(ga_id or aid, client)
-            self.log(jid, "info", f"Mercado geral: sem barcos mercantes livres em {buyer_name}; proxima viagem em {wait // 60} min")
-            return RunnerResult(success=True, reschedule_seconds=wait, reschedule_inputs=inputs,
-                                data={"status": "waiting_ships"})
-        if fits < qty:
+        key = RESOURCE_INPUT_KEYS.get(resource_idx, "wood")
+        retries = 0
+        for offer in ranked[:MAX_SELLERS_PER_RUN]:
+            if missing <= 0:
+                break
+            price, seller_id = _to_int(offer.get("unit_price")), _to_int(offer.get("city_id"))
+            qty = min(missing, _to_int(offer.get("amount")), left // price)
+            if qty <= 0:
+                if not out["trips"]:
+                    out["stop"] = f"reserva de ouro de {_fmt(min_gold)}"
+                break
             preview = self._preview_purchase_eta(client, buyer_city_id=buyer_city_id, buyer_branchoffice_pos=bo_pos,
-                                                 seller_city_id=seller_id, resource_idx=resource_idx, amount=fits)
-        key = RESOURCE_INPUT_KEYS.get(resource_idx, "wood")
-        baseline = int(fetch_city_state(client, buyer_city_id).available_resources.get(key, 0))
+                                                 seller_city_id=seller_id, resource_idx=resource_idx, amount=qty)
+            fits = self._available_purchase_amount(amount=qty, preview=preview)
+            if fits <= 0:       # every merchant ship is out: the next purchase waits for them to come back
+                ships_wait = _to_int((estimate_next_ship_availability(client, use_freighters=False) or {}).get("wait_seconds"))
+                out["wait"] = max(self._POLL_MIN_SECONDS, min(ships_wait or SHIPS_RETRY_SECONDS, self._POLL_MAX_SECONDS))
+                self.log(jid, "info", f"Mercado geral: sem barcos mercantes livres em {buyer_name}; "
+                         f"falta comprar {_fmt(missing)} de {label}")
+                break
+            if fits < qty:
+                preview = self._preview_purchase_eta(client, buyer_city_id=buyer_city_id, buyer_branchoffice_pos=bo_pos,
+                                                     seller_city_id=seller_id, resource_idx=resource_idx, amount=fits)
+            baseline = int(fetch_city_state(client, buyer_city_id).available_resources.get(key, 0))
+            action = BuyAction(client)
+            try:
+                action.execute(buyer_city_id=buyer_city_id, buyer_branchoffice_pos=bo_pos, seller_city_id=seller_id,
+                               seller_branchoffice_pos=0, resource_idx=resource_idx, amount=fits, max_unit_price=price,
+                               cap_to_available=True, cap_to_ships=True)
+            except LoginCooldownActive:
+                raise
+            except Exception as exc:
+                text = str(exc).lower()
+                if "transporters" in text:
+                    out["wait"] = SHIPS_RETRY_SECONDS
+                    break
+                if ("not found" in text or "acima do preco" in text) and retries < OFFER_GONE_RETRIES:
+                    retries += 1     # taken or its price went up since it was read: the next seller
+                    self.log(jid, "info", f"Mercado geral: oferta de {offer.get('city_name')} mudou ({exc}); proxima")
+                    continue
+                raise
+            bought = getattr(action, "last_purchase", None) or {}
+            amount = _to_int(bought.get("amount"), fits)
+            paid = _to_int(bought.get("unit_price"), price)
+            gold_after = live_gold(client)
+            trip_seconds = _to_int(preview.get("total_seconds")) + _to_int(preview.get("travel_seconds"))
+            seller = bought.get("seller_player") or offer.get("player_name") or offer.get("city_name") or ""
+            recorded = self.hub.public_market_purchase(order_id, {
+                "seller_city_id": seller_id, "seller_city_name": offer.get("city_name", ""), "seller_player": seller,
+                "amount": amount, "unit_price": paid, "ships": _to_int(bought.get("ships")),
+                "gold_before": gold, "gold_after": gold_after, "arrival_seconds": trip_seconds,
+            }) or {}
+            self.log(jid, "info", (
+                f"Mercado geral: comprado {_fmt(amount)} de {label} de {seller} a {paid} ({_fmt(amount * paid)} de ouro, "
+                f"{bought.get('ships', '?')} barco(s))" + (f" para {purpose}" if purpose else "")
+                + f" | ida e volta ~{max(1, trip_seconds // 60)} min"
+                + ("" if recorded.get("charged", True) else " | o jogo ainda nao cobrou: ouro reservado ate a chegada")
+            ))
+            out["trips"].append({
+                "purchase_id": recorded.get("purchase_id", ""), "amount": amount, "seller_city_id": seller_id,
+                "seller": seller, "started_at": int(time.time()), "outbound": _to_int(preview.get("travel_seconds")),
+                "total": _to_int(preview.get("total_seconds")), "baseline": baseline,
+            })
+            out["delays"].append(max(self._POLL_MIN_SECONDS, min(trip_seconds or self._POLL_MAX_SECONDS, self._POLL_MAX_SECONDS)))
+            missing -= amount
+            spent = (gold - gold_after) if gold_after is not None and gold_after <= gold else amount * paid
+            gold = gold_after if gold_after is not None else gold - amount * paid
+            left -= max(spent, amount * paid)
+        return out
 
-        action = BuyAction(client)
-        try:
-            action.execute(buyer_city_id=buyer_city_id, buyer_branchoffice_pos=bo_pos, seller_city_id=seller_id,
-                           seller_branchoffice_pos=0, resource_idx=resource_idx, amount=fits, max_unit_price=price,
-                           cap_to_available=True, cap_to_ships=True)
-        except LoginCooldownActive:
-            raise
-        except Exception as exc:
-            text = str(exc).lower()
-            retries = _to_int(inputs.get("offer_gone_retries"))
-            if ("not found" in text or "acima do preco" in text) and retries < OFFER_GONE_RETRIES:
-                # the offer was taken or its price went up since it was read: read the market again
-                self.save_game_client(ga_id or aid, client)
-                self.log(jid, "info", f"Mercado geral: oferta de {offer.get('city_name')} mudou ({exc}); lendo de novo")
-                return RunnerResult(success=True, reschedule_seconds=self._POLL_MIN_SECONDS,
-                                    reschedule_inputs={**inputs, "offer_gone_retries": retries + 1},
-                                    data={"status": "offer_changed"})
-            if "transporters" in text:
-                self.save_game_client(ga_id or aid, client)
-                return RunnerResult(success=True, reschedule_seconds=SHIPS_RETRY_SECONDS, reschedule_inputs=inputs,
-                                    data={"status": "waiting_ships"})
-            raise
-        bought = getattr(action, "last_purchase", None) or {}
-        amount = _to_int(bought.get("amount"), fits)
-        paid = _to_int(bought.get("unit_price"), price)
-        gold_after = live_gold(client)
-        self.save_game_client(ga_id or aid, client)
-        trip_seconds = _to_int(preview.get("total_seconds")) + _to_int(preview.get("travel_seconds"))
-        recorded = self.hub.public_market_purchase(order_id, {
-            "seller_city_id": seller_id, "seller_city_name": offer.get("city_name", ""),
-            "seller_player": bought.get("seller_player") or offer.get("player_name", ""),
-            "amount": amount, "unit_price": paid, "ships": _to_int(bought.get("ships")),
-            "gold_before": gold, "gold_after": gold_after, "arrival_seconds": trip_seconds,
-        }) or {}
-        self.log(jid, "info", (
-            f"Mercado geral: comprado {_fmt(amount)} de {label} de {offer.get('player_name') or offer.get('city_name')} "
-            f"a {paid} ({_fmt(amount * paid)} de ouro, {bought.get('ships', '?')} barco(s)) para {target_name} | "
-            f"ida e volta ~{max(1, trip_seconds // 60)} min | {_fmt(delivered + amount)} de {_fmt(total)}"
-            + ("" if recorded.get("charged", True) else " | o jogo ainda nao cobrou: ouro reservado ate a chegada")
-        ))
-        next_inputs = {
-            **inputs,
-            "purchase_monitor_mode": "await_arrival", "trip_purchase_id": recorded.get("purchase_id", ""),
-            "trip_amount": amount, "trip_seller_city_id": seller_id, "purchase_started_at": int(time.time()),
-            "purchase_expected_outbound_seconds": _to_int(preview.get("travel_seconds")),
-            "purchase_expected_total_seconds": _to_int(preview.get("total_seconds")),
-            "purchase_baseline_amount": baseline, "offer_gone_retries": 0,
-        }
-        wait = max(self._POLL_MIN_SECONDS, min(trip_seconds or self._POLL_MAX_SECONDS, self._POLL_MAX_SECONDS))
-        return RunnerResult(success=True, reschedule_seconds=wait, reschedule_inputs=next_inputs,
-                            data={"status": "trip_bought", "amount": amount, "unit_price": paid})
-
-    def _forward(self, jid, client, buyer_city_id, target_city_id, resource_idx, amount, buyer_name, target_name) -> bool:
-        """A trip bought by another city's Branch Office goes on to the city that needs it."""
-        if target_city_id <= 0 or target_city_id == buyer_city_id or amount <= 0:
-            return False
-        from services.resource_transport import prepare_transport, submit_transport
-
-        key = RESOURCE_INPUT_KEYS.get(resource_idx, "wood")
-        try:
-            plan = prepare_transport(client, from_city_id=buyer_city_id, to_city_id=target_city_id, requested={key: amount})
-            result = submit_transport(client, plan)
-        except Exception as exc:
-            self.log(jid, "warn", f"Mercado geral: envio de {buyer_name} para {target_name} nao feito ({exc}); o plano leva depois")
-            return False
-        sent = _to_int(getattr(plan, "total_dispatched", 0))
-        if not (isinstance(result, dict) and result.get("ok", True)) or sent <= 0:
-            self.log(jid, "warn", f"Mercado geral: envio de {buyer_name} para {target_name} nao saiu; o plano leva depois")
-            return False
-        if sent < amount:
-            self.log(jid, "info", f"Mercado geral: {_fmt(sent)} de {_fmt(amount)} seguiram para {target_name} (barcos livres)")
-        return True
-
+    # ---- hub reports --------------------------------------------------------------------------------------------
     def _report_trip(self, order_id: str, trip_id: str, data: dict) -> None:
         if not trip_id:
             return
@@ -293,9 +393,3 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
             self.hub.public_market_order_finish(order_id, status=status, reason=reason)
         except Exception as exc:
             logger.warning("Public market order %s not finished: %s", order_id, exc)
-
-    def _stop(self, jid, client, session_key, order_id, status, reason) -> RunnerResult:
-        self.save_game_client(session_key, client)
-        self._finish(order_id, status, reason)
-        self.log(jid, "info", f"Mercado geral: compra parada -- {reason}")
-        return RunnerResult(success=True, data={"status": status, "reason": reason})

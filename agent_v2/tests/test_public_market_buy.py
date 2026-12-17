@@ -1,6 +1,6 @@
-"""N-350: the general market purchase job (812) buys in trips as the free merchant ships allow, follows each trip
-until it arrives, sends it on to the city that needs it, and stops with the reason when the account is closed, the
-gold is at its reserve or no offer of an unregistered player is within the price."""
+"""N-350/N-354: the general market purchase job (812) buys from as many sellers as the free merchant ships and the
+gold allow, follows every trip until it arrives, sends each city of the order what it lacks, and stops with the reason
+when the account is closed, the gold is at its reserve or no offer of an unregistered player is within the price."""
 import importlib.util
 import sys
 import types
@@ -127,10 +127,16 @@ class _Game:
 
 
 class _Hub:
-    def __init__(self, **terms):
+    def __init__(self, *, total=5000, targets=None, delivered=0, bought=0, status="open", **terms):
         self.terms = {"open": True, "internal_open": True, "max_price": 0, "min_gold": 0, **terms}
         self.registered = set()
+        self.order = {"status": status, "amount_target": total, "amount_bought": bought, "amount_delivered": delivered,
+                      "buyer_city_id": 10, "purpose": "Esconderijo Lv 11 em Porto",
+                      "targets": targets if targets is not None else [{"city_id": 10, "city_name": "Porto", "need": 3000, "sent": 0}]}
         self.purchases, self.updates, self.finished, self.scans = [], [], [], []
+
+    def get_public_market_order(self, order_id):
+        return dict(self.order)
 
     def get_public_market_terms(self, ga):
         return self.terms
@@ -143,10 +149,13 @@ class _Hub:
 
     def public_market_purchase(self, order_id, data):
         self.purchases.append(data)
+        self.order["amount_bought"] += data["amount"]
         return {"purchase_id": f"p{len(self.purchases)}", "charged": True}
 
     def public_market_purchase_update(self, order_id, trip_id, data):
         self.updates.append((trip_id, data))
+        if data.get("status") == "delivered":
+            self.order["amount_delivered"] += 2000
 
     def public_market_order_finish(self, order_id, *, status, reason=""):
         self.finished.append((status, reason))
@@ -174,52 +183,74 @@ def _job(**inputs):
     return {"job_id": "j", "account_id": "a", "game_account_id": "g", "inputs": {**base, **inputs}}
 
 
+def _trip(pid="p1", amount=2000, seller=50):
+    return {"purchase_id": pid, "amount": amount, "seller_city_id": seller, "seller": "x", "started_at": 1,
+            "outbound": 600, "total": 900, "baseline": 0}
+
+
 def _run(game, hub, job, arrival=None):
     with patch.dict(sys.modules, game.modules()), patch.object(MODULE, "live_gold", lambda client: game.gold):
         return _runner(game, hub, arrival).execute(job)
 
 
-class PickOfferTests(unittest.TestCase):
+ARRIVED = {"state": "arrived", "mode": "trade_advisor", "evidence": "ok"}
+
+
+class HelperTests(unittest.TestCase):
     def test_cheapest_allowed_within_the_price(self):
         offers = [_offer(1, 5, 100), _offer(2, 9, 100), _offer(3, 7, 100), _offer(4, 30, 100)]
         self.assertEqual(MODULE.pick_offer(offers, {2, 3, 4}, 0)["city_id"], 3)        # 1 is registered in the hub
         self.assertEqual(MODULE.pick_offer(offers, {4}, 20), None)                       # above the price
 
+    def test_a_trip_goes_to_what_each_city_still_lacks(self):
+        targets = [{"city_id": 10, "need": 900}, {"city_id": 11, "need": 1500, "sent": 500}, {"city_id": 12, "need": 3000}]
+        self.assertEqual(MODULE.split_to_targets(2000, 10, targets), {11: 1000, 12: 1000})
 
-class PurchaseTripTests(unittest.TestCase):
-    def test_buys_what_the_free_ships_carry_and_follows_the_trip(self):
-        game, hub = _Game([_offer(50, 8, 9000), _offer(51, 6, 9000)], ships_room=2000), _Hub()
+
+class PurchaseTests(unittest.TestCase):
+    def test_one_seller_is_not_enough_so_it_buys_from_the_next(self):
+        game, hub = _Game([_offer(50, 8, 3000), _offer(52, 9, 9000), _offer(51, 6, 9000)]), _Hub()
         hub.registered = {51}                                   # cheaper, but an account of the hub
         result = _run(game, hub, _job())
-        self.assertEqual(game.bought, [(50, 2000, 8)])
-        self.assertEqual(hub.purchases[0]["gold_before"] - hub.purchases[0]["gold_after"], 16000)
-        self.assertEqual(result.reschedule_inputs["purchase_monitor_mode"], "await_arrival")
-        self.assertEqual(result.reschedule_inputs["trip_amount"], 2000)
+        self.assertEqual(game.bought, [(50, 3000, 8), (52, 2000, 9)])
+        self.assertEqual([t["seller_city_id"] for t in result.reschedule_inputs["trips"]], [50, 52])
         self.assertEqual(hub.scans[0][0]["resources"], [WOOD])     # the general market page gets what was read
 
-    def test_a_trip_that_arrives_is_sent_on_and_the_next_trip_is_bought(self):
-        game, hub = _Game([_offer(50, 8, 9000)], ships_room=2000), _Hub()
-        job = _job(target_city_id=11, target_city_name="Vila", purchase_monitor_mode="await_arrival",
-                   trip_purchase_id="p1", trip_amount=2000, trip_seller_city_id=50)
-        result = _run(game, hub, job, arrival={"state": "arrived", "mode": "trade_advisor", "evidence": "ok"})
-        self.assertEqual(hub.updates, [("p1", {"status": "delivered", "forwarded": True})])
-        self.assertEqual(game.sent, [(10, 11, {"wood": 2000})])
-        self.assertEqual(game.bought, [(50, 2000, 8)])            # the next 2.000 of the 5.000
-        self.assertEqual(result.reschedule_inputs["delivered"], 2000)
+    def test_buys_only_what_the_free_ships_carry(self):
+        game, hub = _Game([_offer(50, 8, 3000), _offer(52, 9, 9000)], ships_room=2000), _Hub()
+        result = _run(game, hub, _job())
+        self.assertEqual(game.bought, [(50, 2000, 8)])
+        self.assertEqual(len(result.reschedule_inputs["trips"]), 1)
+
+    def test_a_trip_that_arrives_goes_on_to_the_cities_and_the_rest_is_bought(self):
+        targets = [{"city_id": 10, "city_name": "Porto", "need": 1000, "sent": 0},
+                   {"city_id": 11, "city_name": "Vila", "need": 1500, "sent": 0},
+                   {"city_id": 12, "city_name": "Ilha", "need": 500, "sent": 0}]
+        game, hub = _Game([_offer(50, 8, 9000)]), _Hub(targets=targets, bought=2000)
+        result = _run(game, hub, _job(trips=[_trip()]), arrival=ARRIVED)
+        self.assertEqual(hub.updates[0][1]["forwarded_to"], {"11": 1500, "12": 500})
+        self.assertEqual(game.sent, [(10, 11, {"wood": 1500}), (10, 12, {"wood": 500})])
+        self.assertEqual(game.bought, [(50, 3000, 8)])            # the other 3.000 of the 5.000
+        self.assertEqual(len(result.reschedule_inputs["trips"]), 1)
 
     def test_the_last_trip_ends_the_order(self):
-        game, hub = _Game([_offer(50, 8, 9000)]), _Hub()
-        job = _job(delivered=3000, purchase_monitor_mode="await_arrival", trip_purchase_id="p2", trip_amount=2000,
-                   trip_seller_city_id=50)
-        result = _run(game, hub, job, arrival={"state": "arrived", "mode": "trade_advisor", "evidence": "ok"})
+        game, hub = _Game([_offer(50, 8, 9000)]), _Hub(bought=5000, delivered=3000)
+        result = _run(game, hub, _job(trips=[_trip("p2")]), arrival=ARRIVED)
         self.assertEqual(hub.finished[0][0], "done")
         self.assertEqual(game.bought, [])
         self.assertFalse(getattr(result, "reschedule_seconds", None))
 
-    def test_a_trip_at_sea_waits(self):
-        game, hub = _Game([_offer(50, 8, 9000)]), _Hub()
-        result = _run(game, hub, _job(purchase_monitor_mode="await_arrival", trip_purchase_id="p1", trip_amount=1000))
-        self.assertEqual((result.reschedule_seconds, game.bought), (300, []))
+    def test_trips_at_sea_wait_without_buying_twice(self):
+        game, hub = _Game([_offer(50, 8, 9000)]), _Hub(bought=5000)
+        result = _run(game, hub, _job(trips=[_trip("p1", 3000), _trip("p2", 2000, 52)]))
+        self.assertEqual((result.reschedule_seconds, game.bought, len(result.reschedule_inputs["trips"])), (300, [], 2))
+
+    def test_a_trip_followed_by_the_previous_agent_keeps_being_followed(self):
+        game, hub = _Game([_offer(50, 8, 9000)]), _Hub(bought=5000)
+        result = _run(game, hub, _job(purchase_monitor_mode="await_arrival", trip_purchase_id="p9", trip_amount=5000,
+                                      trip_seller_city_id=50))
+        self.assertEqual(result.reschedule_inputs["trips"][0]["purchase_id"], "p9")
+        self.assertNotIn("purchase_monitor_mode", result.reschedule_inputs)
 
     def test_no_free_ships_waits_for_them(self):
         game, hub = _Game([_offer(50, 8, 9000)], ships_room=0), _Hub()

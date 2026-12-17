@@ -2953,6 +2953,14 @@ class WorldSpyCampaignPanelView(LoginRequiredMixin, View):
             return HttpResponse("")
         return render(request, "jobs/partials/world_spy_campaign.html", {"world_spy_campaign": summary, "object": job})
 
+
+def _safe_json(text) -> dict:
+    try:
+        value = json.loads(text or "{}")
+    except (TypeError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
 
 class JobDetailView(LoginRequiredMixin, DetailView):
     model = Job
@@ -3064,7 +3072,9 @@ class JobDetailView(LoginRequiredMixin, DetailView):
             from apps.market.public_buy import orders_for_plan
 
             context["public_orders"] = (orders_for_plan(self.object) if int(self.object.action_code) == 1002
-                                        else list(PublicMarketOrder.objects.filter(job=self.object).prefetch_related("purchases")))
+                                        else list(PublicMarketOrder.objects.filter(
+                                            pk=_safe_json(self.object.inputs_json).get("public_order_id") or None,
+                                        ).prefetch_related("purchases")))   # every run of the 812 shows its order
         context["piracy_display"] = JobListView._piracy_display(self.object)
         context["abandon_colony_display"] = JobListView._abandon_colony_display(self.object)
         context["barbarians_display"] = JobListView._barbarians_display(self.object)

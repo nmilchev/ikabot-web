@@ -1006,12 +1006,20 @@ class HubClient:
         return list(self._post("/api/agent/market/public-offers/allowed", body).get("allowed_city_ids") or [])
 
     def create_public_market_order(self, *, game_account_id: str, target_city_id: int, resource_idx: int,
-                                   amount_needed: int, amount_target: int, source_job_id: str | None) -> dict:
-        """N-350: a construction plan asks to buy a resource for a city in the general market."""
+                                   amount_needed: int, amount_target: int, source_job_id: str | None,
+                                   purpose: str = "") -> dict:
+        """N-350: a construction plan asks to buy a resource for a city in the general market (N-354: a city of the same
+        Branch Office joins the open order; purpose = what asked for it)."""
         return self._post("/api/agent/market/public-orders/create", {
             "game_account_id": game_account_id, "target_city_id": target_city_id, "resource_idx": resource_idx,
             "amount_needed": amount_needed, "amount_target": amount_target, "source_job_id": source_job_id,
+            "purpose": purpose,
         })
+
+    def get_public_market_order(self, order_id: str) -> dict:
+        """N-354: {status, amount_target, amount_bought, amount_delivered, buyer_city_id, targets} of a general market
+        order (it grows when another city joins it)."""
+        return self._get(f"/api/agent/market/public-orders/{order_id}")
 
     def public_market_purchase(self, order_id: str, data: dict) -> dict:
         return self._post(f"/api/agent/market/public-orders/{order_id}/purchase", data)

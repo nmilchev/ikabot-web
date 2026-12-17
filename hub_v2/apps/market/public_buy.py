@@ -90,9 +90,31 @@ def _city(ga: GameAccount, city_id: int) -> dict | None:
     return None
 
 
+def _target_entry(city_id: int, city_name: str, need: int, purpose: str) -> dict:
+    return {"city_id": int(city_id), "city_name": city_name[:128], "need": max(0, int(need)), "purpose": purpose[:120],
+            "sent": 0}
+
+
+def _purpose_text(targets: list[dict]) -> str:
+    """'Esconderijo Lv 11 em Hera, Ártemis e Kali' -- grouped by what asked for it."""
+    groups: dict[str, list[str]] = {}
+    for t in targets:
+        groups.setdefault(str(t.get("purpose") or "").strip(), []).append(str(t.get("city_name") or t.get("city_id")))
+    parts = []
+    for purpose, cities in groups.items():
+        names = cities[0] if len(cities) == 1 else ", ".join(cities[:-1]) + " e " + cities[-1]
+        parts.append(f"{purpose} em {names}" if purpose else names)
+    return "; ".join(parts)[:255]
+
+
 def create_order(ga: GameAccount, *, target_city_id: int, resource_idx: int, amount_needed: int, amount_target: int,
-                 source_job=None) -> dict:
-    """One order per city and resource at a time. Returns {ok, created, order_id, status} or {ok: False, error}."""
+                 source_job=None, purpose: str = "") -> dict:
+    """A construction plan asks to buy a resource for a city.
+
+    One open order per account, resource and buyer city (the Branch Office the goods land in): a city that also lacks
+    it joins the open order -- its need is added and the order grows when what it buys no longer covers every city --
+    so several cities never become several minimum purchases. Another order only when another Branch Office buys.
+    Returns {ok, created, joined, order_id, status} or {ok: False, error}."""
     from apps.jobs.services.workflows import create_job_with_workflow
 
     from .services import _city_name, find_buyer_branchoffice
@@ -101,28 +123,48 @@ def create_order(ga: GameAccount, *, target_city_id: int, resource_idx: int, amo
         return {"ok": False, "error": "closed"}
     if resource_idx not in RESOURCE_LABELS or _int(target_city_id) <= 0 or _int(amount_needed) <= 0:
         return {"ok": False, "error": "invalid"}
-    key = {"game_account": ga, "target_city_id": int(target_city_id), "resource_idx": int(resource_idx)}
-    active = PublicMarketOrder._base_manager.filter(status__in=PublicMarketOrder.ACTIVE_STATUSES, **key).first()
-    if active is not None:
-        return {"ok": True, "created": False, "order_id": str(active.pk), "status": active.status}
+    target_city_id, need = int(target_city_id), int(amount_needed)
+    buyer_city_id, bo_pos = find_buyer_branchoffice(ga, preferred_city_id=target_city_id, target_city_id=target_city_id)
+    if buyer_city_id is None or bo_pos < 0:
+        return {"ok": False, "error": "no_branch_office"}
+    target_city = _city(ga, target_city_id)
+    target_name = _city_name(target_city, target_city_id)[:128]
+    key = {"game_account": ga, "resource_idx": int(resource_idx), "buyer_city_id": int(buyer_city_id)}
+    with transaction.atomic():
+        active = (PublicMarketOrder._base_manager.select_for_update()
+                  .filter(status__in=PublicMarketOrder.ACTIVE_STATUSES, **key).order_by("created_at").first())
+        if active is not None:
+            targets = [dict(t) for t in (active.targets or []) if isinstance(t, dict)]
+            mine = next((t for t in targets if _int(t.get("city_id")) == target_city_id), None)
+            if mine is None:
+                targets.append(_target_entry(target_city_id, target_name, need, purpose))
+            else:     # asked again: the need it has now (the stock may have moved), never less than what it was sent
+                mine["need"] = max(need + _int(mine.get("sent")), _int(mine.get("need")))
+                if purpose:
+                    mine["purpose"] = purpose[:120]
+            needs = sum(_int(t.get("need")) for t in targets)
+            active.targets = targets
+            active.amount_needed = needs
+            active.amount_target = max(active.amount_target, order_amount(needs, needs))
+            active.purpose = _purpose_text(targets)
+            active.save(update_fields=["targets", "amount_needed", "amount_target", "purpose", "updated_at"])
+            return {"ok": True, "created": False, "joined": mine is None, "order_id": str(active.pk),
+                    "status": active.status, "amount_target": active.amount_target}
     recent = (PublicMarketOrder._base_manager.filter(status__in=("stopped", "failed"), **key,
                                                      finished_at__gte=timezone.now() - STOPPED_COOLDOWN)
               .order_by("-finished_at").first())
     if recent is not None:
         return {"ok": False, "error": "cooldown", "detail": recent.reason}
-    buyer_city_id, bo_pos = find_buyer_branchoffice(ga, preferred_city_id=int(target_city_id),
-                                                    target_city_id=int(target_city_id))
-    if buyer_city_id is None or bo_pos < 0:
-        return {"ok": False, "error": "no_branch_office"}
-    target_city = _city(ga, int(target_city_id))
     buyer_city = _city(ga, int(buyer_city_id))
-    amount = order_amount(amount_needed, amount_target)
+    amount = order_amount(need, amount_target)
+    targets = [_target_entry(target_city_id, target_name, need, purpose)]
     with transaction.atomic():
         order = PublicMarketOrder.objects.create(
             game_account=ga, source_job=source_job, resource_idx=int(resource_idx),
-            target_city_id=int(target_city_id), target_city_name=_city_name(target_city, target_city_id)[:128],
+            target_city_id=target_city_id, target_city_name=target_name,
             buyer_city_id=int(buyer_city_id), buyer_city_name=_city_name(buyer_city, buyer_city_id)[:128],
-            buyer_branchoffice_pos=int(bo_pos), amount_needed=int(amount_needed), amount_target=amount,
+            buyer_branchoffice_pos=int(bo_pos), amount_needed=need, amount_target=amount,
+            targets=targets, purpose=_purpose_text(targets),
         )
         job = create_job_with_workflow(
             account=ga.account, game_account=ga, node=ga.account.node, action_code=BUY_ACTION_CODE,
@@ -139,7 +181,18 @@ def create_order(ga: GameAccount, *, target_city_id: int, resource_idx: int, amo
         )
         order.job = job
         order.save(update_fields=["job", "updated_at"])
-    return {"ok": True, "created": True, "order_id": str(order.pk), "status": order.status}
+    return {"ok": True, "created": True, "joined": False, "order_id": str(order.pk), "status": order.status,
+            "amount_target": amount}
+
+
+def order_state(order: PublicMarketOrder) -> dict:
+    """What the purchase job reads each run: the order may have grown or been cancelled since it started."""
+    return {
+        "order_id": str(order.pk), "status": order.status, "amount_target": order.amount_target,
+        "amount_bought": order.amount_bought, "amount_delivered": order.amount_delivered,
+        "buyer_city_id": order.buyer_city_id, "purpose": order.purpose,
+        "targets": [t for t in (order.targets or []) if isinstance(t, dict)],
+    }
 
 
 def _set_snapshot_gold(ga: GameAccount, gold: int) -> None:
@@ -182,23 +235,36 @@ def record_purchase(order: PublicMarketOrder, data: dict) -> PublicMarketPurchas
     return purchase
 
 
-def update_purchase(purchase: PublicMarketPurchase, *, status: str, forwarded: bool = False, note: str = "") -> None:
+def update_purchase(purchase: PublicMarketPurchase, *, status: str, forwarded: bool = False, note: str = "",
+                    forwarded_to: dict | None = None) -> None:
+    """A trip arrived (or failed). forwarded_to = {city_id: amount} sent on from the buyer city to the cities it was for."""
     now = timezone.now()
     fields = ["status", "updated_at"]
     purchase.status = status if status in dict(PublicMarketPurchase.STATUS_CHOICES) else purchase.status
-    if purchase.status == "delivered" and purchase.delivered_at is None:
-        purchase.delivered_at = now
-        fields.append("delivered_at")
-        PublicMarketOrder.objects.filter(pk=purchase.order_id).update(
-            amount_delivered=purchase.order.amount_delivered + purchase.amount, updated_at=now,
-        )
-    if forwarded:
-        purchase.forwarded = True
-        fields.append("forwarded")
-    if note:
-        purchase.note = note[:255]
-        fields.append("note")
-    purchase.save(update_fields=fields)
+    with transaction.atomic():
+        order = PublicMarketOrder._base_manager.select_for_update().get(pk=purchase.order_id)
+        order_fields = ["updated_at"]
+        if purchase.status == "delivered" and purchase.delivered_at is None:
+            purchase.delivered_at = now
+            fields.append("delivered_at")
+            order.amount_delivered += purchase.amount
+            order_fields.append("amount_delivered")
+        if forwarded_to:
+            sent = {str(k): _int(v) for k, v in forwarded_to.items() if _int(v) > 0}
+            targets = [dict(t) for t in (order.targets or []) if isinstance(t, dict)]
+            for t in targets:
+                t["sent"] = _int(t.get("sent")) + sent.get(str(t.get("city_id")), 0)
+            order.targets = targets
+            order_fields.append("targets")
+            forwarded = forwarded or bool(sent)
+        order.save(update_fields=order_fields)
+        if forwarded:
+            purchase.forwarded = True
+            fields.append("forwarded")
+        if note:
+            purchase.note = note[:255]
+            fields.append("note")
+        purchase.save(update_fields=fields)
 
 
 def finish_order(order: PublicMarketOrder, *, status: str, reason: str = "") -> None:

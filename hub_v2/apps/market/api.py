@@ -649,8 +649,24 @@ class PublicMarketOrderCreateView(APIView):
 
         result = create_order(ga, target_city_id=number("target_city_id"), resource_idx=number("resource_idx"),
                               amount_needed=number("amount_needed"), amount_target=number("amount_target"),
-                              source_job=source_job)
+                              source_job=source_job, purpose=str(request.data.get("purpose") or "")[:120])
         return Response(result)
+
+
+class PublicMarketOrderStateView(APIView):
+    """GET /api/agent/market/public-orders/<public_order_id>/ -- what the purchase job reads each run (target, cities,
+    status)."""
+
+    authentication_classes = [AgentTokenAuthentication]
+    permission_classes = [IsAgent]
+
+    def get(self, request, public_order_id):
+        from .public_buy import order_state
+
+        order = _node_public_order(request, public_order_id)
+        if order is None:
+            return Response({"error": "order not found"}, status=status.HTTP_404_NOT_FOUND)
+        return Response(order_state(order))
 
 
 class PublicMarketPurchaseView(APIView):
@@ -685,7 +701,8 @@ class PublicMarketPurchaseUpdateView(APIView):
         if purchase is None:
             return Response({"error": "purchase not found"}, status=status.HTTP_404_NOT_FOUND)
         update_purchase(purchase, status=str(request.data.get("status") or ""),
-                        forwarded=bool(request.data.get("forwarded")), note=str(request.data.get("note") or ""))
+                        forwarded=bool(request.data.get("forwarded")), note=str(request.data.get("note") or ""),
+                        forwarded_to=request.data.get("forwarded_to") if isinstance(request.data.get("forwarded_to"), dict) else None)
         return Response({"ok": True})
 
 
