@@ -421,6 +421,18 @@ class GameAccount(UUIDTimestampModel):
         help_text="Lowest gold per unit accepted when selling the surplus (0 = what the best buy request pays).",
     )
 
+    # N-361: random rest -- from time to time the sub-account stays offline (no login, its jobs wait) to look less constant
+    rest_enabled = models.BooleanField(default=False)
+    rest_every_min_hours = models.PositiveSmallIntegerField(default=24)
+    rest_every_max_hours = models.PositiveSmallIntegerField(default=48)
+    rest_length_min_hours = models.PositiveSmallIntegerField(default=4)
+    rest_length_max_hours = models.PositiveSmallIntegerField(default=8)
+    rest_next_at = models.DateTimeField(blank=True, null=True, help_text="When the next rest may begin.")
+    rest_started_at = models.DateTimeField(blank=True, null=True)
+    rest_until = models.DateTimeField(blank=True, null=True, help_text="While in the future, no login and the jobs wait.")
+    rest_note = models.CharField(max_length=160, blank=True, default="", help_text="Why the last rest was put off.")
+    rest_log = models.JSONField(default=list, blank=True, help_text="Last rests: start, end, who woke it.")
+
     # Cached session (persisted by agent after successful login)
     session_cookies_enc = models.TextField(
         blank=True,

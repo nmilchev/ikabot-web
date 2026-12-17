@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views.card_prefs import CardImageDeleteView, CardImageUploadView, CardImageView, CardOrderView, CardPrefsView
 from .views.temples import TemplesView
+from .views.rest_wake import WakeRestView
 from .views import (
     ActionCatalogView,
     CheckAllStatusView,
@@ -23,6 +24,7 @@ urlpatterns = [
     path("movements/<uuid:pk>/read-now/", MovementsReadNowView.as_view(), name="movements-read-now"),   # N-294
     path("check-status-all/", CheckAllStatusView.as_view(), name="check-status-all"),
     path("rename-city/", RenameCityView.as_view(), name="rename-city"),
+    path("rest-wake/", WakeRestView.as_view(), name="rest-wake"),               # N-361
     path("reorder-buildings/", ReorderBuildingsView.as_view(), name="reorder-buildings"),
     path("actions/", ActionCatalogView.as_view(), name="action-catalog"),
     path("construction/", ConstructionPanelView.as_view(), name="construction"),

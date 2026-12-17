@@ -142,7 +142,12 @@ def decorate_cards(cards: list[dict]) -> list[dict]:
             for row in Job.objects.filter(game_account_id__in=list(held), status__in=["queued", "scheduled"])
             .values("game_account_id").annotate(n=Count("pk"))
         }
+    from apps.accounts.services.rest import card_rest
+
+    resting = {str(ga.pk): ga for ga in GameAccount.objects.filter(pk__in=ids, rest_enabled=True)} if ids else {}
     for card in cards:
         ga = held.get(str(card.get("game_account_id")))
         card["login_hold"] = login_hold(ga, now=now, waiting_jobs=waiting.get(str(ga.pk), 0)) if ga else None
+        rest_ga = resting.get(str(card.get("game_account_id")))
+        card["rest"] = card_rest(rest_ga, now=now) if rest_ga else None      # N-361
     return cards

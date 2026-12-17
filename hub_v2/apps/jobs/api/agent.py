@@ -71,8 +71,19 @@ def _serialize_login_block_state(ga: GameAccount) -> dict:
     from apps.game.models import AccountSnapshot
     from apps.game.services.vacation import read_vacation_state
 
+    from apps.accounts.services.rest import login_hold_until
+
     blocked_until = ga.login_blocked_until
     active = bool(blocked_until and blocked_until > timezone.now())
+    reason = ga.login_block_reason or ""
+    # N-361: a sub-account resting waits like a login hold; each answer draws its own return, so the jobs come back spread
+    try:
+        rest_until = login_hold_until(ga)
+    except Exception:  # noqa: BLE001 - the rest never stops a login because of its own error
+        logger.exception("N-361: rest state of %s", ga.pk)
+        rest_until = None
+    if rest_until and not (active and blocked_until >= rest_until):
+        blocked_until, active, reason = rest_until, True, "Descanso da subconta (N-361)"
     base = AccountSnapshot.objects.filter(game_account=ga).values_list("base_snapshot", flat=True).first()
     vacation = read_vacation_state(base)
     return {
@@ -80,7 +91,8 @@ def _serialize_login_block_state(ga: GameAccount) -> dict:
         "active": active,
         "blocked_until": blocked_until.isoformat() if blocked_until else "",
         "backoff_hours": int(ga.login_block_backoff_hours or 0),
-        "reason": ga.login_block_reason or "",
+        "reason": reason,
+        "rest": bool(rest_until),
         # N-68: any login after the mandatory period ends the vacation, so the
         # agent keeps ordinary jobs waiting while this is true.
         "vacation": vacation["active"],

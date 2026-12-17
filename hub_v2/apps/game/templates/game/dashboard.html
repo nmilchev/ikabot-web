@@ -140,6 +140,9 @@
   .game-card .gc-hold-tile .v { font-size: 12px; font-weight: 600; }
   .game-card .gc-hold-tile .v .bi { color: #a86f17; }
   .game-card .gc-hold-note { grid-column: 1 / -1; font-size: 11px; color: var(--ik-muted); margin: 0; }
+  .game-card .gc-hold.rest { background: #3f5f7d; }
+  .game-card .gc-hold-bar .wake { margin-left: auto; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.35); border-radius: 9999px; padding: .1rem .6rem; font-size: 11px; font-weight: 600; color: inherit; }
+  .game-card .gc-hold-bar .wake:hover { background: rgba(255,255,255,.28); }
 </style>
 <template x-if="kpiModal">
   <div class="gm-overlay" @keydown.escape.window="kpiModal=null">
@@ -219,6 +222,20 @@
         <div class="gc-hold-tile"><div class="k">Se falhar de novo</div><div class="v">espera {{ hold.next_wait }}</div></div>
         <div class="gc-hold-tile"><div class="k">Jobs da conta</div><div class="v">{{ hold.waiting_jobs }} aguardando</div></div>
         <p class="gc-hold-note">Depois de uma falha no login, o hub espera antes de tentar de novo. A espera cresce a cada falha seguida e acaba sozinha.</p>
+      </div>
+    </div>
+    {% endif %}{% endwith %}
+
+    {# N-361: a sub-account resting -- no login, its jobs wait; only this button ends it early #}
+    {% with rest=card.rest %}{% if rest and rest.resting %}
+    <div class="gc-hold rest" x-data="{ gone: false }" x-show="!gone" data-rest>
+      <div class="gc-hold-bar">
+        <i class="bi bi-moon-stars"></i><b>DESCANSANDO</b><span>até {{ rest.until_text }}</span>{% if rest.since_text %}<span class="sep">&middot;</span><span>desde {{ rest.since_text }}</span>{% endif %}
+        <button type="button" class="wake" @click.stop
+                hx-post="{% url 'game:rest-wake' %}" hx-vals='{"game_account_id": "{{ card.game_account_id }}"}' hx-swap="none"
+                @htmx:after-request="if (event.detail.successful) gone = true">
+          <i class="bi bi-sunrise"></i> Acordar agora
+        </button>
       </div>
     </div>
     {% endif %}{% endwith %}
