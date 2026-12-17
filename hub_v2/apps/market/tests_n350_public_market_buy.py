@@ -173,8 +173,8 @@ class PublicMarketOrderTests(TestCase):
         order_id = self._order(source_job_id=str(plan.pk))["order_id"]
         self._post(f"public-orders/{order_id}/purchase/", {"seller_city_id": 91, "seller_player": "Estranho",
                                                           "amount": 2000, "unit_price": 8, "ships": 4})
-        page = self.client.get(reverse("market:public-market")).content.decode()
-        self.assertIn("Compras no mercado geral", page)
+        page = self.client.get(reverse("market:dashboard")).content.decode()     # N-355: the trips are on Mercado > Agora
+        self.assertIn("Mercado geral", page)
         self.assertIn("Estranho", page)
         detail = self.client.get(reverse("jobs:job-detail", args=[plan.pk])).content.decode()
         self.assertIn("Compras no mercado geral", detail)

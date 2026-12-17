@@ -6,6 +6,7 @@ from .views import (
     BlackMarketOfferCloseView,
     MarketBalanceView,
     MarketDashboardView,
+    MarketStoryView,
     MarketOrderBulkCancelView,
     MarketOrderBulkDeleteView,
     MarketOrderCancelView,
@@ -23,6 +24,7 @@ app_name = "market"
 urlpatterns = [
     path("", MarketDashboardView.as_view(), name="dashboard"),
     path("balance/", MarketBalanceView.as_view(), name="balance"),
+    path("story/", MarketStoryView.as_view(), name="story"),
     path("general/", PublicMarketView.as_view(), name="public-market"),
     path("general/refresh/", PublicMarketRefreshView.as_view(), name="public-market-refresh"),
     path("black-market/", BlackMarketDashboardView.as_view(), name="black-market"),

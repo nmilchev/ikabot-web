@@ -148,7 +148,7 @@ class BalancePageTests(BalanceBase):
         self.assertEqual(response.status_code, 200)
         page = response.content.decode()
         for text in ("Ouro movimentado", "41.800", "Quem comprou de quem", "Preço por recurso", "Ouro em caixa", "5.000.000", "+33.000", "-37.800",
-                     f"?seller={self.beta.pk}#orders-section", f"?buyer={self.alpha.pk}#orders-section", "1 só em parte"):
+                     f"?tab=historico&kind=interno&seller={self.beta.pk}", f"?tab=historico&kind=interno&buyer={self.alpha.pk}", "1 só em parte"):
             self.assertIn(text, page)
         self.assertEqual([period["active"] for period in response.context["periods"]], [False, True, False])
 
@@ -165,9 +165,11 @@ class BalancePageTests(BalanceBase):
         self.assertNotIn("Quem comprou de quem", page)
 
     def test_the_market_page_links_the_balance_and_the_orders_filter_by_who_bought_and_who_sold(self):
-        page = self.client.get(reverse("market:dashboard") + f"?seller={self.beta.pk}").content.decode()
-        self.assertIn(reverse("market:balance"), page)
-        self.assertIn(f'<option value="{self.beta.pk}" selected>Beta</option>', page)
+        # N-355: the balance links open Mercado > Histórico with the sales (?seller=) or purchases (?buyer=) of one account
+        response = self.client.get(reverse("market:dashboard") + f"?tab=historico&seller={self.beta.pk}")
+        self.assertIn(reverse("market:balance"), response.content.decode())
+        self.assertEqual(len(response.context["page"].object_list), 2)
+        self.assertTrue(all(entry["kind"] == "interno" for entry in response.context["page"]))
         sold = self.client.get(reverse("market:orders-partial"), {"seller": str(self.beta.pk)})
         self.assertEqual(len(sold.context["object_list"]), 2)
         bought = self.client.get(reverse("market:orders-partial"), {"buyer": str(self.alpha.pk), "status": "completed"})

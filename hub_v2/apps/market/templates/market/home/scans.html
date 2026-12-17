@@ -1,0 +1,55 @@
+{% load static hub_tags humanize %}
+{% comment %}N-355: readings and reach of each market (was on the Mercado geral page).{% endcomment %}
+  <div class="rounded-2xl border bg-paper shadow-sm" style="border-color: var(--ik-line);">
+    <div class="flex items-center justify-between px-4 py-4" style="border-bottom: 1px solid var(--ik-line);">
+      <h3 class="text-sm font-semibold text-ink flex items-center gap-2"><i class="bi bi-broadcast text-sea"></i> Mercados e alcance</h3>
+      <span class="text-xs text-muted">O jogo não aumenta o alcance sozinho quando o mercado evolui; a varredura ajusta para o máximo</span>
+    </div>
+    {% if scans %}
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs">
+        <thead>
+          <tr style="border-bottom: 1px solid var(--ik-line);">
+            <th class="text-left py-2.5 px-3 text-muted font-semibold">Conta</th>
+            <th class="text-left py-2.5 px-3 text-muted font-semibold">Cidade</th>
+            <th class="text-right py-2.5 px-3 text-muted font-semibold whitespace-nowrap">Nível do mercado</th>
+            <th class="text-right py-2.5 px-3 text-muted font-semibold whitespace-nowrap">Alcance</th>
+            <th class="text-left py-2.5 px-3 text-muted font-semibold whitespace-nowrap">Alcance salvo antes</th>
+            <th class="text-right py-2.5 px-3 text-muted font-semibold">Ofertas vistas</th>
+            <th class="text-left py-2.5 px-3 text-muted font-semibold">Quando</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for scan in scans %}
+          <tr style="border-bottom: 1px solid var(--ik-line);">
+            <td class="py-2 px-3 text-ink font-semibold">{{ scan.game_account.name }}</td>
+            <td class="py-2 px-3">{{ scan.city_name }}</td>
+            <td class="py-2 px-3 text-right font-mono">{{ scan.bo_level }}</td>
+            <td class="py-2 px-3 text-right font-mono">{{ scan.max_range|default:"-" }}</td>
+            <td class="py-2 px-3">
+              {% if scan.range_before and scan.max_range and scan.range_before != scan.max_range %}
+              <span style="color: var(--ik-bad);">{{ scan.range_before }}</span> <i class="bi bi-arrow-right"></i> <span style="color: var(--ik-good);">{{ scan.max_range }}</span>
+              {% elif scan.range_before %}{{ scan.range_before }} <span class="text-muted">(já no máximo)</span>{% else %}-{% endif %}
+            </td>
+            <td class="py-2 px-3 text-right font-mono">{% if scan.kind == "full" %}{{ scan.offers_count }}{% else %}<span class="text-muted">só alcance</span>{% endif %}</td>
+            <td class="py-2 px-3 text-muted whitespace-nowrap" title="{{ scan.scanned_at|date:'d/m/Y H:i' }}">há {{ scan.scanned_at|timesince }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="p-6 text-center text-sm text-muted">Nenhuma varredura feita ainda.</div>
+    {% endif %}
+    <div class="flex flex-wrap items-center gap-2 px-4 py-4" style="border-top: 1px solid var(--ik-line);">
+      <span class="text-xs text-muted">Varrer só uma conta (abre a ação no assistente de jobs):</span>
+      {% for ga in all_accounts %}
+      <button type="button" class="btn btn-secondary btn-sm"
+              hx-get="{% url 'jobs:job-form' %}?ga={{ ga.pk }}&action=810"
+              hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false"
+              onclick="this.dispatchEvent(new CustomEvent('open-modal-jobcreate', {bubbles: true}));">
+        <i class="bi bi-binoculars"></i> {{ ga.name|default:ga.server_id }}
+      </button>
+      {% endfor %}
+    </div>
+  </div>

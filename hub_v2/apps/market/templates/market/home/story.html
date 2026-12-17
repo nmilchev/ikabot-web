@@ -1,0 +1,25 @@
+{% load static hub_tags humanize %}
+{% if story %}
+<aside class="mk-drawer">
+  <div class="mk-dh"><img src="{% static story.icon %}" alt="">
+    <div><b>{{ story.title }}</b><span>{{ story.account }} · {{ story.where }}</span></div>
+  </div>
+  <div class="mk-facts">
+    <div><small>Entregue</small><b class="num">{{ story.delivered|intcomma }}</b> <small style="display:inline">de {{ story.amount|intcomma }}</small></div>
+    <div><small>Ouro</small><b class="num">{{ story.gold|intcomma }}</b></div>
+    <div><small>Preço médio</small><b class="num">{{ story.price|default:"—" }}</b></div>
+    <div><small>Situação</small><span class="mk-tag {{ story.state }}">{{ story.state_label }}</span></div>
+  </div>
+  <div class="mk-tl">
+    {% for step in story.steps %}
+    <div class="mk-tl-i {{ step.tone }}"><span class="mk-tl-d"></span>
+      <div><b>{{ step.title }}</b>{% if step.text %}<p>{{ step.text }}</p>{% endif %}{% if step.sub %}<p>{{ step.sub }}</p>{% endif %}</div>
+      <time>{% if step.when %}{% if step.eta %}~{{ step.when|date:"H:i" }}{% else %}{{ step.when|date:"d/m H:i" }}{% endif %}{% endif %}</time>
+    </div>
+    {% endfor %}
+  </div>
+  {% if story.kind == "interno" %}<div style="padding:0 16px 14px"><a class="btn btn-secondary btn-sm" href="{% url 'market:order-detail' story.pk %}">Abrir ordem</a></div>{% endif %}
+</aside>
+{% else %}
+<aside class="mk-drawer mk-empty">Compra não encontrada.</aside>
+{% endif %}

@@ -153,7 +153,7 @@ class PublicMarketTests(TestCase):
 
     def test_empty_page_and_links(self):
         page = self._page().content.decode()
-        self.assertIn("Nenhuma oferta para mostrar", page)
+        self.assertIn("Nenhuma oferta.", page)          # N-355: Mercado > Ofertas
         self.assertIn(f"{reverse('jobs:job-form')}?ga={self.ga.pk}&action=810", page)
         self.assertIn(reverse("market:public-market"), self.client.get(reverse("market:dashboard")).content.decode())
 

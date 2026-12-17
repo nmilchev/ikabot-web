@@ -128,123 +128,192 @@ def _build_participant_rows() -> list[dict]:
     return rows
 
 
-class MarketDashboardView(LoginRequiredMixin, TemplateView):
-    template_name = "market/dashboard.html"
+def _offers_context(request) -> dict:
+    """The general market offers (what the scans saw), as the old Mercado geral page showed them."""
+    from .public_market import public_market_overview
+
+    ctx = {}
+    params = request.GET
+    try:
+        resource_idx = int(params.get("resource")) if params.get("resource") not in (None, "") else None
+    except (TypeError, ValueError):
+        resource_idx = None
+    if resource_idx not in (0, 1, 2, 3, 4):
+        resource_idx = None
+    kind = "buy" if params.get("kind") == "buy" else "sell"
+    hide_internal = params.get("hide_internal") == "1"
+    scan_accounts = list(
+        GameAccount.objects.filter(enabled_game_accounts(), public_market_scans__isnull=False)  # N-304
+        .distinct().order_by("name")
+    )
+    account = next((ga for ga in scan_accounts if str(ga.pk) == params.get("account")), None)
+    overview = public_market_overview(
+        resource_idx=resource_idx, kind=kind, hide_internal=hide_internal,
+        game_account_id=account.pk if account else None,
+    )
+    ctx.update(overview)
+
+    current = {
+        "kind": kind,
+        "resource": resource_idx,
+        "hide_internal": "1" if hide_internal else None,
+        "account": str(account.pk) if account else None,
+    }
+
+    def url(**changes) -> str:
+        query = {key: value for key, value in {**current, **changes}.items() if value not in (None, "")}
+        return "?" + urlencode(query)
+
+    for item in overview["summary"]:
+        item["url"] = url(resource=item["idx"])
+        item["active"] = item["idx"] == resource_idx
+    ctx["selected_resource"] = resource_idx
+    ctx["selected_kind"] = kind
+    ctx["hide_internal"] = hide_internal
+    ctx["selected_account"] = account
+    ctx["kind_filters"] = [
+        {"label": "Quem está vendendo (comprar)", "url": url(kind="sell"), "active": kind == "sell"},
+        {"label": "Quem quer comprar (vender)", "url": url(kind="buy"), "active": kind == "buy"},
+    ]
+    ctx["hide_internal_url"] = url(hide_internal=None if hide_internal else "1")
+    ctx["all_resources_url"] = url(resource=None)
+    ctx["account_filters"] = [{"label": "Todas", "url": url(account=None), "active": account is None}] + [
+        {"label": ga.name or ga.server_id, "url": url(account=str(ga.pk)), "active": account is not None and ga.pk == account.pk}
+        for ga in scan_accounts
+    ]
+    ctx["current_url"] = url()
+    ctx["all_accounts"] = list(GameAccount.objects.filter(enabled_game_accounts()).order_by("name"))
+    from .public_buy import recent_orders
+
+    ctx["public_orders"] = recent_orders()      # N-350: what the construction plans bought here
+    ctx["show_account"] = True
+    return ctx
+
+
+TABS = [("agora", "Agora"), ("historico", "Histórico"), ("ofertas", "Ofertas"), ("balanco", "Balanço"), ("contas", "Contas")]
+
+
+class MarketHomeView(LoginRequiredMixin, TemplateView):
+    """N-355: the market -- one page, five tabs (buying between the accounts and from other players together)."""
+
+    template_name = "market/home.html"
+    default_tab = "agora"
 
     def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        today = timezone.now().date()
-
-        qs = InternalMarketOrder.objects.all()
-        ctx["stats"] = {
-            "today": qs.filter(created_at__date=today).count(),
-            "active": qs.filter(status__in=["created", "matched", "jobs_created", "jobs_running"]).count(),
-            "completed": qs.filter(status="completed").count(),
-            "failed": qs.filter(status="failed").count(),
-        }
-        ctx["participant_rows"] = _build_participant_rows()
-        ctx["buyer_choices"] = [
-            {
-                "id": ga.id,
-                "name": ga.name,
-                "account__label": ga.account.label,
-                "city_options": _market_city_options(ga),
-            }
-            for ga in (
-                GameAccount.objects.filter(enabled_game_accounts())
-                .select_related("account")
-                .order_by("account__label", "name")
-            )
-        ]
-        ctx["resource_choices"] = InternalMarketOrder.RESOURCE_CHOICES
-        # N-111: the order list can be opened already filtered by who bought or who sold
-        ctx["order_parties"] = [{"id": str(item["id"]), "name": item["name"] or item["account__label"]} for item in ctx["buyer_choices"]]
-        return ctx
-
-
-class MarketBalanceView(LoginRequiredMixin, TemplateView):
-    """GET /market/balance/ - what the accounts sold to and bought from each other, and the gold left of it (N-111)."""
-
-    template_name = "market/balance.html"
-
-    def get_context_data(self, **kwargs):
-        from .balance import DEFAULT_DAYS, PERIODS, build_balance
-
-        ctx = super().get_context_data(**kwargs)
-        try:
-            days = int(self.request.GET.get("days", DEFAULT_DAYS))
-        except (TypeError, ValueError):
-            days = DEFAULT_DAYS
-        if days not in {value for value, _label in PERIODS}:
-            days = DEFAULT_DAYS
-        ctx.update(build_balance(days))
-        ctx["periods"] = [{"days": value, "label": label, "active": value == days} for value, label in PERIODS]
-        return ctx
-
-
-class PublicMarketView(LoginRequiredMixin, TemplateView):
-    """Mercado geral: o que as varreduras (acao 810) viram em oferta (N-84)."""
-
-    template_name = "market/public_market.html"
-
-    def get_context_data(self, **kwargs):
-        from .public_market import public_market_overview
+        from . import home
 
         ctx = super().get_context_data(**kwargs)
         params = self.request.GET
-        try:
-            resource_idx = int(params.get("resource")) if params.get("resource") not in (None, "") else None
-        except (TypeError, ValueError):
-            resource_idx = None
-        if resource_idx not in (0, 1, 2, 3, 4):
-            resource_idx = None
-        kind = "buy" if params.get("kind") == "buy" else "sell"
-        hide_internal = params.get("hide_internal") == "1"
-        scan_accounts = list(
-            GameAccount.objects.filter(enabled_game_accounts(), public_market_scans__isnull=False)  # N-304
-            .distinct().order_by("name")
-        )
-        account = next((ga for ga in scan_accounts if str(ga.pk) == params.get("account")), None)
-        overview = public_market_overview(
-            resource_idx=resource_idx, kind=kind, hide_internal=hide_internal,
-            game_account_id=account.pk if account else None,
-        )
-        ctx.update(overview)
-
-        current = {
-            "kind": kind,
-            "resource": resource_idx,
-            "hide_internal": "1" if hide_internal else None,
-            "account": str(account.pk) if account else None,
-        }
-
-        def url(**changes) -> str:
-            query = {key: value for key, value in {**current, **changes}.items() if value not in (None, "")}
-            return "?" + urlencode(query)
-
-        for item in overview["summary"]:
-            item["url"] = url(resource=item["idx"])
-            item["active"] = item["idx"] == resource_idx
-        ctx["selected_resource"] = resource_idx
-        ctx["selected_kind"] = kind
-        ctx["hide_internal"] = hide_internal
-        ctx["selected_account"] = account
-        ctx["kind_filters"] = [
-            {"label": "Quem está vendendo (comprar)", "url": url(kind="sell"), "active": kind == "sell"},
-            {"label": "Quem quer comprar (vender)", "url": url(kind="buy"), "active": kind == "buy"},
+        tab = params.get("tab") or self.default_tab
+        if tab not in dict(TABS):
+            tab = self.default_tab
+        ctx["tab"] = tab
+        ctx["tabs"] = TABS
+        ctx["fresh"] = home.freshness()
+        ctx["now"] = timezone.now()
+        # the new internal purchase modal (any tab)
+        ctx["buyer_choices"] = [
+            {"id": ga.id, "name": ga.name, "account__label": ga.account.label, "city_options": _market_city_options(ga)}
+            for ga in GameAccount.objects.filter(enabled_game_accounts()).select_related("account").order_by("account__label", "name")
         ]
-        ctx["hide_internal_url"] = url(hide_internal=None if hide_internal else "1")
-        ctx["all_resources_url"] = url(resource=None)
-        ctx["account_filters"] = [{"label": "Todas", "url": url(account=None), "active": account is None}] + [
-            {"label": ga.name or ga.server_id, "url": url(account=str(ga.pk)), "active": account is not None and ga.pk == account.pk}
-            for ga in scan_accounts
-        ]
-        ctx["current_url"] = url()
-        ctx["all_accounts"] = list(GameAccount.objects.filter(enabled_game_accounts()).order_by("name"))
-        from .public_buy import recent_orders
+        ctx["resource_choices"] = InternalMarketOrder.RESOURCE_CHOICES
+        ctx["resource_icons"] = home.ICON
+        ctx["resource_labels"] = home.LABEL
+        if tab == "agora":
+            from .public_market import public_market_overview
 
-        ctx["public_orders"] = recent_orders()      # N-350: what the construction plans bought here
-        ctx["show_account"] = True
+            cards = home.at_sea()
+            attention = home.needs_you()
+            ctx.update(cards=cards, attention=attention, kpis=home.kpis(cards, attention), arrived=home.arrived_today())
+            try:
+                ctx["prices"] = public_market_overview(kind="sell")["summary"]
+            except Exception:
+                logger.warning("Market prices not built", exc_info=True)
+                ctx["prices"] = []
+        elif tab == "historico":
+            query = params.copy()
+            # links of the balance (N-111): ?buyer= opens the purchases of that account, ?seller= its sales
+            if not query.get("account") and params.get("buyer"):
+                query["account"] = params.get("buyer")
+            ctx.update(home.history(query))
+            ctx["accounts"] = home.account_choices()
+            ctx["filters"] = {k: query.get(k, "") for k in ("state", "kind", "resource", "account", "seller")}
+            ctx["story"] = home.order_story(params.get("open") or "") if params.get("open") else None
+            ctx["open_key"] = params.get("open") or ""
+            base = {k: v for k, v in ctx["filters"].items() if v}
+            ctx["qs"] = urlencode({"tab": "historico", **base})
+            ctx["state_links"] = [
+                {"key": key, "label": label, "count": ctx["counts"].get(key, 0),
+                 "url": "?" + urlencode({"tab": "historico", **{k: v for k, v in base.items() if k != "state"}, **({"state": key} if key else {})})}
+                for key, label in (("", "Tudo"), ("sea", "Em andamento"), ("done", "Concluídas"), ("stopped", "Paradas"), ("failed", "Falharam"))
+            ]
+        elif tab == "ofertas":
+            from django.core.paginator import Paginator
+
+            ctx.update(_offers_context(self.request))
+            ctx["offers_page"] = Paginator(ctx["offers"], home.PAGE_SIZE).get_page(params.get("page") or 1)
+            ctx["offers_qs"] = "tab=ofertas" + ("&" + ctx["current_url"][1:] if len(ctx["current_url"]) > 1 else "")
+            peak = max([o.amount for o in ctx["offers_page"]] or [1])
+            for offer in ctx["offers_page"]:
+                offer.depth = max(4, int(offer.amount * 100 / peak)) if peak else 0
+        elif tab == "balanco":
+            from .balance import DEFAULT_DAYS, PERIODS, build_balance
+
+            try:
+                days = int(params.get("days", DEFAULT_DAYS))
+            except (TypeError, ValueError):
+                days = DEFAULT_DAYS
+            if days not in {value for value, _label in PERIODS}:
+                days = DEFAULT_DAYS
+            ctx.update(build_balance(days))
+            ctx["periods"] = [{"days": value, "label": label, "active": value == days} for value, label in PERIODS]
+            ctx["public"] = home.public_balance(days)
+            # one row per account: what it got or paid between the accounts, and what it spent outside
+            rows = {}
+            for item in ctx["accounts"]:
+                rows.setdefault(item["name"], {"name": item["name"], "net": 0, "spent": 0})["net"] += item["net"]
+            for item in ctx["public"]["accounts"]:
+                rows.setdefault(item["name"], {"name": item["name"], "net": 0, "spent": 0})["spent"] += item["gold"]
+            peak = max([abs(r["net"]) + r["spent"] for r in rows.values()] + [1])
+            for r in rows.values():
+                r["total"] = r["net"] - r["spent"]
+                r["net_pct"] = abs(r["net"]) * 100 // peak
+                r["spent_pct"] = r["spent"] * 100 // peak
+            ctx["bars"] = sorted((r for r in rows.values() if r["net"] or r["spent"]), key=lambda r: r["total"], reverse=True)
+            ctx["all_gold"] = ctx["totals"]["gold"] + ctx["public"]["totals"]["gold"]
+        elif tab == "contas":
+            ctx.update(home.account_rows(params))
+            ctx["view"] = params.get("view") or ""
+            ctx["view_qs"] = f"&view={ctx['view']}" if ctx["view"] in ("geral", "fechadas") else ""
+        return ctx
+
+
+class MarketDashboardView(MarketHomeView):
+    """GET /market/ -- kept by name for the links that point at it."""
+
+
+class MarketBalanceView(MarketHomeView):
+    """GET /market/balance/ -- the market page on the Balanço tab (N-111, N-355)."""
+
+    default_tab = "balanco"
+
+
+class PublicMarketView(MarketHomeView):
+    """GET /market/general/ -- the market page on the Ofertas tab (N-84, N-355)."""
+
+    default_tab = "ofertas"
+
+
+class MarketStoryView(LoginRequiredMixin, TemplateView):
+    """GET /market/story/?key=geral:<id> -- the drawer beside the history list."""
+
+    template_name = "market/home/story.html"
+
+    def get_context_data(self, **kwargs):
+        from . import home
+
+        ctx = super().get_context_data(**kwargs)
+        ctx["story"] = home.order_story(self.request.GET.get("key") or "")
         return ctx
 
 

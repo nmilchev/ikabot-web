@@ -144,7 +144,7 @@ ACTIONS = {
         "recurring": False,
         "long_running": False,
         "ready": True,
-        "description": "Lê o que está em oferta no mercado geral ao alcance dos mercados da conta (não compra nem vende) e ajusta o alcance salvo de cada mercado para o máximo do nível atual. Resultado em Mercado Interno > Mercado geral.",
+        "description": "Lê o que está em oferta no mercado geral ao alcance dos mercados da conta (não compra nem vende) e ajusta o alcance salvo de cada mercado para o máximo do nível atual. Resultado em Mercado > Ofertas.",
         "inputs": [
             {"key": "city_ids", "type": FIELD_CITY_SELECT, "label": "Cidades para varrer", "multiple": True, "required": False,
              "help": "Vazio = a cidade com o maior mercado da conta. O alcance e conferido em todas as cidades com mercado."},
@@ -166,7 +166,7 @@ ACTIONS = {
         "recurring": False,
         "long_running": False,
         "ready": True,
-        "description": "Atende um pedido de compra do mercado geral: envia os barcos da sua cidade para quem está pedindo. O ouro entra quando os barcos chegam. Use os botões de Mercado Interno > Mercado geral para abrir já preenchido.",
+        "description": "Atende um pedido de compra do mercado geral: envia os barcos da sua cidade para quem está pedindo. O ouro entra quando os barcos chegam. Use os botões de Mercado > Ofertas para abrir já preenchido.",
         "inputs": [
             {"key": "city_id", "type": FIELD_CITY_SELECT, "label": "Cidade que vende (com mercado)", "multiple": False, "required": True},
             {"key": "buyer_city_id", "type": FIELD_STR, "label": "Cidade do comprador (ID)", "required": True, "placeholder": "ID da cidade de quem pede"},

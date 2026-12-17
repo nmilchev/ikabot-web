@@ -1,0 +1,9 @@
+{% comment %}N-355: a number edited in place (Res. Ouro, estoque mínimo, preço máximo); needs url, name, val, step.{% endcomment %}
+<span x-data="{ editing: false, val: {{ val|default:0 }} }">
+  <span x-show="!editing" @click="editing = true" class="mk-edit num" title="Clique para editar"><span x-text="val == 0 ? '—' : Number(val).toLocaleString('pt-BR')"></span></span>
+  <form x-show="editing" x-cloak hx-post="{{ url }}" hx-swap="none" hx-push-url="false" @htmx:after-request="editing = false" style="display:inline-flex;gap:4px;align-items:center">
+    {% csrf_token %}
+    <input type="number" name="{{ name }}" :value="val" @change="val = $event.target.value" min="0" step="{{ step }}" class="mk-sel" style="width:96px;height:28px;text-align:right" @keydown.escape="editing = false" x-ref="inp" x-init="$watch('editing', v => v && $nextTick(() => $refs.inp.focus()))">
+    <button type="submit" class="btn btn-primary btn-sm" style="padding:2px 7px">✓</button>
+  </form>
+</span>

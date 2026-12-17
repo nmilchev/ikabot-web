@@ -1,0 +1,50 @@
+{% load static hub_tags humanize %}
+<div class="mk-bar-row">
+  <div class="mk-seg">
+    {% for link in state_links %}<a href="{{ link.url }}" class="{% if filters.state == link.key %}on{% endif %}">{{ link.label }} <em class="num">{{ link.count }}</em></a>{% endfor %}
+  </div>
+  <form method="get" style="display:flex;gap:8px;flex-wrap:wrap;" onchange="this.requestSubmit()">
+    <input type="hidden" name="tab" value="historico">
+    {% if filters.state %}<input type="hidden" name="state" value="{{ filters.state }}">{% endif %}
+    {% if filters.seller %}<input type="hidden" name="seller" value="{{ filters.seller }}">{% endif %}
+    <select class="mk-sel" name="kind">
+      <option value="">Onde: tudo</option>
+      <option value="geral" {% if filters.kind == "geral" %}selected{% endif %}>Mercado geral</option>
+      <option value="interno" {% if filters.kind == "interno" %}selected{% endif %}>Entre as contas</option>
+    </select>
+    <select class="mk-sel" name="resource">
+      <option value="">Recurso: todos</option>
+      {% for idx, label in resource_choices %}<option value="{{ idx }}" {% if filters.resource == idx|stringformat:"s" %}selected{% endif %}>{{ label }}</option>{% endfor %}
+    </select>
+    <select class="mk-sel" name="account">
+      <option value="">Conta: todas</option>
+      {% for ga in accounts %}<option value="{{ ga.pk }}" {% if filters.account == ga.pk|stringformat:"s" %}selected{% endif %}>{{ ga.name }}</option>{% endfor %}
+    </select>
+  </form>
+</div>
+
+<div class="{% if story %}mk-md{% endif %}" id="mk-hist">
+  <div style="min-width:0">
+    <div class="mk-tbl">
+      <table>
+        <thead><tr><th>Quando</th><th>Compra</th><th class="r">Quantidade</th><th class="r">Ouro</th><th>Situação</th></tr></thead>
+        <tbody>
+          {% for e in page %}
+          <tr class="click {% if e.key == open_key %}sel{% endif %}" onclick="location.href='?{{ qs }}&page={{ page.number }}&open={{ e.key }}'">
+            <td class="num" style="white-space:nowrap">{{ e.date|date:"d/m H:i" }}</td>
+            <td style="min-width:220px"><img class="ri" src="{% static e.icon %}" alt=""><b>{{ e.title }}</b>
+              <span class="mk-sub"><span class="mk-tag {{ e.kind }}" style="vertical-align:0">{% if e.kind == "geral" %}geral{% else %}entre as contas{% endif %}</span> {{ e.account }}{% if e.purpose %} · <i class="bi bi-hammer"></i> {{ e.purpose|truncatechars:60 }}{% endif %}</span></td>
+            <td class="r num">{{ e.delivered|intcomma }}<span class="mk-sub">de {{ e.amount|intcomma }}</span></td>
+            <td class="r num">{{ e.gold|intcomma }}</td>
+            <td><span class="mk-tag {{ e.state }}">{{ e.state_label }}</span>{% if e.reason and e.state != "done" %}<span class="mk-sub" title="{{ e.reason }}">{{ e.reason|truncatechars:38 }}</span>{% endif %}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="5" class="mk-empty">Nenhuma compra com esses filtros.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% include "market/home/pager.html" with page=page qs=qs %}
+  </div>
+  {% if story %}{% include "market/home/story.html" %}{% endif %}
+</div>

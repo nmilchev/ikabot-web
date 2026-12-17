@@ -1,0 +1,383 @@
+"""N-355: the market page -- one page for buying between the accounts and from other players.
+
+Tabs: Agora (what is at sea and what needs Rodrigo), Histórico (every purchase, paginated, with its story beside it),
+Ofertas (what the scans saw), Balanço (internal and general market together) and Contas (who buys and sells, and what
+each one really has available).
+"""
+
+from __future__ import annotations
+
+from datetime import timedelta
+
+from django.core.paginator import Paginator
+from django.utils import timezone
+
+from apps.accounts.models import GameAccount
+from apps.game.models import AccountSnapshot
+
+from .models import InternalMarketOrder, PublicMarketOrder, PublicMarketPurchase
+
+RESOURCES = [(0, "Madeira", "wood"), (1, "Vinho", "wine"), (2, "Mármore", "marble"), (3, "Cristal", "glass"),
+             (4, "Enxofre", "sulfur")]
+LABEL = {idx: label for idx, label, _ in RESOURCES}
+ICON = {idx: f"game/resources/icon_{name}.png" for idx, _, name in RESOURCES}
+STOCK_KEYS = {0: ("wood",), 1: ("wine",), 2: ("marble",), 3: ("crystal", "glas"), 4: ("sulfur",)}
+INTERNAL_ACTIVE = ("created", "matched", "jobs_created", "jobs_running")
+PAGE_SIZE = 20
+
+
+def _int(value, default: int = 0) -> int:
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
+
+
+def _ga_name(ga) -> str:
+    return (getattr(ga, "name", "") or "") if ga is not None else ""
+
+
+def _internal_purpose(order) -> str:
+    """What asked for an internal purchase, as the construction wrote it ("Esconderijo Lv 32 em Tribunal")."""
+    from .balance import why
+
+    found = why(order)
+    if found:
+        return f"{found['building']} Lv {found['level']} em {found['city']}"
+    parts = [part.strip() for part in (order.reason_detail or "").split("|")]
+    if len(parts) >= 2 and parts[0] and parts[1]:
+        return f"{parts[1]} em {parts[0]}"
+    return (order.reason_detail or "")[:120]
+
+
+# ---- trips at sea -----------------------------------------------------------------------------------------------
+def trip_view(purchase: PublicMarketPurchase, now=None) -> dict:
+    """Where the ships of a purchase are: going to the seller with the gold (first half of the trip) or coming back
+    loaded (second half); `pos` is the ship's place on the strip (percent from the buyer's side)."""
+    now = now or timezone.now()
+    start, end = purchase.bought_at, purchase.arrival_at
+    out = {"purchase": purchase, "phase": "sea", "pos": 50, "eta": None, "eta_label": "", "cargo": purchase.amount,
+           "cargo_icon": ICON.get(purchase.order.resource_idx), "back": False, "eta_seconds": None}
+    if not start or not end or end <= start:
+        return out
+    total = (end - start).total_seconds()
+    half = start + timedelta(seconds=total / 2)
+    if now < half:
+        share = max(0.0, (now - start).total_seconds() / (total / 2))
+        out.update(phase="out", pos=int(14 + share * 70), eta=half, eta_label="chega ao vendedor",
+                   cargo=purchase.total_gold, cargo_icon="game/resources/icon_gold.png")
+    else:
+        share = min(1.0, (now - half).total_seconds() / (total / 2))
+        out.update(phase="back", pos=int(84 - share * 70), eta=end, eta_label="volta carregado", back=True)
+    out["eta_seconds"] = max(0, int((out["eta"] - now).total_seconds()))
+    return out
+
+
+def at_sea(now=None) -> list[dict]:
+    """Open purchases of the general market (with their trips) and running internal ones."""
+    from .balance import delivered_amount
+
+    now = now or timezone.now()
+    cards = []
+    for order in (PublicMarketOrder.objects.filter(status="open").select_related("game_account")
+                  .prefetch_related("purchases").order_by("created_at")):
+        trips = [trip_view(p, now) for p in order.purchases.all() if p.status == "traveling"]
+        trips.sort(key=lambda t: t.get("eta_seconds") or 10 ** 9)
+        cards.append({
+            "kind": "geral", "pk": order.pk, "resource": order.resource_idx, "icon": ICON.get(order.resource_idx),
+            "title": f"{LABEL.get(order.resource_idx, '')} para {order.buyer_city_name}", "account": _ga_name(order.game_account),
+            "purpose": order.purpose, "done": order.amount_delivered, "total": order.amount_target,
+            "pct": min(100, int(order.amount_delivered * 100 / order.amount_target)) if order.amount_target else 0,
+            "trips": trips, "buyer_city": order.buyer_city_name, "account_name": _ga_name(order.game_account),
+            "next": trips[0]["eta_seconds"] if trips else None,
+        })
+    for order in (InternalMarketOrder.objects.filter(status__in=INTERNAL_ACTIVE)
+                  .select_related("buyer_game_account", "seller_game_account").order_by("created_at")):
+        done = delivered_amount(order)
+        total = _int(order.amount)
+        cards.append({
+            "kind": "interno", "pk": order.pk, "resource": order.resource_idx, "icon": ICON.get(order.resource_idx),
+            "title": f"{LABEL.get(order.resource_idx, '')} entre as contas", "account": _ga_name(order.buyer_game_account),
+            "purpose": _internal_purpose(order), "done": done, "total": total,
+            "pct": min(100, int(done * 100 / total)) if total else 0, "trips": [],
+            "seller": _ga_name(order.seller_game_account), "status_label": order.get_status_display(), "next": None,
+        })
+    cards.sort(key=lambda c: (c["next"] is None, c["next"] or 0))
+    return cards
+
+
+def kpis(cards: list[dict], attention: list[dict], now=None) -> dict:
+    now = now or timezone.now()
+    trips = [t for c in cards for t in c["trips"]]
+    day = now - timedelta(hours=24)
+    public_gold = sum(p.total_gold for p in PublicMarketPurchase.objects.filter(bought_at__gte=day).only("total_gold"))
+    internal_gold = 0
+    from .balance import delivered_amount
+
+    for order in InternalMarketOrder.objects.filter(status="completed", updated_at__gte=day):
+        internal_gold += delivered_amount(order) * _int(order.unit_price)
+    return {
+        "trips": len(trips) + sum(1 for c in cards if c["kind"] == "interno"),
+        "next_hour": sum(1 for t in trips if t.get("eta_seconds") is not None and t["phase"] == "back"
+                         and t["eta_seconds"] <= 3600),
+        "gold_day": public_gold + internal_gold, "gold_public": public_gold, "gold_internal": internal_gold,
+        "attention": len(attention),
+    }
+
+
+def needs_you(now=None) -> list[dict]:
+    """What stopped or failed in the last day, the latest per account and resource, with what to do about it."""
+    now = now or timezone.now()
+    day = now - timedelta(hours=24)
+    seen, items = set(), []
+    for order in (PublicMarketOrder.objects.filter(status__in=("stopped", "failed"), finished_at__gte=day)
+                  .select_related("game_account").order_by("-finished_at")):
+        key = (order.game_account_id, order.resource_idx)
+        if key in seen:
+            continue
+        seen.add(key)
+        reason = order.reason or ""
+        if "reserva" in reason or "ouro" in reason:
+            action, link, icon = "Ajustar Res. Ouro", "?tab=contas", "bi-coin"
+        elif "oferta" in reason:
+            action, link, icon = "Ver ofertas", f"?tab=ofertas&resource={order.resource_idx}", "bi-search"
+        else:
+            action, link, icon = "Ver compra", f"?tab=historico&open=geral:{order.pk}", "bi-exclamation-triangle"
+        items.append({"title": f"{_ga_name(order.game_account)} parou de comprar {LABEL.get(order.resource_idx, '').lower()}",
+                      "reason": reason, "action": action, "link": link, "icon": icon,
+                      "tone": "warn" if order.status == "stopped" else "bad", "when": order.finished_at})
+    for order in (InternalMarketOrder.objects.filter(status="failed", updated_at__gte=day)
+                  .select_related("buyer_game_account").order_by("-updated_at")[:5]):
+        items.append({"title": f"Compra de {LABEL.get(order.resource_idx, '').lower()} entre as contas falhou",
+                      "reason": (order.result_note or "")[:140] or _ga_name(order.buyer_game_account),
+                      "action": "Ver compra", "link": f"?tab=historico&open=interno:{order.pk}",
+                      "icon": "bi-exclamation-triangle", "tone": "bad", "when": order.updated_at})
+    items.sort(key=lambda i: i["when"], reverse=True)
+    return items
+
+
+def arrived_today(now=None) -> list[dict]:
+    now = now or timezone.now()
+    start = timezone.localtime(now).replace(hour=0, minute=0, second=0, microsecond=0)
+    rows = [{"icon": ICON.get(p.order.resource_idx), "amount": p.amount, "city": p.order.buyer_city_name,
+             "account": _ga_name(p.order.game_account), "when": p.delivered_at}
+            for p in PublicMarketPurchase.objects.filter(status="delivered", delivered_at__gte=start)
+            .select_related("order", "order__game_account")]
+    from .balance import delivered_amount
+
+    for order in InternalMarketOrder.objects.filter(status="completed", updated_at__gte=start).select_related("buyer_game_account"):
+        rows.append({"icon": ICON.get(order.resource_idx), "amount": delivered_amount(order), "city": "",
+                     "account": _ga_name(order.buyer_game_account), "when": order.updated_at})
+    rows.sort(key=lambda r: r["when"], reverse=True)
+    return rows[:8]
+
+
+# ---- history ----------------------------------------------------------------------------------------------------
+STATE_LABELS = {"sea": "no mar", "buying": "comprando", "done": "concluída", "stopped": "parada", "failed": "falhou",
+                "cancelled": "cancelada"}
+
+
+def _public_entry(order: PublicMarketOrder) -> dict:
+    traveling = any(p.status == "traveling" for p in order.purchases.all())
+    if order.status == "open":
+        state = "sea" if traveling else "buying"
+    else:
+        state = order.status if order.status in STATE_LABELS else "done"
+    return {"kind": "geral", "key": f"geral:{order.pk}", "date": order.created_at, "account": _ga_name(order.game_account),
+            "resource": order.resource_idx, "icon": ICON.get(order.resource_idx),
+            "title": f"{LABEL.get(order.resource_idx, '')} para {order.buyer_city_name}", "purpose": order.purpose,
+            "amount": order.amount_target, "delivered": order.amount_delivered, "gold": order.gold_spent,
+            "state": state, "state_label": STATE_LABELS[state], "reason": order.reason}
+
+
+def _internal_entry(order: InternalMarketOrder) -> dict:
+    from .balance import delivered_amount
+
+    amount = delivered_amount(order)
+    state = {"completed": "done", "failed": "failed", "canceled": "cancelled"}.get(order.status, "sea")
+    return {"kind": "interno", "key": f"interno:{order.pk}", "date": order.created_at,
+            "account": _ga_name(order.buyer_game_account), "resource": order.resource_idx, "icon": ICON.get(order.resource_idx),
+            "title": f"{LABEL.get(order.resource_idx, '')} de {_ga_name(order.seller_game_account) or 'outra conta'}",
+            "purpose": _internal_purpose(order), "amount": _int(order.amount),
+            "delivered": amount, "gold": amount * _int(order.unit_price), "state": state,
+            "state_label": STATE_LABELS[state], "reason": (order.result_note or "")[:140]}
+
+
+def history(params, *, limit: int = 600) -> dict:
+    """Every purchase, newest first, filtered and paginated."""
+    state, kind = params.get("state") or "", params.get("kind") or ""
+    resource = _int(params.get("resource"), -1)
+    account = params.get("account") or params.get("buyer") or ""
+    seller = params.get("seller") or ""           # sales of one account: only between the accounts
+    entries = []
+    if kind in ("", "geral") and not seller:
+        qs = PublicMarketOrder.objects.select_related("game_account").prefetch_related("purchases").order_by("-created_at")
+        if account:
+            qs = qs.filter(game_account_id=account)
+        if resource >= 0:
+            qs = qs.filter(resource_idx=resource)
+        entries += [_public_entry(o) for o in qs[:limit]]
+    if kind in ("", "interno"):
+        qs = (InternalMarketOrder.objects.select_related("buyer_game_account", "seller_game_account", "buy_job")
+              .exclude(seller_account=None).order_by("-created_at"))
+        if account:
+            qs = qs.filter(buyer_game_account_id=account)
+        if seller:
+            qs = qs.filter(seller_game_account_id=seller)
+        if resource >= 0:
+            qs = qs.filter(resource_idx=resource)
+        entries += [_internal_entry(o) for o in qs[:limit]]
+    entries.sort(key=lambda e: e["date"], reverse=True)
+    counts = {"": len(entries)}
+    for key in ("sea", "done", "stopped", "failed"):
+        counts[key] = sum(1 for e in entries if e["state"] == key or (key == "sea" and e["state"] == "buying"))
+    if state:
+        entries = [e for e in entries if e["state"] == state or (state == "sea" and e["state"] == "buying")]
+    page = Paginator(entries, PAGE_SIZE).get_page(params.get("page") or 1)
+    return {"page": page, "counts": counts}
+
+
+def order_story(key: str) -> dict | None:
+    """The drawer beside the list: what happened to one purchase, step by step."""
+    kind, _, pk = (key or "").partition(":")
+    now = timezone.now()
+    if kind == "geral":
+        order = (PublicMarketOrder.objects.filter(pk=pk or None).select_related("game_account")
+                 .prefetch_related("purchases").first())
+        if order is None:
+            return None
+        entry = _public_entry(order)
+        needs = ", ".join(f"{t.get('need', 0)} em {t.get('city_name') or t.get('city_id')}" for t in order.targets or [])
+        steps = [{"tone": "done", "title": "Pedido pelo plano", "text": order.purpose or needs,
+                  "sub": f"faltava {needs}" if needs and order.purpose else "", "when": order.created_at}]
+        # every step in the order it happened; what is still at sea goes last, by when it arrives
+        purchases = list(order.purchases.all().order_by("bought_at"))
+        many = len(purchases) > 1
+        for number, p in enumerate(purchases, 1):
+            tag = f" · viagem {number}" if many else ""
+            steps.append({"tone": "done", "title": f"Comprado de {p.seller_player or p.seller_city_name}{tag}",
+                          "text": f"{p.amount:,} × {p.unit_price} em {p.seller_city_name} · {p.ships} barcos".replace(",", "."),
+                          "when": p.bought_at})
+            if p.status == "traveling":
+                trip = trip_view(p, now)
+                steps.append({"tone": "now", "title": ("Indo com o ouro" if trip["phase"] == "out" else "Voltando carregado") + tag,
+                              "text": trip["eta_label"], "when": trip.get("eta"), "eta": True})
+            elif p.status == "delivered":
+                steps.append({"tone": "done", "title": f"Chegou em {order.buyer_city_name}{tag}",
+                              "text": "seguiu para as cidades do pedido" if p.forwarded else "", "when": p.delivered_at})
+            else:
+                steps.append({"tone": "bad", "title": f"Viagem não confirmada{tag}", "text": p.note, "when": p.delivered_at})
+        if order.status != "open":
+            steps.append({"tone": "bad" if order.status == "failed" else ("warn" if order.status == "stopped" else "done"),
+                          "title": {"done": "Concluída", "stopped": "Parada", "failed": "Falhou",
+                                    "cancelled": "Cancelada"}.get(order.status, order.status),
+                          "text": order.reason, "when": order.finished_at})
+        far = now + timedelta(days=3650)
+        steps[1:] = sorted(steps[1:], key=lambda step: (bool(step.get("eta")), step["when"] or far))   # the request stays first
+        avg = round(order.gold_spent / order.amount_bought, 1) if order.amount_bought else None
+        return {**entry, "steps": steps, "price": avg, "where": "mercado geral"}
+    if kind == "interno":
+        order = (InternalMarketOrder.objects.filter(pk=pk or None)
+                 .select_related("buyer_game_account", "seller_game_account").first())
+        if order is None:
+            return None
+        entry = _internal_entry(order)
+        steps = [{"tone": "done", "title": "Pedido", "text": entry["purpose"], "when": order.created_at}]
+        if order.seller_game_account_id:
+            steps.append({"tone": "done", "title": f"Vendedor: {_ga_name(order.seller_game_account)}",
+                          "text": f"{_int(order.amount):,} × {order.unit_price}".replace(",", "."), "when": None})
+        final = {"completed": ("done", "Concluída"), "failed": ("bad", "Falhou"), "canceled": ("warn", "Cancelada")}
+        tone, title = final.get(order.status, ("now", order.get_status_display()))
+        steps.append({"tone": tone, "title": title, "text": entry["reason"], "when": order.updated_at})
+        return {**entry, "steps": steps, "price": order.unit_price, "where": "entre as contas", "pk": order.pk}
+    return None
+
+
+# ---- accounts ---------------------------------------------------------------------------------------------------
+def account_rows(params) -> dict:
+    """Who buys and sells, with what each account really has: gold = now - reserved - Res. Ouro; each resource =
+    what every city has above the minimum stock, less what is promised in sales between the accounts."""
+    from .services import buyer_market_gold_position
+    from .views import _build_participant_rows, _snapshot_cities
+
+    view = params.get("view") or ""
+    selling = {}
+    for order in InternalMarketOrder.objects.filter(status__in=INTERNAL_ACTIVE).only("seller_game_account_id", "resource_idx", "amount"):
+        key = (order.seller_game_account_id, order.resource_idx)
+        selling[key] = selling.get(key, 0) + _int(order.amount)
+    rows = []
+    every = _build_participant_rows()
+    for row in every:
+        ga = row["ga"]
+        if view == "geral" and not ga.open_for_public_market:
+            continue
+        if view == "fechadas" and (ga.open_for_market or ga.open_for_public_market):
+            continue
+        pos = row["gold_position"] or buyer_market_gold_position(ga)
+        current, reserved, minimum = pos["current"], pos["reserved"], pos["minimum"]
+        available = max(0, current - reserved - minimum)
+        base = max(1, current)
+        cities = _snapshot_cities(ga)
+        stock = []
+        for idx, _label, _icon in RESOURCES:
+            total = sum(max((_int(c.get(k)) for k in STOCK_KEYS[idx]), default=0) for c in cities)
+            above = sum(max(0, max((_int(c.get(k)) for k in STOCK_KEYS[idx]), default=0) - _int(ga.market_min_stock)) for c in cities)
+            promised = selling.get((ga.pk, idx), 0)
+            free = max(0, above - promised)
+            stock.append({"idx": idx, "free": free, "total": total, "promised": promised,
+                          "pct": min(100, int(free * 100 / total)) if total else 0})
+        rows.append({**row, "available": available, "reserved": reserved, "minimum": minimum, "current": current,
+                     "bar": {"reserved": min(100, reserved * 100 // base), "minimum": min(100, minimum * 100 // base),
+                             "free": min(100, available * 100 // base)},
+                     "stock_free": stock})
+    counts = {"all": len(every)}
+    page = Paginator(rows, PAGE_SIZE).get_page(params.get("page") or 1)
+    return {"page": page, "counts": counts}
+
+
+# ---- balance: the general market beside the purchases between the accounts ----------------------------------------
+def public_balance(days: int, now=None) -> dict:
+    now = now or timezone.now()
+    qs = PublicMarketPurchase.objects.select_related("order", "order__game_account")
+    if days:
+        qs = qs.filter(bought_at__gte=now - timedelta(days=days))
+    totals = {"gold": 0, "amount": 0, "delivered": 0, "trips": 0}
+    by_account, by_seller, by_resource = {}, {}, {}
+    for p in qs:
+        totals["gold"] += p.total_gold
+        totals["amount"] += p.amount
+        totals["trips"] += 1
+        if p.status == "delivered":
+            totals["delivered"] += p.amount
+        name = _ga_name(p.order.game_account)
+        acc = by_account.setdefault(name, {"name": name, "gold": 0, "amount": 0})
+        acc["gold"] += p.total_gold
+        acc["amount"] += p.amount
+        seller = by_seller.setdefault(p.seller_player or p.seller_city_name, {"name": p.seller_player or p.seller_city_name,
+                                                                              "gold": 0, "amount": 0, "buyers": set()})
+        seller["gold"] += p.total_gold
+        seller["amount"] += p.amount
+        seller["buyers"].add(name)
+        res = by_resource.setdefault(p.order.resource_idx, {"gold": 0, "amount": 0})
+        res["gold"] += p.total_gold
+        res["amount"] += p.amount
+    sellers = sorted(by_seller.values(), key=lambda s: -s["gold"])
+    for s in sellers:
+        s["buyers"] = ", ".join(sorted(s["buyers"]))
+    return {"totals": totals, "accounts": sorted(by_account.values(), key=lambda a: -a["gold"]), "sellers": sellers[:8],
+            "prices": {idx: round(v["gold"] / v["amount"], 1) for idx, v in by_resource.items() if v["amount"]}}
+
+
+def account_choices() -> list:
+    from apps.jobs.services.eligibility import enabled_game_accounts
+
+    return list(GameAccount.objects.filter(enabled_game_accounts()).order_by("name").only("pk", "name"))
+
+
+def freshness() -> dict:
+    """When the movements (snapshots) and the offers were last read."""
+    from .models import PublicMarketScan
+
+    snap = AccountSnapshot.objects.order_by("-updated_at").values_list("updated_at", flat=True).first()
+    scan = PublicMarketScan.objects.order_by("-scanned_at").values_list("scanned_at", flat=True).first()
+    return {"moves": snap, "offers": scan}
