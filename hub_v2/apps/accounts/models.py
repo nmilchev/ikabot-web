@@ -407,6 +407,19 @@ class GameAccount(UUIDTimestampModel):
         default=0,
         help_text="Highest gold per unit paid in the general market (0 = the cheapest offer, any price).",
     )
+    # N-356: when a general market purchase lacks free gold, sell what the account has too much of to the buy requests
+    surplus_swap_enabled = models.BooleanField(
+        default=False,
+        help_text="Sell a resource above the warehouse percentage to the general market buy requests to pay for one it lacks.",
+    )
+    surplus_swap_pct = models.PositiveSmallIntegerField(
+        default=80,
+        help_text="A resource above this percentage of the city warehouse is surplus (it may be sold).",
+    )
+    surplus_swap_min_price = models.PositiveIntegerField(
+        default=0,
+        help_text="Lowest gold per unit accepted when selling the surplus (0 = what the best buy request pays).",
+    )
 
     # Cached session (persisted by agent after successful login)
     session_cookies_enc = models.TextField(

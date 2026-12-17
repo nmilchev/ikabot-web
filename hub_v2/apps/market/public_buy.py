@@ -118,6 +118,7 @@ def create_order(ga: GameAccount, *, target_city_id: int, resource_idx: int, amo
     from apps.jobs.services.workflows import create_job_with_workflow
 
     from .services import _city_name, buyer_market_gold_position, find_buyer_branchoffice
+    from .surplus import describe, gold_gap, plan_sale
 
     if not ga.open_for_public_market:
         return {"ok": False, "error": "closed"}
@@ -153,9 +154,15 @@ def create_order(ga: GameAccount, *, target_city_id: int, resource_idx: int, amo
     # no order while every coin is inside the gold reserve: the job would only stop at once (IronBEER opened one every
     # plan check, each stopped with "ouro na reserva"); joining an open order above is still fine
     position = buyer_market_gold_position(ga)
+    gap = gold_gap(ga, resource_idx=int(resource_idx), amount=need, position=position)
     if position["current"] - position["reserved"] - position["minimum"] <= 0:
-        return {"ok": False, "error": "no_gold",
-                "detail": f"ouro {position['current']:,} dentro da Res. Ouro de {position['minimum']:,}".replace(",", ".")}
+        # N-356: the account may sell what it has too much of to pay for it; the plan asks again when the gold is in
+        sale = plan_sale(ga, for_resource_idx=int(resource_idx), gold_needed=gap, source_job=source_job,
+                         purpose=f"{RESOURCE_LABELS.get(int(resource_idx), '').lower()} para {target_name}"
+                                 + (f" ({purpose})" if purpose else ""))
+        detail = f"ouro {position['current']:,} dentro da Res. Ouro de {position['minimum']:,}".replace(",", ".")
+        return {"ok": False, "error": "no_gold", "detail": detail + (f"; {describe(sale)}" if sale else ""),
+                "surplus_sale_id": str(sale.pk) if sale else None}
     recent = (PublicMarketOrder._base_manager.filter(status__in=("stopped", "failed"), **key,
                                                      finished_at__gte=timezone.now() - STOPPED_COOLDOWN)
               .order_by("-finished_at").first())
@@ -187,8 +194,12 @@ def create_order(ga: GameAccount, *, target_city_id: int, resource_idx: int, amo
         )
         order.job = job
         order.save(update_fields=["job", "updated_at"])
+    # N-356: free gold that does not cover the estimated cost -- the order buys what it can, the surplus pays the rest
+    sale = plan_sale(ga, for_resource_idx=order.resource_idx, gold_needed=gap, order=order, source_job=source_job,
+                     purpose=f"{RESOURCE_LABELS.get(order.resource_idx, '').lower()} para {target_name}"
+                             + (f" ({purpose})" if purpose else "")) if gap > 0 else None
     return {"ok": True, "created": True, "joined": False, "order_id": str(order.pk), "status": order.status,
-            "amount_target": amount}
+            "amount_target": amount, "surplus_sale_id": str(sale.pk) if sale else None}
 
 
 def order_state(order: PublicMarketOrder) -> dict:

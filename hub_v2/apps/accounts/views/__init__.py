@@ -32,5 +32,6 @@ from .accounts import (
     GameAccountMarketStockView,
     GameAccountMarketGoldView,
     GameAccountPublicMarketPriceView,
+    GameAccountSurplusSwapView,
     GameAccountPublicMarketToggleView,
 )

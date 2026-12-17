@@ -12,11 +12,12 @@ from datetime import timedelta
 from django.core.paginator import Paginator
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from apps.accounts.models import GameAccount
 from apps.game.models import AccountSnapshot
 
-from .models import InternalMarketOrder, PublicMarketOrder, PublicMarketPurchase
+from .models import InternalMarketOrder, PublicMarketOrder, PublicMarketPurchase, SurplusSale
 
 RESOURCES = [(0, "Madeira", "wood"), (1, "Vinho", "wine"), (2, "Mármore", "marble"), (3, "Cristal", "glass"),
              (4, "Enxofre", "sulfur")]
@@ -114,6 +115,13 @@ def at_sea(now=None) -> list[dict]:
             "pct": min(100, int(done * 100 / total)) if total else 0, "sea": 0, "bought_pct": 0, "trips": [],
             "seller": _ga_name(order.seller_game_account), "status_label": order.get_status_display(), "next": None,
         })
+    for sale in SurplusSale.objects.filter(status="open").select_related("game_account").order_by("created_at"):
+        cards.append({
+            "kind": "sobra", "pk": sale.pk, "resource": sale.resource_idx, "icon": ICON.get(sale.resource_idx),
+            "title": f"Vendendo {LABEL.get(sale.resource_idx, '').lower()} de {sale.city_name}", "account": _ga_name(sale.game_account),
+            "purpose": sale.purpose, "done": sale.gold_received, "total": sale.gold_target, "pct": sale.progress_pct,
+            "sea": 0, "bought_pct": 0, "trips": [], "next": None, "unit": "ouro",
+        })
     cards.sort(key=lambda c: (c["next"] is None, c["next"] or 0))
     return cards
 
@@ -181,7 +189,7 @@ def arrived_today(now=None) -> list[dict]:
 
 
 # ---- history ----------------------------------------------------------------------------------------------------
-STATE_LABELS = {"sea": "no mar", "buying": "comprando", "done": "concluída", "stopped": "encerrada", "failed": "falhou",
+STATE_LABELS = {"sea": "no mar", "buying": "comprando", "selling": "vendendo", "done": "concluída", "stopped": "encerrada", "failed": "falhou",
                 "cancelled": "cancelada"}
 
 
@@ -212,6 +220,15 @@ def _internal_entry(order: InternalMarketOrder) -> dict:
             "state_label": STATE_LABELS[state], "reason": (order.result_note or "")[:140]}
 
 
+def _surplus_entry(sale: SurplusSale) -> dict:
+    state = "selling" if sale.status == "open" else (sale.status if sale.status in STATE_LABELS else "done")
+    return {"kind": "sobra", "key": f"sobra:{sale.pk}", "date": sale.created_at, "account": _ga_name(sale.game_account),
+            "resource": sale.resource_idx, "icon": ICON.get(sale.resource_idx),
+            "title": f"{LABEL.get(sale.resource_idx, '')} vendido de {sale.city_name}", "purpose": sale.purpose,
+            "amount": sale.amount_max, "delivered": sale.amount_sold, "gold": sale.gold_received, "sea": 0,
+            "state": state, "state_label": STATE_LABELS[state], "reason": sale.reason}
+
+
 def history(params, *, limit: int = 600) -> dict:
     """Every purchase, newest first, filtered and paginated."""
     state, kind = params.get("state") or "", params.get("kind") or ""
@@ -236,12 +253,19 @@ def history(params, *, limit: int = 600) -> dict:
         if resource >= 0:
             qs = qs.filter(resource_idx=resource)
         entries += [_internal_entry(o) for o in qs[:limit]]
+    if kind in ("", "sobra") and not seller:
+        qs = SurplusSale.objects.select_related("game_account").order_by("-created_at")
+        if account:
+            qs = qs.filter(game_account_id=account)
+        if resource >= 0:
+            qs = qs.filter(resource_idx=resource)
+        entries += [_surplus_entry(s) for s in qs[:limit]]
     entries.sort(key=lambda e: e["date"], reverse=True)
     counts = {"": len(entries)}
     for key in ("sea", "done", "stopped", "failed"):
-        counts[key] = sum(1 for e in entries if e["state"] == key or (key == "sea" and e["state"] == "buying"))
+        counts[key] = sum(1 for e in entries if e["state"] == key or (key == "sea" and e["state"] in ("buying", "selling")))
     if state:
-        entries = [e for e in entries if e["state"] == state or (state == "sea" and e["state"] == "buying")]
+        entries = [e for e in entries if e["state"] == state or (state == "sea" and e["state"] in ("buying", "selling"))]
     page = Paginator(entries, PAGE_SIZE).get_page(params.get("page") or 1)
     return {"page": page, "counts": counts}
 
@@ -303,6 +327,28 @@ def order_story(key: str) -> dict | None:
         if order.attention_cleared_at:
             steps.append({"tone": "done", "title": "Marcada como resolvida", "text": order.attention_cleared_by, "when": order.attention_cleared_at})
         return {**entry, "steps": steps, "price": order.unit_price, "where": "entre as contas", "pk": order.pk}
+    if kind == "sobra":
+        sale = SurplusSale.objects.filter(pk=pk or None).select_related("game_account").first()
+        if sale is None:
+            return None
+        entry = _surplus_entry(sale)
+        steps = [{"tone": "done", "title": "Faltou ouro para comprar", "text": sale.purpose,
+                  "sub": f"juntar {sale.gold_target:,} de ouro · sobra {sale.amount_max:,} acima do limite do armazém".replace(",", "."),
+                  "when": sale.created_at}]
+        for s in sale.sales or []:
+            if not isinstance(s, dict):
+                continue
+            steps.append({"tone": "done", "title": f"Vendido para {s.get('buyer_player') or s.get('buyer_city') or '?'}",
+                          "text": f"{_int(s.get('amount')):,} × {_int(s.get('unit_price'))} em {s.get('buyer_city') or '?'} · "
+                                  f"{_int(s.get('ships'))} barcos · o ouro entra na chegada".replace(",", "."),
+                          "when": parse_datetime(str(s.get("at") or "")) if s.get("at") else None})
+        if sale.status != "open":
+            steps.append({"tone": "bad" if sale.status == "failed" else ("end" if sale.status == "stopped" else "done"),
+                          "title": {"done": "Concluída", "stopped": "Encerrada", "failed": "Falhou",
+                                    "cancelled": "Cancelada"}.get(sale.status, sale.status),
+                          "text": sale.reason, "when": sale.finished_at})
+        price = round(sale.gold_received / sale.amount_sold, 1) if sale.amount_sold else None
+        return {**entry, "steps": steps, "price": price, "where": "venda da sobra"}
     return None
 
 

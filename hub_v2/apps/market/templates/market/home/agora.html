@@ -16,7 +16,7 @@
           <img src="{% static card.icon %}" alt="">
           <div style="min-width:0">
             <div class="t">{{ card.title }}
-              <span class="mk-tag {{ card.kind }}" style="margin-left:6px">{% if card.kind == "geral" %}Mercado geral{% else %}Entre as contas{% endif %}</span>
+              <span class="mk-tag {{ card.kind }}" style="margin-left:6px">{% if card.kind == "geral" %}Mercado geral{% elif card.kind == "sobra" %}Venda da sobra{% else %}Entre as contas{% endif %}</span>
             </div>
             <div class="s">
               <span><i class="bi bi-person"></i> {{ card.account }}</span>
@@ -24,7 +24,7 @@
               {% if card.kind == "interno" %}<span><i class="bi bi-shop"></i> de {{ card.seller|default:"—" }} · {{ card.status_label|lower }}</span>{% endif %}
             </div>
           </div>
-          <div class="mk-prog"><b class="num">{{ card.done|intcomma }}</b> <small>/ {{ card.total|intcomma }} entregue</small>
+          <div class="mk-prog"><b class="num">{{ card.done|intcomma }}</b> <small>/ {{ card.total|intcomma }} {% if card.unit == "ouro" %}de ouro{% else %}entregue{% endif %}</small>
             <div class="mk-bar" style="position:relative">{% if card.sea %}<i style="position:absolute;left:0;top:0;width:{{ card.bought_pct }}%;background:rgba(79,134,185,.45)"></i>{% endif %}<i style="position:relative;width:{{ card.pct }}%"></i></div>
             {% if card.sea %}<small style="display:block;margin-top:4px;color:var(--ik-sea-dark)"><b class="num">{{ card.sea|intcomma }}</b> comprado, a caminho</small>{% endif %}</div>
         </div>
@@ -59,7 +59,7 @@
               <div style="display:flex;gap:14px;align-items:center"><a href="{{ item.link }}">{{ item.action }}</a>
                 <button type="button" class="mk-sw" style="color:var(--ik-good)" hx-post="{{ item.resolve }}" hx-swap="none" hx-push-url="false"><i class="bi bi-check2"></i> Resolvido</button></div></div></div>
           {% empty %}
-          <div class="mk-empty"><i class="bi bi-check2-circle" style="font-size:20px;color:var(--ik-good)"></i><br>Nada parado.</div>
+          <div class="mk-empty"><i class="bi bi-check2-circle" style="font-size:20px;color:var(--ik-good)"></i><br>Nada pendente.</div>
           {% endfor %}
         </div>
       </div>

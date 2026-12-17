@@ -489,3 +489,53 @@ class PublicMarketPurchase(UUIDTimestampModel):
 
     def __str__(self):
         return f"PublicMarketPurchase {self.seller_city_name} {self.amount}@{self.unit_price} ({self.status})"
+
+
+class SurplusSale(UUIDTimestampModel):
+    """N-356: an account sells a resource it has too much of (above a percentage of the warehouse) to the general market
+    buy requests, to pay for one a general market purchase lacks gold for. The sale job (action 813) reads the requests
+    when it runs and sells to the best paying ones, only until the gold asked is reached."""
+    objects = OrgScopedManager()
+
+    STATUS_CHOICES = [
+        ("open", "Vendendo"),
+        ("done", "Concluída"),
+        ("stopped", "Encerrada"),
+        ("failed", "Falhou"),
+        ("cancelled", "Cancelada"),
+    ]
+    ACTIVE_STATUSES = ("open",)
+    RESOURCE_CHOICES = [(0, "Madeira"), (1, "Vinho"), (2, "Mármore"), (3, "Cristal"), (4, "Enxofre")]
+
+    game_account = models.ForeignKey("accounts.GameAccount", on_delete=models.CASCADE, related_name="surplus_sales")
+    job = models.ForeignKey("jobs.Job", on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    order = models.ForeignKey(PublicMarketOrder, on_delete=models.SET_NULL, null=True, blank=True,
+                              related_name="surplus_sales", help_text="The purchase it pays for, when one was opened.")
+    city_id = models.IntegerField()
+    city_name = models.CharField(max_length=128, blank=True, default="")
+    branchoffice_pos = models.IntegerField(default=0)
+    resource_idx = models.IntegerField(choices=RESOURCE_CHOICES, help_text="What is sold.")
+    amount_max = models.IntegerField(default=0, help_text="The surplus: never more than this is sold.")
+    gold_target = models.BigIntegerField(default=0, help_text="The gold the purchase lacks.")
+    min_unit_price = models.IntegerField(default=0)
+    for_resource_idx = models.IntegerField(null=True, blank=True, choices=RESOURCE_CHOICES, help_text="What it pays for.")
+    purpose = models.CharField(max_length=255, blank=True, default="")
+    amount_sold = models.IntegerField(default=0)
+    gold_received = models.BigIntegerField(default=0)
+    # [{buyer_city_id, buyer_city, buyer_player, amount, unit_price, ships, at}]
+    sales = models.JSONField(default=list, blank=True)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="open")
+    reason = models.CharField(max_length=255, blank=True, default="")
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["-created_at"]
+        indexes = [models.Index(fields=["game_account", "status"])]
+
+    def __str__(self):
+        return f"SurplusSale {self.city_name} res={self.resource_idx} {self.amount_sold}/{self.amount_max}"
+
+    @property
+    def progress_pct(self) -> int:
+        return min(100, int(round(100 * self.gold_received / self.gold_target))) if self.gold_target else 0
+

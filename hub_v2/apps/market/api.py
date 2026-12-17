@@ -722,6 +722,59 @@ class PublicMarketOrderFinishView(APIView):
         return Response({"ok": True, "status": order.status})
 
 
+def _node_surplus_sale(request, sale_id):
+    from .models import SurplusSale
+
+    try:
+        return SurplusSale._base_manager.select_related("game_account").filter(
+            pk=sale_id, game_account__account__node_id=getattr(request._request, "agent_node_id", None),
+        ).first()
+    except (ValueError, TypeError, DjangoValidationError):
+        return None
+
+
+class SurplusSaleView(APIView):
+    """GET /api/agent/market/surplus-sales/<id>/ -- N-356: what the sale job reads (status, gold still to raise);
+    POST {buyer_city_id, buyer_city, buyer_player, amount, unit_price, ships} -- one buyer served."""
+
+    authentication_classes = [AgentTokenAuthentication]
+    permission_classes = [IsAgent]
+
+    def get(self, request, sale_id):
+        sale = _node_surplus_sale(request, sale_id)
+        if sale is None:
+            return Response({"error": "sale not found"}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"sale_id": str(sale.pk), "status": sale.status, "amount_max": sale.amount_max,
+                         "amount_sold": sale.amount_sold, "gold_target": sale.gold_target,
+                         "gold_received": sale.gold_received, "min_unit_price": sale.min_unit_price})
+
+    def post(self, request, sale_id):
+        from .surplus import record_sale
+
+        sale = _node_surplus_sale(request, sale_id)
+        if sale is None:
+            return Response({"error": "sale not found"}, status=status.HTTP_404_NOT_FOUND)
+        sale = record_sale(sale, dict(request.data))
+        return Response({"ok": True, "amount_sold": sale.amount_sold, "gold_received": sale.gold_received},
+                        status=status.HTTP_201_CREATED)
+
+
+class SurplusSaleFinishView(APIView):
+    """POST /api/agent/market/surplus-sales/<id>/finish/ {status: done|stopped|failed|cancelled, reason}."""
+
+    authentication_classes = [AgentTokenAuthentication]
+    permission_classes = [IsAgent]
+
+    def post(self, request, sale_id):
+        from .surplus import finish_sale
+
+        sale = _node_surplus_sale(request, sale_id)
+        if sale is None:
+            return Response({"error": "sale not found"}, status=status.HTTP_404_NOT_FOUND)
+        finish_sale(sale, status=str(request.data.get("status") or ""), reason=str(request.data.get("reason") or ""))
+        return Response({"ok": True, "status": sale.status})
+
+
 class ConstructionMarketInterventionRequestView(APIView):
     authentication_classes = [AgentTokenAuthentication]
     permission_classes = [IsAgent]

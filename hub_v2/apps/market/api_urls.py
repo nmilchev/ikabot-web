@@ -6,6 +6,8 @@ from .api import (
     PublicMarketAllowedOffersView,
     PublicMarketOrderCreateView,
     PublicMarketOrderFinishView,
+    SurplusSaleFinishView,
+    SurplusSaleView,
     PublicMarketOrderStateView,
     PublicMarketPurchaseUpdateView,
     PublicMarketPurchaseView,
@@ -45,4 +47,6 @@ urlpatterns = [
          name="public-order-purchase-update"),
     path("market/public-orders/<uuid:public_order_id>/", PublicMarketOrderStateView.as_view(), name="public-order-state"),
     path("market/public-orders/<uuid:public_order_id>/finish/", PublicMarketOrderFinishView.as_view(), name="public-order-finish"),
+    path("market/surplus-sales/<uuid:sale_id>/", SurplusSaleView.as_view(), name="surplus-sale"),
+    path("market/surplus-sales/<uuid:sale_id>/finish/", SurplusSaleFinishView.as_view(), name="surplus-sale-finish"),
 ]

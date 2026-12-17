@@ -5,7 +5,7 @@
     <div><b>{{ story.title }}</b><span>{{ story.account }} · {{ story.where }}</span></div>
   </div>
   <div class="mk-facts">
-    <div><small>Entregue</small><b class="num">{{ story.delivered|intcomma }}</b> <small style="display:inline">de {{ story.amount|intcomma }}</small>{% if story.sea %}<small style="color:var(--ik-sea-dark)">{{ story.sea|intcomma }} a caminho</small>{% endif %}</div>
+    <div><small>{% if story.kind == "sobra" %}Vendido{% else %}Entregue{% endif %}</small><b class="num">{{ story.delivered|intcomma }}</b> <small style="display:inline">{% if story.kind == "sobra" %}sobra {% else %}de {% endif %}{{ story.amount|intcomma }}</small>{% if story.sea %}<small style="color:var(--ik-sea-dark)">{{ story.sea|intcomma }} a caminho</small>{% endif %}</div>
     <div><small>Ouro</small><b class="num">{{ story.gold|intcomma }}</b></div>
     <div><small>Preço médio</small><b class="num">{{ story.price|default:"—" }}</b></div>
     <div><small>Situação</small><span class="mk-tag {{ story.state }}">{{ story.state_label }}</span></div>

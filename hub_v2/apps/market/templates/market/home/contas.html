@@ -11,7 +11,7 @@
 
   <div class="mk-tbl">
     <table>
-      <thead><tr><th>Conta</th><th>Entre as contas</th><th>Mercado geral</th><th class="r">Preço máx.</th><th class="r">Estoque mín.</th><th class="r">Res. Ouro</th><th class="r">Ouro disponível</th><th class="r">Recurso disponível</th></tr></thead>
+      <thead><tr><th>Conta</th><th>Entre as contas</th><th>Mercado geral</th><th>Troca da sobra</th><th class="r">Preço máx.</th><th class="r">Estoque mín.</th><th class="r">Res. Ouro</th><th class="r">Ouro disponível</th><th class="r">Recurso disponível</th></tr></thead>
       <tbody>
         {% for row in page %}{% with ga=row.ga %}
         <tr>
@@ -20,6 +20,11 @@
                 onclick="return openConfirm({title: '{% if ga.open_for_market %}Fechar{% else %}Abrir{% endif %} entre as contas', message: '{{ ga.name|default:ga.server_id|escapejs }} {% if ga.open_for_market %}deixa de vender para as outras contas{% else %}passa a vender para as outras contas{% endif %}.', style: '{% if ga.open_for_market %}danger{% else %}primary{% endif %}', confirmLabel: '{% if ga.open_for_market %}Fechar{% else %}Abrir{% endif %}', onConfirm: () => htmx.ajax('POST', '{% url 'accounts:game-account-market-toggle' ga.pk %}', {swap: 'none'})})"><span class="k"></span>{% if ga.open_for_market %}aberta{% else %}fechada{% endif %}</button></td>
           <td><button type="button" class="mk-sw {% if ga.open_for_public_market %}on{% endif %}"
                 onclick="return openConfirm({title: '{% if ga.open_for_public_market %}Fechar{% else %}Abrir{% endif %} o mercado geral', message: '{% if ga.open_for_public_market %}Os planos de {{ ga.name|default:ga.server_id|escapejs }} deixam de comprar de outros jogadores.{% else %}Os planos de {{ ga.name|default:ga.server_id|escapejs }} passam a comprar de outros jogadores o que falta, mantendo a Res. Ouro.{% endif %}', style: '{% if ga.open_for_public_market %}danger{% else %}primary{% endif %}', confirmLabel: '{% if ga.open_for_public_market %}Fechar{% else %}Abrir{% endif %}', onConfirm: () => htmx.ajax('POST', '{% url 'accounts:game-account-public-market-toggle' ga.pk %}', {swap: 'none'})})"><span class="k"></span>{% if ga.open_for_public_market %}compra{% else %}não compra{% endif %}</button></td>
+          <td>{% url 'accounts:game-account-surplus-swap' ga.pk as su %}
+            <button type="button" class="mk-sw {% if ga.surplus_swap_enabled %}on{% endif %}"
+                onclick="return openConfirm({title: '{% if ga.surplus_swap_enabled %}Parar{% else %}Ligar{% endif %} a troca da sobra', message: '{% if ga.surplus_swap_enabled %}{{ ga.name|default:ga.server_id|escapejs }} deixa de vender a sobra.{% else %}Quando faltar ouro para uma compra no mercado geral, {{ ga.name|default:ga.server_id|escapejs }} vende o que passa de {{ ga.surplus_swap_pct }}% do armazém para quem está comprando, só até juntar o ouro que falta.{% endif %}', style: '{% if ga.surplus_swap_enabled %}danger{% else %}primary{% endif %}', confirmLabel: '{% if ga.surplus_swap_enabled %}Parar{% else %}Ligar{% endif %}', onConfirm: () => htmx.ajax('POST', '{{ su }}', {swap: 'none', values: {toggle: 1}})})"><span class="k"></span>{% if ga.surplus_swap_enabled %}vende{% else %}não vende{% endif %}</button>
+            {% if ga.surplus_swap_enabled %}<span class="mk-sub" style="display:flex;gap:6px;align-items:center;white-space:nowrap">acima de {% include "market/home/edit.html" with url=su name="surplus_swap_pct" val=ga.surplus_swap_pct step=5 %}% · mín. {% include "market/home/edit.html" with url=su name="surplus_swap_min_price" val=ga.surplus_swap_min_price step=1 %}/un</span>{% endif %}
+          </td>
           <td class="r">{% url 'accounts:game-account-public-market-price' ga.pk as u %}{% include "market/home/edit.html" with url=u name="public_market_max_price" val=ga.public_market_max_price step=1 %}</td>
           <td class="r">{% url 'accounts:game-account-market-stock' ga.pk as u %}{% include "market/home/edit.html" with url=u name="market_min_stock" val=ga.market_min_stock step=1000 %}</td>
           <td class="r">{% url 'accounts:game-account-market-gold' ga.pk as u %}{% include "market/home/edit.html" with url=u name="market_min_gold" val=ga.market_min_gold step=100000 %}</td>
@@ -42,7 +47,7 @@
           </td>
         </tr>
         {% endwith %}{% empty %}
-        <tr><td colspan="8" class="mk-empty">Nenhuma conta.</td></tr>
+        <tr><td colspan="9" class="mk-empty">Nenhuma conta.</td></tr>
         {% endfor %}
       </tbody>
     </table>

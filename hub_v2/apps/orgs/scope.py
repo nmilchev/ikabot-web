@@ -79,6 +79,7 @@ SCOPES: dict[str, tuple[str, str, bool]] = {
     "market.PublicMarketOffer": ("scan__game_account", "game_account", False),
     "market.PublicMarketOrder": ("game_account", "game_account", False),
     "market.PublicMarketPurchase": ("order__game_account", "game_account", False),
+    "market.SurplusSale": ("game_account", "game_account", False),
     "captcha.CaptchaChallenge": ("game_account", "game_account", False),
     "generals_bank.GeneralsBankConfig": ("bank_game_account", "game_account", False),
     "piracy.PiracyChampion": ("game_account", "game_account", False),

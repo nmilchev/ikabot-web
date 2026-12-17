@@ -15,6 +15,7 @@ from .views import (
     GameAccountMarketStockView,
     GameAccountMarketGoldView,
     GameAccountPublicMarketPriceView,
+    GameAccountSurplusSwapView,
     GameAccountPublicMarketToggleView,
 )
 
@@ -56,4 +57,5 @@ urlpatterns = [
     path("game-account/<uuid:pk>/market-gold-limit/", GameAccountMarketGoldView.as_view(), name="game-account-market-gold"),
     path("game-account/<uuid:pk>/public-market-toggle/", GameAccountPublicMarketToggleView.as_view(), name="game-account-public-market-toggle"),
     path("game-account/<uuid:pk>/public-market-price/", GameAccountPublicMarketPriceView.as_view(), name="game-account-public-market-price"),
+    path("game-account/<uuid:pk>/surplus-swap/", GameAccountSurplusSwapView.as_view(), name="game-account-surplus-swap"),
 ]

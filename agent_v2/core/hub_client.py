@@ -1030,6 +1030,17 @@ class HubClient:
     def public_market_order_finish(self, order_id: str, *, status: str, reason: str = "") -> dict:
         return self._post(f"/api/agent/market/public-orders/{order_id}/finish", {"status": status, "reason": reason})
 
+    def surplus_sale_state(self, sale_id: str) -> dict:
+        """N-356: {status, amount_max, amount_sold, gold_target, gold_received, min_unit_price} of a surplus sale."""
+        return self._get(f"/api/agent/market/surplus-sales/{sale_id}")
+
+    def surplus_sale_record(self, sale_id: str, data: dict) -> dict:
+        """N-356: one buyer served {buyer_city_id, buyer_city, buyer_player, amount, unit_price, ships}."""
+        return self._post(f"/api/agent/market/surplus-sales/{sale_id}", data)
+
+    def surplus_sale_finish(self, sale_id: str, *, status: str, reason: str = "") -> dict:
+        return self._post(f"/api/agent/market/surplus-sales/{sale_id}/finish", {"status": status, "reason": reason})
+
     def save_bm_offer(
         self,
         *,

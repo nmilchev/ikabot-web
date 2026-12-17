@@ -41,6 +41,7 @@ from runners import (  # noqa: F401
     demolish,
     market_scan,
     market_sell,
+    market_sell_surplus,
     combat_monitor,
     barbarians,
 )
