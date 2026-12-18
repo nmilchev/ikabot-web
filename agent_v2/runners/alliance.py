@@ -346,10 +346,11 @@ def keep_known(rows, previous):
 
 
 def plain(source):
-    """What a BBCode text shows, to look for it on the game's screen: no tags, no images, one space."""
+    """What a page shows, to look for it on the game's screen: no BBCode, no HTML (leaders may write either),
+    no images, entities decoded, one space."""
     source = re.sub(r"\[img\].*?\[/img\]|\[img_[a-z]+\]", " ", source or "", flags=re.S | re.I)
     source = re.sub(r"\[/?(?:b|i|u|s|code|url|color|align|quote|spoiler)(?:=[^\]]*)?\]", " ", source, flags=re.I)
-    return " ".join(source.split())
+    return text(source)            # strips the HTML tags and decodes the entities, like the screen read
 
 
 def read_texts(client, location, links):

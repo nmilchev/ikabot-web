@@ -274,6 +274,11 @@ class AllianceActionTests(unittest.TestCase):
         game.sent.append({})                  # the page shown does not have the text sent
         self.assertFalse(self._run(self._runner(game), key="interior", text="Outra coisa").data["ok"])
 
+    def test_pages_in_html_are_looked_for_by_their_text(self):
+        from runners.alliance import plain
+        self.assertEqual(plain('<div style="color:#E0B44C"><b>[VIP] VERY</b><br>&#9876; Honra</div>'), "[VIP] VERY ⚔ Honra")
+        self.assertEqual(plain("[b]REGRAS [VIP][/b] [img_gold]\nSem ofensas"), "REGRAS [VIP] Sem ofensas")
+
     def test_offices_only_with_members_the_game_offers(self):
         game = _Game(OFFICES_FORM.format(s1="selected", s2=""), after=OFFICES_FORM.format(s1="", s2="selected"))
         runner = self._runner(game)
