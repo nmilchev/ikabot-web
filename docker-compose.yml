@@ -43,7 +43,7 @@ services:
       MARIADB_DATABASE: ${DB_NAME:-ikabot_hub}
       MARIADB_USER: ${DB_USER:-ikabot}
       MARIADB_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env (o instalador gera)}
-      TZ: ${TZ:-America/Sao_Paulo}
+      TZ: ${TZ:-Europe/Berlin}
     ports:
       # só nesta máquina; para abrir, DB_BIND=0.0.0.0
       - "${DB_BIND:-127.0.0.1}:${DB_PORT:-3306}:3306"
@@ -144,7 +144,8 @@ services:
       PLATFORM_AGENT_HOST_ID: ${PLATFORM_AGENT_HOST_ID:-}
       PLATFORM_AGENT_LIMIT: ${PLATFORM_AGENT_LIMIT:-10}
       PLATFORM_AGENT_MEMORY_MB: ${PLATFORM_AGENT_MEMORY_MB:-256}
-      TZ: ${TZ:-America/Sao_Paulo}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Berlin}
+      TZ: ${TZ:-Europe/Berlin}
     ports:
       # com o Nginx Proxy Manager na frente, o instalador põe HUB_BIND=127.0.0.1
       - "${HUB_BIND:-0.0.0.0}:${HUB_PORT:-8000}:8000"
@@ -194,7 +195,8 @@ services:
       MANUAL_GATEWAY_SCHEME: ${MANUAL_GATEWAY_SCHEME:-https}
       MANUAL_GATEWAY_PORT: ${MANUAL_GATEWAY_PORT:-}
       MANUAL_CINEMA_YOUTUBE: ${MANUAL_CINEMA_YOUTUBE:-true}
-      TZ: ${TZ:-America/Sao_Paulo}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Berlin}
+      TZ: ${TZ:-Europe/Berlin}
     ports:
       - "${GATEWAY_BIND:-0.0.0.0}:${GATEWAY_PORT:-8001}:8001"
     healthcheck:
@@ -222,7 +224,8 @@ services:
       AGENT_NAME: ${AGENT_NAME:-ikabot-agent-01}
       AGENT_IMAGE: ${AGENT_IMAGE:-blackoneal/ikabot-web-agent:latest}
       AGENT_IMAGE_DIGEST: ${AGENT_IMAGE_DIGEST:-}
-      TZ: ${TZ:-America/Sao_Paulo}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Europe/Berlin}
+      TZ: ${TZ:-Europe/Berlin}
 
   ikabotapi:
     # Obrigatório: gera o token de login (blackbox) e resolve captchas; sem ele o hub
@@ -321,7 +324,7 @@ services:
       REDIS_URL: ${REDIS_URL:-redis://:${REDIS_PASSWORD}@redis:6379/0}
       APP_SECRET: ${APP_SECRET}
       HUB_PUBLIC_URL: ${HUB_PUBLIC_URL:-}
-      TZ: ${TZ:-America/Sao_Paulo}
+      TZ: ${TZ:-Europe/Berlin}
     profiles:
       - telegram
 

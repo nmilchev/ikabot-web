@@ -190,7 +190,7 @@ class LoginContextTests(TestCase):
 
     def test_nothing_configured_is_what_was_always_sent(self):
         self.assertEqual(login_context(), {
-            "locale_configured": False, "locale": "en-GB", "gf_lang": "en", "accept_language": "en-US,en;q=0.5", "timezone_id": "",
+            "locale_configured": False, "locale": "en-GB", "gf_lang": "en", "accept_language": "en-US,en;q=0.5", "timezone_id": "Europe/Berlin",
         })
 
     def test_configured_context(self):
@@ -200,11 +200,11 @@ class LoginContextTests(TestCase):
             "accept_language": "pt-BR,pt;q=0.9,en;q=0.8", "timezone_id": "America/Sao_Paulo",
         })
         self._set("en-US", "")
-        self.assertEqual((login_context()["accept_language"], login_context()["timezone_id"]), ("en-US,en;q=0.9", ""))
+        self.assertEqual((login_context()["accept_language"], login_context()["timezone_id"]), ("en-US,en;q=0.9", "Europe/Berlin"))
         # a stored value that stopped being valid does not break the logins
         self._set("not a locale", "Mars/Phobos")
         self.assertEqual(login_context()["locale_configured"], False)
-        self.assertEqual(login_context()["timezone_id"], "")
+        self.assertEqual(login_context()["timezone_id"], "Europe/Berlin")
 
     def test_agents_read_the_context_from_the_hub(self):
         self._set("pt-BR", "America/Sao_Paulo")

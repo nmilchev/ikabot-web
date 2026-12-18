@@ -11,10 +11,11 @@ from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 from django.utils import timezone
+from django.conf import settings
 
 from .models import PiracyMember, PiracyRoute
 
-GAME_TZ = ZoneInfo("Europe/Berlin")   # the game's clock (GMT+1 in the winter, as the game shows); the page shows the hub's
+GAME_TZ = ZoneInfo(settings.TIME_ZONE)   # the game's clock uses the same timezone shown by the hub
 DELIVER_MARGIN = timedelta(hours=1)   # the champions' raids on their passers land this long before the day turns
 RAID_DEFAULT = 3600                   # seconds a raid takes, out and back, when the account has none measured yet
 

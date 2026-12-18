@@ -9,6 +9,7 @@ Action codes:
 from __future__ import annotations
 
 import logging
+import os
 import random
 import time
 from datetime import datetime, timedelta
@@ -55,7 +56,7 @@ TARGETED_RECHECK = 60
 # N-211 (22/11): the month's plan founds a temporary colony to reach a target out of the fortress's reach — off for now
 PLAN_COLONY = False
 TARGETED_ROOM_RETRY = 6 * 3600   # no room for a colony / colonize refused: look again later, missions go on
-TARGETED_TZ = ZoneInfo("America/Cuiaba")
+TARGETED_TZ = ZoneInfo(os.environ.get("APP_TIMEZONE", "Europe/Berlin"))
 
 
 def _captcha_backoff_seconds(streak: int) -> int:
