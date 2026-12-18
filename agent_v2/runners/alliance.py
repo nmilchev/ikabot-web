@@ -573,11 +573,17 @@ class AllianceCaptureRunner(BaseRunner):
         location, _ = discover(client, snapshot)
         first = client.session.get(client._server_url, params=dict(location, view="embassy"), timeout=20,
                                    allow_redirects=False).text
+        for tab in ("tabEmbassyMembers",):  # member pages: the links to the next pages live on the members tab
+            first += client.session.get(client._server_url, params=dict(location, view="embassy", activeTab=tab),
+                                        timeout=20, allow_redirects=False).text
         wanted, seen, done = [], set(), 0
         for q in [*CAPTURE_EXTRA, *queries(first, location)]:
             q = {k: v for k, v in q.items() if k not in ("cityId", "position", "currentCityId")}
             marker = tuple(sorted(q.items()))
-            if q.get("view") and marker not in seen:
+            view = q.get("view", "")
+            if not (view.startswith("embassy") or view in ("sendIKMessage", "editAllyPage", "diplomacyAllyMemberlist")):
+                continue
+            if marker not in seen:
                 seen.add(marker)
                 wanted.append(q)
         for q in wanted[:CAPTURE_LIMIT]:
