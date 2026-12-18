@@ -538,3 +538,62 @@ class AllianceActionRunner(BaseRunner):
         self._store(ga, key, {**base, "stage": "sent", "ok": ok, "result": result})
         self.log(jid, "info" if ok else "warn", result)
         return RunnerResult(success=True, data={"ok": ok, "result": result})
+
+
+# ---------------------------------------------------------------- 705: capture the embassy screens (diagnostic, read only)
+
+CAPTURE_EXTRA = [dict(view="editAllyPage", type="interior"), dict(view="editAllyPage", type="exterior"),
+                 dict(view="embassy", activeTab="tabEmbassyMembers"), dict(view="embassy", activeTab="tabEmbassyAllyPage")]
+CAPTURE_LIMIT = 40
+
+
+def scrub(raw):
+    """Drop the game's one-time tokens before anything leaves the agent."""
+    raw = re.sub(r'(name=\\?["\']actionRequest\\?["\'][^>]*?value=\\?["\'])[^"\'\\]*', r"\1-", raw)
+    raw = re.sub(r'(value=\\?["\'])[^"\'\\]*(\\?["\'][^>]*?name=\\?["\']actionRequest)', r"\1-\2", raw)
+    return re.sub(r'("actionRequest"\s*:\s*")[^"]*', r"\1-", raw)
+
+
+@register_runner(705)
+class AllianceCaptureRunner(BaseRunner):
+    """Opens every embassy screen the character can see (GET only, never a form) and logs the scrubbed raw
+    answers, so the readers can be written against the real game."""
+
+    def execute(self, job):
+        import base64
+        import zlib
+        jid, aid, ga = job["job_id"], job["account_id"], job.get("game_account_id")
+        snapshot = self.hub.get_snapshot(game_account_id=ga)
+        creds = self.resolve_credentials(aid, {}, game_account_id=ga)
+        if not creds:
+            return RunnerResult(success=False, data={"error": "missing_credentials"})
+        client = self.game_sessions.get_or_login_game_client(
+            account_id=aid, game_account_id=ga, creds=creds, lobby_only=True,
+            log=lambda level, msg: self.log(jid, level, msg))
+        location, _ = discover(client, snapshot)
+        first = client.session.get(client._server_url, params=dict(location, view="embassy"), timeout=20,
+                                   allow_redirects=False).text
+        wanted, seen, done = [], set(), 0
+        for q in [*CAPTURE_EXTRA, *queries(first, location)]:
+            q = {k: v for k, v in q.items() if k not in ("cityId", "position", "currentCityId")}
+            marker = tuple(sorted(q.items()))
+            if q.get("view") and marker not in seen:
+                seen.add(marker)
+                wanted.append(q)
+        for q in wanted[:CAPTURE_LIMIT]:
+            params = dict(location, **q)
+            try:
+                response = client.session.get(client._server_url, params=params, timeout=20, allow_redirects=False)
+                body = scrub(response.text)
+            except RequestException as exc:
+                body = f"ERROR {type(exc).__name__}"
+            packed = base64.b64encode(zlib.compress(body.encode("utf-8"), 9)).decode()
+            label = "&".join(f"{k}={v}" for k, v in sorted(q.items()))
+            parts = [packed[i:i + 50000] for i in range(0, len(packed), 50000)] or [""]
+            for n, part in enumerate(parts, 1):
+                self.log(jid, "info", f"CAPTURE {label} {n}/{len(parts)} {part}")
+            done += 1
+            time.sleep(1.5)
+        self.save_game_client(ga, client)
+        self.log(jid, "info", f"Captura da Embaixada: {done} telas (somente leitura).")
+        return RunnerResult(success=True, data={"screens": done})

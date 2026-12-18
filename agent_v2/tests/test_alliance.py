@@ -261,3 +261,27 @@ class FirstReadingTests(unittest.TestCase):
         self.assertEqual(stored["tag"], "VIP")
         self.assertEqual(result.reschedule_inputs["alliance_tag"], "VIP")
         self.assertIn("summary", result.data["read"])
+
+
+class CaptureTests(unittest.TestCase):
+    def test_capture_only_reads_and_scrubs_the_game_tokens(self):
+        import base64
+        import zlib
+        from runners.alliance import AllianceCaptureRunner, scrub
+        self.assertNotIn("T9", scrub('<input type="hidden" name="actionRequest" value="T9">'))
+        self.assertNotIn("T9", scrub('{"actionRequest":"T9"}'))
+        runner = AllianceCaptureRunner(Mock(), Mock())
+        runner.resolve_credentials = Mock(return_value={"a": "b"})
+        runner.game_sessions = Mock()
+        runner.save_game_client = Mock()
+        runner.log = Mock()
+        runner.hub.get_snapshot.return_value = SNAPSHOT
+        game = _Game(DISSOLVE_FORM)
+        runner.game_sessions.get_or_login_game_client.return_value = game
+        with unittest.mock.patch("runners.alliance.time.sleep"):
+            result = runner.execute({"job_id": "j", "account_id": "a", "game_account_id": "g", "inputs": {}})
+        self.assertGreaterEqual(result.data["screens"], 4)
+        self.assertFalse(game.posts)
+        logged = [c.args[2] for c in runner.log.call_args_list if c.args[2].startswith("CAPTURE ")]
+        body = zlib.decompress(base64.b64decode(logged[0].split(" ")[3])).decode()
+        self.assertNotRegex(body, r"actionRequest\\?\" value=\\?\"T\d")

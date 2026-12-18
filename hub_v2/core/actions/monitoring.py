@@ -46,6 +46,13 @@ ACTIONS = {
                         "e só envia depois da confirmação, uma vez, conferindo o resultado."),
         "inputs": [],
     },
+    705: {
+        "name": "Capturar Embaixada", "name_en": "Capture embassy", "category": CAT_DIPLOMACY,
+        "icon": "bi-camera", "runner": "alliance_capture", "requires_game_session": True,
+        "recurring": False, "long_running": False, "ready": True, "ui_hidden": True,
+        "description": "Diagnóstico: abre as telas da Embaixada (somente leitura) e guarda o retorno no log do job.",
+        "inputs": [],
+    },
     32: {
         "name": "Compartilhamento de IP", "name_en": "IP sharing", "category": CAT_DIPLOMACY,
         "icon": "bi-link-45deg", "runner": "ip_sharing", "requires_game_session": True,
