@@ -130,11 +130,13 @@ class AllianceView(LoginRequiredMixin, View):
         tab = request.GET.get("tab", "summary")
         if tab not in dict(tabs):
             tab = "summary"
-        pages = {r.get("type"): r for r in sections.get("pages", {}).get("rows") or []}
+        pages = {r.get("type"): {**r, **{k: "" for k in ("source", "homepage")            # the game's editor shows
+                                         if (r.get(k) or "").strip() == alliance.EDITOR_BLANK}}  # "..." when unknown
+                 for r in sections.get("pages", {}).get("rows") or []}
         page_views = {}
         for kind in ("interior", "exterior"):
             src = pages.get(kind, {}).get("source")
-            if src is not None:
+            if src:
                 page_views[kind] = {"html": bbcode(src), "source": src, "homepage": pages[kind].get("homepage", "")}
         view = pages.get("view", {})
         if view.get("html"):     # as the game renders it to members: the source may not be readable, the result is
@@ -278,9 +280,11 @@ class AllianceView(LoginRequiredMixin, View):
             inputs.update({"with": target, "rid": rid})
         elif key == "ally":
             name, tag = post.get("name", "").strip(), post.get("tag", "").strip()
-            shortdesc = post.get("shortdesc", "").replace("\r\n", "\n").strip()
-            if not (3 <= len(name) <= 50) or not (2 <= len(tag) <= 5) or len(shortdesc) > 300:
-                raise alliance.Unavailable("Nome de 3 a 50 letras, tag de 2 a 5 e descrição até 300.")
+            shortdesc = " ".join(post.get("shortdesc", "").split())
+            if not (3 <= len(name) <= alliance.ALLY_NAME_LIMIT) or not (2 <= len(tag) <= 5) or len(shortdesc) > 300:
+                raise alliance.Unavailable(f"Nome de 3 a {alliance.ALLY_NAME_LIMIT} letras, tag de 2 a 5 e descrição até 300.")
+            if not alliance.ALLY_TEXT.match(name) or (shortdesc and not alliance.ALLY_TEXT.match(shortdesc)):
+                raise alliance.Unavailable("O jogo só aceita letras sem acento, números e espaços no nome e na descrição.")
             inputs.update(name=name, tag=tag, shortdesc=shortdesc)
         elif key == "addrank":
             name = post.get("rank_name", "").strip()

@@ -88,6 +88,21 @@ class AllianceTests(_AllianceBase):
         self.assertContains(page, "Circular enviada à aliança.")
         self.assertContains(page, "Nada foi enviado.")
 
+    def test_alliance_data_follows_the_games_rules(self):
+        self._embassy(links=LINKS + ["embassyEditAlly"], sections={"members": {"at": 1, "rows": MEMBERS}})
+        base = {"op": "act", "key": "ally", "confirm": "yes", "tag": "ABC"}
+        self.assertContains(self._post(**base, name="Nome Muito Comprido Demais"), "Nome de 3 a 15")
+        self.assertContains(self._post(**base, name="Demo", shortdesc="Aliança de testes!"), "letras sem acento")
+        self.assertFalse(self._jobs().exists())
+        self._post(**base, name="Demo", shortdesc="Alianca de testes")
+        self.assertEqual(json.loads(self._jobs().get().inputs_json)["shortdesc"], "Alianca de testes")
+
+    def test_the_editor_placeholder_is_not_a_page(self):
+        self._embassy(sections={"pages": {"at": 1, "rows": [{"type": "interior", "source": "...", "homepage": "..."}]}})
+        page = self.client.get(URL, {"account": str(self.ga.pk), "tab": "pages"}).content.decode()
+        data = json.loads(page.split('id="ally-pages" type="application/json">')[1].split("</script>")[0])
+        self.assertEqual(data["interior"], {"source": "", "homepage": ""})
+
     def test_a_new_rank_is_a_704_job_with_the_games_options(self):
         self._embassy(sections={"members": {"at": 1, "rows": MEMBERS},
                                 "ranks": {"at": 1, "rows": [{"id": "0", "name": "Membro", "permissions": ["opMail"]}]}})

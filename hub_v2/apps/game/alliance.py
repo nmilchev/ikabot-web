@@ -1,4 +1,5 @@
 """N-351: the alliance page -- everything by job (703 reads, 704 acts), never by manual control."""
+import re
 
 # What 704 may do: key -> (Embassy link that grants it, label, icon, irreversible)
 ACTIONS = {
@@ -18,6 +19,9 @@ RANK_PERMISSIONS = {"opUpgrade": "Promover membro", "opDegrade": "Rebaixar membr
 FORUM_RIGHTS = {"0": "Nenhuma", "1": "Ler", "2": "Ler/Escrever", "3": "Moderar", "4": "Administrar"}
 OFFICE_NAMES = {"diplomat": "Diplomata", "general": "General", "homeSecretary": "Secretário de Estado"}
 CIRCULAR_LIMIT = 8000
+ALLY_NAME_LIMIT = 15                              # the game's own form (maxlength="15")
+ALLY_TEXT = re.compile(r"^[A-Za-z0-9 ]+$")       # the game refuses anything else in the name and the short description
+EDITOR_BLANK = "..."                              # the game's page editor opens with "..." instead of the saved text
 PAGE_LIMIT = 50000
 
 

@@ -333,6 +333,25 @@ def read_pages(client, location, view, expected=None, key=None):
     return list(rows.values())
 
 
+EDITOR_BLANK = "..."   # the game's editor opens with "..." instead of the saved text: the source is not readable there
+
+
+def keep_known(rows, previous):
+    """Where the editor shows only "...", keep the source last known (what the hub sent and the game confirmed)."""
+    known = {r.get("type"): r for r in previous or [] if r.get("type") in ("interior", "exterior")}
+    for row in rows:
+        if row.get("type") in known and (row.get("source") or "").strip() == EDITOR_BLANK:
+            row.update(source=known[row["type"]].get("source"), homepage=known[row["type"]].get("homepage", ""))
+    return rows
+
+
+def plain(source):
+    """What a BBCode text shows, to look for it on the game's screen: no tags, no images, one space."""
+    source = re.sub(r"\[img\].*?\[/img\]|\[img_[a-z]+\]", " ", source or "", flags=re.S | re.I)
+    source = re.sub(r"\[/?(?:b|i|u|s|code|url|color|align|quote|spoiler)(?:=[^\]]*)?\]", " ", source, flags=re.I)
+    return " ".join(source.split())
+
+
 def read_texts(client, location, links):
     """Internal page as members see it; the BBCode source of each page whose editor this character may open."""
     html, _ = screen(client, dict(location, view="embassy", activeTab="tabEmbassyAllyPage"))
@@ -377,7 +396,7 @@ def refresh(client, snapshot, inputs, due):
         try:
             count = expected if key in ("members", "resources") else None
             if key == "pages":
-                rows = read_texts(client, location, data["links"])
+                rows = keep_known(read_texts(client, location, data["links"]), (prev or {}).get("rows"))
             else:
                 rows = read_pages(client, location, view, count, key)
             if key == "attacks":
@@ -679,7 +698,15 @@ def verify(key, client, location, data, inputs, fields):
         return False
     if key in ("interior", "exterior"):
         saved = next((t["value"] for t in form["textareas"] if t["name"] == "text"), "")
-        return saved.replace("\r\n", "\n").strip() == fields["text"].replace("\r\n", "\n").strip()
+        if saved.strip() != EDITOR_BLANK:
+            return saved.replace("\r\n", "\n").strip() == fields["text"].replace("\r\n", "\n").strip()
+        # the editor does not show the saved text: look for it where the game shows the page
+        if key == "interior":
+            shown, _ = screen(client, dict(location, view="embassy", activeTab="tabEmbassyAllyPage"))
+        else:
+            shown, _ = screen(client, dict(location, view="allyPage", allyId=data["id"]))
+        wanted = plain(fields["text"])[:60]
+        return (wanted in text(shown)) if wanted else None
     if key == "offices":
         return all(next((o["value"] for o in s["options"] if o["selected"]), None) == fields[s["name"]]
                    for s in form["selects"])
@@ -792,19 +819,23 @@ class AllianceActionRunner(BaseRunner):
                 result = RESULT[key]
         self.save_game_client(ga, client)
         if ok and key in AFTER:
-            self._refresh_section(client, ga, snapshot, location, data, AFTER[key])
+            sent_page = ({"type": key, "source": fields["text"], "homepage": fields.get("homepage", "")}
+                         if key in ("interior", "exterior") else None)
+            self._refresh_section(client, ga, snapshot, location, data, AFTER[key], sent_page)
         self._store(ga, key, {**base, "stage": "sent", "ok": ok, "result": result})
         self.log(jid, "info" if ok else "warn", result)
         return RunnerResult(success=True, data={"ok": ok, "result": result})
 
-    def _refresh_section(self, client, ga, snapshot, location, data, section):
+    def _refresh_section(self, client, ga, snapshot, location, data, section, sent=None):
         """Read the changed section again and keep the rest of the last reading."""
         old = dict(snapshot.get("base_snapshot", {}).get("embassy") or {})
         if old.get("tag") != data["tag"]:
             return
         try:
             if section == "pages":
-                rows = read_texts(client, location, data["links"])
+                previous = [r for r in (old.get("sections", {}).get("pages") or {}).get("rows") or []
+                            if not sent or r.get("type") != sent.get("type")] + ([sent] if sent else [])
+                rows = keep_known(read_texts(client, location, data["links"]), previous)
             else:
                 rows = read_pages(client, location, VIEWS[section], key=section)
         except (ValueError, KeyError, IndexError, RequestException):

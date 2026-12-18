@@ -254,6 +254,26 @@ class AllianceActionTests(unittest.TestCase):
         game = _Game(PAGE_FORM.format(saved="velho"))          # the game kept the old text: not confirmed
         self.assertFalse(self._run(self._runner(game), key="interior", text="novo").data["ok"])
 
+    def test_page_is_checked_where_members_see_it_when_the_editor_hides_the_text(self):
+        class Game(_Game):
+            def _request(self, method, url, params=None, data=None, once=False, **kwargs):
+                if (params or {}).get("activeTab") == "tabEmbassyAllyPage":
+                    shown = '<div class="content allypage"><b>REGRAS [VIP]</b> Sem ofensas</div><div class="footer">' if self.sent else ""
+                    return SimpleNamespace(status_code=200, text=json.dumps([["changeView", ["embassy", shown]]]))
+                return super()._request(method, url, params=params, data=data, once=once, **kwargs)
+
+        game = Game(PAGE_FORM.format(saved="..."))
+        runner = self._runner(game)
+        runner.hub.get_snapshot.return_value = {**SNAPSHOT, "base_snapshot": {"embassy": {"tag": "VIP", "sections": {}}}}
+        result = self._run(runner, key="interior", text="[b]REGRAS [VIP][/b]\nSem ofensas [img_gold]")
+        self.assertTrue(result.data["ok"])
+        pages = [c.args[1]["embassy"]["sections"]["pages"]["rows"] for c in runner.hub.patch_snapshot_base.call_args_list
+                 if "embassy" in c.args[1]][-1]
+        self.assertEqual(next(r for r in pages if r["type"] == "interior")["source"], "[b]REGRAS [VIP][/b]\nSem ofensas [img_gold]")
+        game = Game(PAGE_FORM.format(saved="..."))
+        game.sent.append({})                  # the page shown does not have the text sent
+        self.assertFalse(self._run(self._runner(game), key="interior", text="Outra coisa").data["ok"])
+
     def test_offices_only_with_members_the_game_offers(self):
         game = _Game(OFFICES_FORM.format(s1="selected", s2=""), after=OFFICES_FORM.format(s1="", s2="selected"))
         runner = self._runner(game)

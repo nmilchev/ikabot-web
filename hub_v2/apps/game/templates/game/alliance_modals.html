@@ -99,9 +99,10 @@
     <template x-if="modal === 'ally'"><div>
       <header><h3><i class="bi bi-pencil-square"></i> Editar aliança</h3><button type="button" @click="close()" aria-label="Fechar"><i class="bi bi-x-lg"></i></button></header>
       <div x-show="step === 1">
-        <label for="ally-name">Nome</label><input id="ally-name" name="name" value="{{ ally_form.name }}" maxlength="50" style="width:100%">
+        <label for="ally-name">Nome</label><input id="ally-name" name="name" value="{{ ally_form.name }}" maxlength="15" pattern="[A-Za-z0-9 ]+" style="width:100%">
         <label for="ally-tag">Tag</label><input id="ally-tag" name="tag" value="{{ ally_form.tag }}" maxlength="5" style="width:8rem">
         <label for="ally-desc">Descrição curta</label><textarea id="ally-desc" name="shortdesc" rows="3" maxlength="300">{{ ally_form.shortdesc }}</textarea>
+        <p class="sub351">O jogo aceita só letras sem acento, números e espaços no nome e na descrição.</p>
       </div>
       <div x-show="step === 2" class="review"><b>Salvar os dados da aliança no jogo?</b></div>
     </div></template>
