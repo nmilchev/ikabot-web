@@ -445,6 +445,17 @@ class GatewayTests(_Base):
         self.assertNotIn("gameforge.com", policy)
         self.assertEqual(response["Content-Type"], "text/html; charset=utf-8")
 
+    def test_ajax_lobby_redirects_stay_on_the_session_host(self):
+        self._enter()
+        self._game(
+            b'[{"redirect":"https:\\/\\/lobby.ikariam.gameforge.com\\/"}]',
+            headers={"content-type": "application/json"},
+        )
+        response = self.client.post("/?ajax=1", HTTP_HOST=self.host)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn(b"lobby.ikariam.gameforge.com", response.content)
+        self.assertIn(self.origin.encode(), response.content)
+
     @override_settings(MANUAL_CINEMA_YOUTUBE=False)
     def test_the_blocked_scripts_leave_the_page_and_the_video_player_has_a_stand_in(self):
         # N-146: the console no longer fills with refused scripts, and the cinema code finds a YT

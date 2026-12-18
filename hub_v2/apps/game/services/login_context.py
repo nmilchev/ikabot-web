@@ -4,10 +4,9 @@ The login presents itself in three places that must tell the same story: the
 `Accept-Language` header and the `locale` / `gfLang` fields the agent sends to the
 lobby, and the Playwright context in which ikabotapi generates the blackbox token.
 
-Two system settings hold it (`login_locale`, `login_timezone_id`). Both empty is the
-compatibility default: the agent keeps sending exactly what it always sent (en-GB,
-"en-US,en;q=0.5") and the token is generated with ikabotapi's own defaults (en-GB,
-Europe/London). Nothing changes until someone fills them in.
+Two system settings hold it (`login_locale`, `login_timezone_id`). An empty timezone
+uses the hub's configured `TIME_ZONE`, so the login context stays aligned with the
+dashboard and containers.
 """
 
 from __future__ import annotations
@@ -69,12 +68,13 @@ def login_context() -> dict:
     {"locale_configured", "locale", "gf_lang", "accept_language", "timezone_id"}
 
     `locale_configured` False means "send what was always sent": the agent keeps its
-    historical headers and asks for the token without a locale. `timezone_id` is ""
-    when none was chosen (ikabotapi then uses its own default).
+    historical headers and asks for the token without a locale. The timezone still
+    follows the hub's configured `TIME_ZONE` when no separate value is stored.
 
     A stored value that is no longer valid is ignored (the login falls back to the
     compatibility default) rather than breaking every login.
     """
+    from django.conf import settings
     from apps.settings_app.utils import get_setting
 
     try:
@@ -82,7 +82,7 @@ def login_context() -> dict:
     except InvalidLoginContext:
         locale = ""
     try:
-        timezone_id = clean_timezone(get_setting(TIMEZONE_SETTING, ""))
+        timezone_id = clean_timezone(get_setting(TIMEZONE_SETTING, settings.TIME_ZONE))
     except InvalidLoginContext:
         timezone_id = ""
     if not locale:

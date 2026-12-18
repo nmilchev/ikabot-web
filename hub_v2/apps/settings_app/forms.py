@@ -172,8 +172,8 @@ class SnapshotPolicyForm(forms.Form):
         label="Fuso horário do navegador no login",
         required=False,
         max_length=64,
-        widget=forms.TextInput(attrs={"class": "form-input", "placeholder": "vazio = Europe/London (padrão do ikabotapi)"}),
-        help_text="Ex.: America/Sao_Paulo. Usado na geração do token blackbox. Vazio deixa o padrão do ikabotapi (Europe/London). O ideal e combinar com o idioma e com a região de saída dos proxies.",
+        widget=forms.TextInput(attrs={"class": "form-input", "placeholder": "vazio = fuso do hub"}),
+        help_text="Ex.: Europe/Berlin. Usado na geração do token blackbox. Vazio usa o mesmo fuso configurado no hub.",
     )
 
     def clean_login_locale(self):

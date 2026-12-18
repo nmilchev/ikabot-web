@@ -95,6 +95,7 @@ Tudo fica no `.env`; o [`.env.example`](.env.example) explica cada linha. As que
 | `REDIS_BIND` | `0.0.0.0` só se houver agentes em outra máquina |
 | `MANUAL_GATEWAY_DOMAIN` | domínio do controle manual; vazio = desligado |
 | `TZ` | fuso horário dos containers |
+| `APP_TIMEZONE` | fuso horário único do hub, dos relógios da interface, do login e dos horários do jogo (padrão: `Europe/Berlin`) |
 
 Banco, Redis e IkabotAPI escutam só em `127.0.0.1` por padrão.
 

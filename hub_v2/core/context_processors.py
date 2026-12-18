@@ -158,6 +158,11 @@ def hub_version(request):
     return {"HUB_VERSION": settings.VERSION}
 
 
+def timezone_context(request):
+    """Expose the single configured display timezone to the browser UI."""
+    return {"HUB_TIMEZONE": settings.TIME_ZONE}
+
+
 def htmx_context(request):
     """Provide HTMX-aware base template selection."""
     is_htmx = request.headers.get("HX-Request") == "true"

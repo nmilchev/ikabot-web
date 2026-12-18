@@ -158,7 +158,7 @@ $status = ""
 for ($i = 0; $i -lt 60; $i++) {
     $status = (docker inspect -f "{{.State.Health.Status}}" $hub 2>$null)
     if ($status -eq "healthy") { break }
-    Start-Sleep -Seconds 5
+    Start-Sleep -Seconds 15
 }
 if ($status -ne "healthy") { Fail "o hub não ficou pronto em 5 minutos. Veja: docker compose logs hub" }
 

@@ -385,7 +385,8 @@ function closeSidebar() { sidebarController?.close(); }
 
 // ── Clock Update (Topbar) ──
 
-const GAME_TIMEZONE = "Europe/Berlin"; // Ikariam server timezone (CET/CEST)
+const HUB_TIMEZONE = document.body?.dataset.hubTimezone || "Europe/Berlin";
+const GAME_TIMEZONE = HUB_TIMEZONE;
 
 function initClock() {
   const clockEl     = document.querySelector("[data-clock]");
@@ -395,11 +396,14 @@ function initClock() {
   function updateClock() {
     const now = new Date();
 
-    // Local time (HH:MM)
+    // Hub time (HH:MM), shared by the server, dashboard and game clock.
     if (clockEl) {
-      clockEl.textContent =
-        String(now.getHours()).padStart(2, "0") + ":" +
-        String(now.getMinutes()).padStart(2, "0");
+      const hubParts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: HUB_TIMEZONE, hour: "2-digit", minute: "2-digit", hour12: false,
+      }).formatToParts(now);
+      const h = hubParts.find(p => p.type === "hour")?.value ?? "--";
+      const m = hubParts.find(p => p.type === "minute")?.value ?? "--";
+      clockEl.textContent = h + ":" + m;
     }
 
     // Game server time (HH:MM:SS) in Europe/Berlin

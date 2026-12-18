@@ -3,6 +3,10 @@ services:
     build:
       context: ./hub_v2
 
+  gateway:
+    build:
+      context: ./hub_v2
+
   agent:
     build:
       context: ./agent_v2

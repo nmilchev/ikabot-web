@@ -394,12 +394,24 @@ def _game_response(
 
 
 def _rewrite(body: bytes, *, game_host: str, origin: str) -> bytes:
-    """Absolute addresses of the game inside a page become addresses of this session."""
+    """Keep Gameforge navigation inside this manual-control session.
+
+    The game normally emits links to its own server, but some AJAX responses
+    contain a client-side redirect to the Gameforge lobby when the server asks
+    for a fresh login.  Rewriting only the game host leaves that redirect
+    outside the gateway, where the browser loses the manual-control session.
+    Both hosts therefore use the current session origin in browser-visible
+    text responses.  The agent still talks to the real game and handles the
+    re-login when the next request arrives.
+    """
     host = game_host.encode()
+    lobby_host = b"lobby.ikariam.gameforge.com"
     ours = origin.encode()
     our_host = origin.split("://", 1)[-1].encode()
     escaped = ours.replace(b"/", b"\\/")
-    for scheme in (b"https:", b"http:"):
-        body = body.replace(scheme + b"//" + host, ours)
-        body = body.replace(scheme + b"\\/\\/" + host, escaped)
-    return body.replace(b"//" + host, b"//" + our_host)
+    for source_host in (host, lobby_host):
+        for scheme in (b"https:", b"http:"):
+            body = body.replace(scheme + b"//" + source_host, ours)
+            body = body.replace(scheme + b"\\/\\/" + source_host, escaped)
+        body = body.replace(b"//" + source_host, b"//" + our_host)
+    return body

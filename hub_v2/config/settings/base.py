@@ -149,6 +149,7 @@ TEMPLATES = [
                 "django.template.context_processors.i18n",
                 "core.context_processors.nav_context",
                 "core.context_processors.hub_version",
+                "core.context_processors.timezone_context",
                 "core.context_processors.htmx_context",
                 "apps.billing.context_processors.billing_notice",
                 "apps.billing.context_processors.billing_flags",
@@ -250,7 +251,7 @@ SPECTACULAR_SETTINGS = {
 # --- i18n ---
 
 LANGUAGE_CODE = "pt-br"
-TIME_ZONE = os.environ.get("APP_TIMEZONE", "America/Cuiaba")
+TIME_ZONE = os.environ.get("APP_TIMEZONE", "Europe/Berlin")
 USE_I18N = True
 USE_L10N = True
 USE_TZ = True
