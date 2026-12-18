@@ -173,6 +173,21 @@ class AllianceFirstReadingTests(_AllianceBase):
         request = AccountSnapshot.objects.get(pk=self.snapshot.pk).base_snapshot["embassy"]["request"]
         self.assertIn("members", request["sections"])
 
+    def test_sections_newer_than_the_job_are_read_on_demand(self):
+        self._post(op="read_now")
+        job = Job.objects.get(action_code=703)
+        inputs = json.loads(job.inputs_json)
+        del inputs["pages"], inputs["offices"]
+        Job.objects.filter(pk=job.pk).update(inputs_json=json.dumps(inputs))
+        base = dict(AccountSnapshot.objects.get(pk=self.snapshot.pk).base_snapshot)
+        base["embassy"].pop("request")
+        AccountSnapshot.objects.filter(pk=self.snapshot.pk).update(base_snapshot=base)
+        self._post(op="read_now")
+        job.refresh_from_db()
+        self.assertEqual((json.loads(job.inputs_json)["pages"], json.loads(job.inputs_json)["offices"]), ("manual", "manual"))
+        request = AccountSnapshot.objects.get(pk=self.snapshot.pk).base_snapshot["embassy"]["request"]
+        self.assertTrue({"pages", "offices"} <= set(request["sections"]))
+
     def test_creating_the_sync_after_a_reading_updates_the_same_job(self):
         self._post(op="read_now")
         job = Job.objects.get(action_code=703)

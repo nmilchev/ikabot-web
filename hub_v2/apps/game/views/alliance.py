@@ -194,6 +194,11 @@ class AllianceView(LoginRequiredMixin, View):
         if job.status not in ("queued", "scheduled"):
             raise alliance.Unavailable("A leitura anterior ainda está rodando. Aguarde.")
         inputs = json.loads(job.inputs_json or "{}")
+        added = {k: "manual" for k in sync.VIEWS if k not in inputs}  # sections newer than the job: read on demand
+        if added:
+            inputs.update(added)
+            job.inputs_json = json.dumps(inputs)
+            job.save(update_fields=["inputs_json"])
         if data.get("request"):
             raise alliance.Unavailable("Já existe uma leitura aguardando o agente.")
         known = sync.allowed(data) if data.get("tag") else list(sync.VIEWS)  # first reading: skips what it cannot see
