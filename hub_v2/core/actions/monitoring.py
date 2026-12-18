@@ -10,7 +10,42 @@ from .constants import (
 )
 
 
+# N-351: what the alliance sync (703) may read, and how often by default
+ALLIANCE_FIELDS = [
+    ("summary", "Resumo e cargos", "24", "Atualiza os dados da aliança e os cargos da personagem."),
+    ("members", "Membros e presença", "4", "Percorre as páginas da lista e registra a presença quando disponível."),
+    ("resources", "Recursos dos membros", "4", "Consulta os estoques disponíveis ao Secretário de Estado."),
+    ("applications", "Candidaturas", "manual", "Verifica os pedidos de entrada na aliança."),
+    ("ranks", "Estatutos", "manual", "Atualiza os estatutos e as permissões dos membros."),
+    ("treaties", "Tratados", "24", "Consulta os tratados disponíveis ao Diplomata."),
+    ("attacks", "Ataques da aliança", "701", "Acompanha ataques recebidos e enviados pela aliança."),
+    ("troops", "Tropas da aliança", "manual", "Consulta as tropas visíveis ao General."),
+]
+ALLIANCE_CHOICES = [("off", "Desativado"), ("manual", "Sob demanda"), ("4", "A cada 4 horas"),
+                    ("24", "A cada 24 horas"), ("custom", "Intervalo personalizado")]
+ALLIANCE_INPUTS = [
+    {"key": key, "label": label, "type": FIELD_CHOICE, "default": default, "help": helptext, "required": False,
+     "choices": ALLIANCE_CHOICES[:2] + [("701", "Seguir Alerta de Ataques (701)")] + ALLIANCE_CHOICES[2:]
+     if key == "attacks" else ALLIANCE_CHOICES}
+    for key, label, default, helptext in ALLIANCE_FIELDS
+]
+
 ACTIONS = {
+    703: {
+        "name": "Sincronizar aliança", "name_en": "Sync alliance", "category": CAT_MONITORING,
+        "icon": "bi-shield-check", "runner": "alliance", "requires_game_session": True,
+        "recurring": True, "long_running": False, "ready": True,
+        "description": "Atualiza a Embaixada e as consultas autorizadas desta personagem.",
+        "inputs": ALLIANCE_INPUTS,
+    },
+    704: {
+        "name": "Ação na aliança", "name_en": "Alliance action", "category": CAT_DIPLOMACY,
+        "icon": "bi-shield-exclamation", "runner": "alliance_action", "requires_game_session": True,
+        "recurring": False, "long_running": False, "ready": True, "ui_hidden": True,
+        "description": ("Criada pela página Aliança: lê a tela da Embaixada (circular, páginas, liderança, dispersar) "
+                        "e só envia depois da confirmação, uma vez, conferindo o resultado."),
+        "inputs": [],
+    },
     32: {
         "name": "Compartilhamento de IP", "name_en": "IP sharing", "category": CAT_DIPLOMACY,
         "icon": "bi-link-45deg", "runner": "ip_sharing", "requires_game_session": True,

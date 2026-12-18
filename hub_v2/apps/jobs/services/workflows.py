@@ -482,6 +482,15 @@ def create_job_with_workflow(
         status, scheduled_for = "scheduled", timezone.now() + timedelta(minutes=5)
 
     with transaction.atomic():
+        if action_code == 703 and source_job is None:
+            from apps.accounts.models import GameAccount
+            from apps.game.alliance_sync import active_job
+            if game_account is None:
+                raise ValueError("A sincronização da aliança exige uma personagem.")
+            GameAccount.objects.select_for_update().get(pk=game_account.pk)
+            existing = active_job(game_account)
+            if existing:
+                return existing
         source_job_id = None
         root_job_id_for_job = None
 

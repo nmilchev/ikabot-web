@@ -8,6 +8,7 @@ populating the global registry in core.runner_registry.
 from runners import (  # noqa: F401
     base,
     auth,
+    alliance,
     resources,
     military,
     market,

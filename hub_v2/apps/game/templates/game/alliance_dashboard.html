@@ -1,0 +1,129 @@
+{% load static hub_tags %}
+{% if ga %}
+<div class="card space-y-4" hx-target="#alliance-result" hx-push-url="false">
+  <div class="flex flex-wrap items-center justify-between gap-3">
+    <div>
+      <h2 class="font-bold text-xl">{% if data.tag %}[{{ data.tag }}] {{ data.name }}{% else %}Embaixada{% endif %}</h2>
+      <p class="text-xs text-muted"><span class="ik-pv">{{ ga.name }}</span> · {{ ga.server_id|world }} {% for role in roles %} · {{ role }}{% endfor %}</p>
+    </div>
+    <div class="flex gap-2 flex-wrap">
+      {% include "game/alliance_job_button.html" %}
+    </div>
+  </div>
+  {% if error %}<p role="alert" class="text-sm" style="color:var(--ik-bad)"><i class="bi bi-exclamation-triangle"></i> {{ error }}</p>{% endif %}
+  {% if not data.tag %}
+    <p class="text-sm text-muted">{% if data.request %}<i class="bi bi-arrow-repeat"></i> Leitura pedida ao agente.{% else %}Use "Ler agora" para identificar a aliança e as permissões desta personagem.{% endif %}</p>
+  {% else %}
+    <nav class="flex gap-1 flex-wrap border-b" style="border-color:var(--ik-line)">
+      {% for k,label in tabs.items %}
+        <button type="button" class="px-3 py-2 text-sm" hx-get="{{ base_url }}&amp;tab={{ k }}"
+          {% if tab == k %}aria-current="page" style="color:var(--ik-sea);border-bottom:3px solid currentColor"{% endif %}>{{ label }}</button>
+      {% endfor %}
+    </nav>
+    {% if data.timeout %}<p role="alert" class="text-xs">A consulta expirou. Verifique a fila antes de solicitar outra leitura.</p>{% endif %}
+    {% if data.request and sync_job %}
+      <p class="text-xs text-muted" hx-get="{{ page_url }}&amp;page={{ page.number }}" hx-trigger="load delay:5s">
+        <i class="bi bi-arrow-repeat"></i> Atualização solicitada ao agente. A última leitura continua disponível.
+      </p>
+    {% endif %}
+    {% if tab in data.errors %}<p role="alert" class="text-sm" style="color:var(--ik-bad)">Leitura incompleta. Os dados anteriores foram preservados.</p>{% endif %}
+    <div class="flex items-center gap-3 flex-wrap">
+      <div class="flex-1">
+        <h3 class="text-sm font-semibold">{{ tabs|get_item:tab }}</h3>
+        <small class="text-muted">{% if read_at %}Última leitura em {{ read_at|localtime_format }}{% elif tab == "summary" %}Verificação em {{ data.checked|slice:":16" }} UTC{% endif %}</small>
+      </div>
+      {% if can_update %}
+      <form hx-post="{{ page_url }}&amp;page={{ page.number }}">{% csrf_token %}
+        <input type="hidden" name="account" value="{{ ga.pk }}">
+        <button class="btn btn-sm btn-secondary" name="section" value="{{ tab }}" {% if data.request %}disabled{% endif %}><i class="bi bi-arrow-clockwise"></i> Atualizar</button>
+      </form>
+      {% endif %}
+    </div>
+    {% if tab == "summary" %}
+      <dl class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        {% for k,v in data.facts %}<div><dt class="text-xs text-muted">{{ k }}</dt><dd class="font-semibold text-sm">{{ v }}</dd></div>{% endfor %}
+      </dl>
+    {% elif tab == "manage" %}
+      {% include "game/alliance_actions.html" %}
+    {% else %}
+      {% if tab == "members" or tab == "resources" %}
+      <form class="flex items-center flex-wrap gap-2 text-xs" hx-get="{% url 'game:alliance' %}" hx-trigger="submit, change delay:200ms">
+        <input type="hidden" name="account" value="{{ ga.pk }}"><input type="hidden" name="tab" value="{{ tab }}">
+        <input type="hidden" name="sort" value="{{ sort }}"><input type="hidden" name="dir" value="{{ direction|default:'' }}">
+        <input type="search" class="form-input flex-1" style="min-width:min(100%,16rem)" placeholder="Jogador, cidade ou coordenadas" name="q" value="{{ q }}">
+        <label><input type="checkbox" name="online" value="1" {% if online %}checked{% endif %}> Só online</label>
+        {% if tab == "resources" %}
+        <details {% if minimum %}open{% endif %}>
+          <summary class="link-sea cursor-pointer">Estoque mínimo</summary>
+          <select name="resource" aria-label="Recurso" class="form-input mt-1">
+            {% for label,key in resources %}<option value="{{ forloop.counter0 }}" {% if resource == forloop.counter0|stringformat:'s' %}selected{% endif %}>{{ label }}</option>{% endfor %}
+          </select>
+          <input type="number" class="form-input mt-1" min="0" name="min" placeholder="Quantidade" value="{{ minimum }}">
+        </details>
+        {% endif %}
+        <select name="size" aria-label="Membros por página" class="form-input" style="width:auto">
+          {% for size in sizes %}<option value="{{ size }}" {% if page.paginator.per_page == size %}selected{% endif %}>{{ size }} por página</option>{% endfor %}
+        </select>
+        <button class="btn btn-sm btn-secondary">Filtrar</button>
+      </form>
+      {% endif %}
+      {% if tab == "resources" %}
+      <style>
+        .allianceStock .phoneIcon,.allianceOrder{display:none}
+        @media(max-width:760px){
+          .allianceOrder{display:flex;gap:6px;flex-wrap:wrap}
+          .allianceOrder button{padding:4px 8px;border:1px solid var(--ik-line);border-radius:9px}
+          .allianceStock thead{display:none}
+          .allianceStock,.allianceStock tbody,.allianceStock tfoot{display:block}
+          .allianceStock tr{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;padding:8px 2px}
+          .allianceStock td:first-child{grid-column:1/-1;padding:3px}
+          .allianceStock td:not(:first-child){display:flex;align-items:center;gap:3px;padding:0;font-size:11px}
+          .allianceStock .phoneIcon{display:inline-block;width:16px}
+        }
+        @media(max-width:380px){.allianceStock tr{grid-template-columns:repeat(2,minmax(0,1fr))}}
+      </style>
+      <div class="allianceOrder">
+        {% for label,key in resources %}
+          <button type="button" aria-label="Ordenar por {{ label }}" hx-get="{{ sort_url }}&amp;sort={{ forloop.counter0 }}&amp;dir={% if sort == forloop.counter0|stringformat:'s' and direction == 'desc' %}asc{% else %}desc{% endif %}">
+            <img width="21" alt="{{ label }}" src="{% static 'game/resources/icon_'|add:key|add:'.png' %}">
+          </button>
+        {% endfor %}
+      </div>
+      {% endif %}
+      <div class="overflow-x-auto">
+        <table class="w-full text-sm text-left {% if tab == 'resources' %}allianceStock{% endif %}" style="font-variant-numeric:tabular-nums">
+          {% if tab == "members" or tab == "resources" %}
+          <thead class="text-xs text-muted"><tr><th class="py-2">Jogador</th>
+            {% if tab == "resources" %}{% for label,key in resources %}
+            <th class="text-right px-2"><button hx-get="{{ sort_url }}&amp;sort={{ forloop.counter0 }}&amp;dir={% if sort == forloop.counter0|stringformat:'s' and direction == 'desc' %}asc{% else %}desc{% endif %}" title="Ordenar por {{ label }}" class="inline-flex items-center gap-1">
+              <img width="28" alt="{{ label }}" src="{% static 'game/resources/icon_'|add:key|add:'.png' %}"><i class="bi bi-arrow-down-up"></i></button></th>
+            {% endfor %}{% else %}<th>Cidades</th><th>Cargo</th><th>Pontos</th><th>Última ação</th>{% endif %}
+          </tr></thead>
+          {% endif %}
+          <tbody>{% for row in page %}
+            <tr style="border-top:1px solid var(--ik-line)">
+            {% if tab == "members" or tab == "resources" %}
+              <td class="ik-pv py-3 pr-3"><details><summary class="cursor-pointer font-medium" style="color:var(--ik-sea)">
+                <span style="position:relative;display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;color:white;background:var(--ik-sea);font-size:11px;font-weight:600">{{ row.name|slice:":2"|upper }}
+                  {% if row.status %}<i title="{{ row.status }}" style="position:absolute;bottom:0;right:0;width:9px;height:9px;border-radius:50%;border:1px solid white;background:var(--ik-{% if row.status == 'online' %}good{% else %}muted{% endif %})"></i>{% endif %}
+                </span> {{ row.name }}
+              </summary><p class="text-xs text-muted mt-2">{{ row.rank|default:"—" }} · {{ row.cities|default:"Cidades não informadas" }} · {{ row.last|default:"—" }}</p></details></td>
+              {% if tab == "resources" %}{% for val in row.values %}<td class="text-right px-2">{% cycle 'gold' 'wood' 'wine' 'marble' 'glass' 'sulfur' as stockIcon silent %}<img class="phoneIcon" alt="{% cycle 'Ouro' 'Madeira' 'Vinho' 'Mármore' 'Cristal' 'Enxofre' %}" src="{% static 'game/resources/icon_'|add:stockIcon|add:'.png' %}">{% if val != None %}{{ val|dots }}{% else %}—{% endif %}</td>{% endfor %}
+              {% else %}<td>{{ row.cities }}</td><td>{{ row.rank }}</td><td>{{ row.points }}</td><td>{{ row.last }}</td>{% endif %}
+            {% else %}{% for value in row %}<td class="px-2 py-2">{{ value }}</td>{% endfor %}{% endif %}
+            </tr>
+          {% empty %}<tr><td class="text-muted text-sm py-3" colspan="7">{% if read_at %}Nenhum resultado.{% else %}Sem leitura salva. Use "Ler agora" ou ligue esta leitura na sincronização.{% endif %}</td></tr>{% endfor %}</tbody>
+          {% if totals and page.paginator.count %}<tfoot style="background:var(--ik-sand-light)" class="font-bold"><tr><td class="py-3">Total ({{ page.paginator.count }})</td>
+            {% for val in totals %}<td class="text-right px-2">{% cycle 'gold' 'wood' 'wine' 'marble' 'glass' 'sulfur' as stockIcon silent %}<img class="phoneIcon" alt="{% cycle 'Ouro' 'Madeira' 'Vinho' 'Mármore' 'Cristal' 'Enxofre' %}" src="{% static 'game/resources/icon_'|add:stockIcon|add:'.png' %}">{% if val != None %}{{ val|dots }}{% else %}—{% endif %}</td>{% endfor %}
+          </tr></tfoot>{% endif %}
+        </table>
+      </div>
+      {% if page.has_other_pages %}<div class="flex items-center gap-2 text-xs">
+        {% if page.has_previous %}<button class="btn btn-sm btn-secondary" hx-get="{{ page_url }}&amp;page={{ page.previous_page_number }}">Anterior</button>{% endif %}
+        Página {{ page.number }} de {{ page.paginator.num_pages }}
+        {% if page.has_next %}<button class="btn btn-sm btn-secondary" hx-get="{{ page_url }}&amp;page={{ page.next_page_number }}">Próxima</button>{% endif %}
+      </div>{% endif %}
+    {% endif %}
+  {% endif %}
+</div>
+{% endif %}

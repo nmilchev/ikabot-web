@@ -3346,6 +3346,20 @@ class JobSubmitView(LoginRequiredMixin, View):
         if edit_job_id:
             return self._apply_job_edit(request, edit_job_id, ga, action_code, action_meta, inputs)
 
+        if int(action_code) == 703:
+            from django.db import transaction
+            with transaction.atomic():
+                GameAccount.objects.select_for_update().get(pk=ga.pk)
+                if Job.objects.filter(game_account=ga, action_code=703,
+                                      status__in=("queued", "scheduled", "running")).exists():
+                    return self._error("Esta personagem já tem uma sincronização. Edite o job ativo.")
+                create_job_with_workflow(account=ga.account, game_account=ga, node=ga.account.node,
+                                         action_code=703, inputs=inputs, status="queued")
+            response = HttpResponse(self._render_success(request, {
+                "jobs_created": 1, "action_name": action_meta["name"]}))
+            response["HX-Trigger"] = json.dumps({"jobsCreated": True})
+            return response
+
         # N-321: the same action for this character -- ask before making it again
         guard = None
         if self._duplicates_checked(action_code, inputs):
@@ -3499,6 +3513,8 @@ class JobSubmitView(LoginRequiredMixin, View):
         except (Job.DoesNotExist, ValueError, ValidationError):
             return self._error("Job não encontrado.")
 
+        if int(job.action_code) != int(action_code):
+            return self._error("O tipo do job não corresponde à ação.")
         target = self._find_active_chain_job(job)
         if target is None:
             return self._error("Este job não está mais em andamento.")

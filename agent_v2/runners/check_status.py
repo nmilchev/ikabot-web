@@ -554,6 +554,12 @@ class CheckStatusRunner(BaseRunner):
                 self.log(jid, "info", "Snapshot enviado com sucesso")
             except Exception as e:
                 self.log(jid, "warning", f"Falha ao enviar snapshot: {e}")
+            else:
+                try:
+                    from runners.alliance import bootstrap
+                    bootstrap(self, client, aid, ga_id, alliance, existing_base, snapshot)
+                except Exception:
+                    self.log(jid, "warn", "Permissões da Embaixada ainda não verificadas.")
 
             if self.temples_refresh_needed(cities_data, existing_base):
                 try:

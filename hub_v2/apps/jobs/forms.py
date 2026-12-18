@@ -46,6 +46,46 @@ class JobCreateForm(forms.Form):
             if field:
                 self.fields[field_def["key"]] = field
 
+        if action_code == 703:
+            from apps.game.alliance_sync import ICONS, allowed, info, offices
+            self.embassy = info(game_account)
+            self.offices = offices(self.embassy)
+            self.consultations = []
+            for name, icon in ICONS.items():
+                if name not in allowed(self.embassy):
+                    self.fields.pop(name, None)
+                    continue
+                self.fields[name + "_minutes"] = forms.IntegerField(
+                    required=False, min_value=1, max_value=525600,
+                    widget=forms.NumberInput(attrs={"class": "form-input", "placeholder": "Minutos"}))
+
+                self.consultations.append((self[name], icon, self[name + "_minutes"]))
+
+    def clean(self):
+        data = super().clean()
+        if not hasattr(self, "consultations"):
+            return data
+        from apps.game.alliance_sync import VIEWS
+        enabled = False
+        for key in VIEWS:
+            if key not in self.fields:
+                if self.data.get(key) not in (None, "", "off"):
+                    raise forms.ValidationError("Permissão indisponível. Verifique novamente a Embaixada.")
+                data[key] = "off"
+                continue
+            value = data.get(key) or "off"
+            data[key] = value
+            enabled |= value != "off"
+            if value == "custom" and not data.get(key + "_minutes"):
+                self.add_error(key + "_minutes", "Informe o intervalo em minutos.")
+            if value != "custom":
+                data.pop(key + "_minutes", None)
+        if not enabled:
+            raise forms.ValidationError("Ative pelo menos uma consulta disponível.")
+        data["alliance_tag"] = self.embassy["tag"]
+        data["alliance_id"] = self.embassy.get("id") or ""
+        return data
+
     def _extract_selected_city_id(self):
         raw = None
         if self.is_bound:

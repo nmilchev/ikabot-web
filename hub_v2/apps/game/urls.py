@@ -1,4 +1,5 @@
 from django.urls import path
+from .views.alliance import AllianceView
 
 from .views.card_prefs import CardImageDeleteView, CardImageUploadView, CardImageView, CardOrderView, CardPrefsView
 from .views.temples import TemplesView
@@ -18,6 +19,7 @@ from .views import (
 app_name = "game"
 
 urlpatterns = [
+    path("alianca/", AllianceView.as_view(), name="alliance"),
     path("", DashboardView.as_view(), name="dashboard"),
     path("history/", DashboardHistoryView.as_view(), name="dashboard-history"),
     path("run-action/", RunActionView.as_view(), name="run-action"),

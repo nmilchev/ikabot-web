@@ -1,0 +1,118 @@
+{% load static hub_tags %}
+<style>
+.allyJob{border:1px solid var(--ik-line);background:radial-gradient(720px 210px at 0 0,#4f86b922,transparent 60%),radial-gradient(600px 220px at 100% 100%,#5f8c4e16,transparent 60%),linear-gradient(#fffcf5,#f7f1e5);border-radius:22px;overflow:hidden;box-shadow:0 10px 30px #57421810;font-size:12px}
+.allyJob header,.allyJob .cap,.allyJob .legend,.allyJob .result,.allyJob [data-offices]{display:flex;align-items:center;gap:9px}
+.allyJob header{padding:15px 20px;gap:15px;border-bottom:1px solid #dbc9a7a8;background:linear-gradient(#ffffff70,transparent)}
+.allyJob header img{width:72px;object-fit:contain}
+.allyJob .identity{flex:1}
+.allyJob h3{font-size:19px;line-height:1.4;font-weight:700;margin:3px 0 5px}
+.allyJob .eyebrow{color:var(--ik-sea);font-size:10px;letter-spacing:.15em;text-transform:uppercase;font-weight:700}
+.allyJob [data-offices]{flex-wrap:wrap;gap:5px}
+.allyJob [data-offices] span{font-size:11px;font-weight:600;border-radius:16px;background:#c99c4e20;color:#835922;padding:2px 8px}
+.allyJob .rights{display:grid;gap:2px;padding:10px 16px;border:1px solid #4f86b92e;border-radius:16px;background:#ffffffbc;justify-items:start}
+.allyJob .rights strong{font-size:14px}
+.allyJob .plan{padding:12px 16px 15px}
+.allyJob .legend{justify-content:space-between;margin:0 2px 10px}
+.allyJob .legend b{font-size:14px}
+.allyJob .consults{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,295px),1fr))}
+.allyJob .consult{padding:13px;background:#ffffffce;border-radius:16px;border:1px solid #dbc9a7d9;display:flex;flex-direction:column}
+.allyJob .cap b{font-size:13px}
+.allyJob .cap>i{background:#4f86b916;color:var(--ik-sea);height:28px;width:28px;border-radius:10px;display:grid;place-items:center;font-size:15px}
+.allyJob .toggle{appearance:none;margin-left:auto;cursor:pointer;border-radius:20px;background:#c7bdab;width:32px;height:18px;padding:3px}
+.allyJob .toggle:before{content:"";display:block;width:12px;height:12px;border-radius:50%;background:white;transition:transform .16s}
+.allyJob .toggle:checked{background:var(--ik-sea)}
+.allyJob .toggle:checked:before{transform:translateX(14px)}
+.allyJob .consult p{color:var(--ik-muted);margin:7px 0 10px;line-height:1.45;flex:1}
+.allyJob .cadence{display:flex;gap:2px;flex-wrap:wrap;border:1px solid #dbc9a7a8;border-radius:12px;background:#fffcf6;padding:3px}
+.allyJob .cadence button{flex:auto;font-size:11px;font-weight:500;padding:6px 4px;border-radius:9px;color:var(--ik-muted);white-space:nowrap}
+.allyJob .cadence button:hover{background:#4f86b911}
+.allyJob .cadence button[aria-pressed=true]{background:#4f86b91e;box-shadow:inset 0 0 0 1px #4f86b938;color:#30689b;font-weight:700}
+.allyJob .consult:has(.toggle:not(:checked)){background:#ffffff60}
+.allyJob .cadence:has(:disabled){opacity:.48}
+.allyJob .minutes:not([hidden]){display:flex;align-items:center;gap:8px;margin-top:8px}
+.allyJob .minutes input{width:92px;padding:5px 8px}
+.allyJob .result{padding:10px 18px;background:#ffffff8c;border-top:1px solid var(--ik-line);color:var(--ik-muted)}
+.allyJob .result i{color:var(--ik-good)}
+.allyJob .preview{margin-left:auto;font-size:11px;white-space:nowrap}
+@media(max-width:650px){.allyJob header{flex-wrap:wrap;padding:12px;gap:9px}.allyJob header img{width:47px}.allyJob .rights{width:100%;display:flex;justify-content:space-between;padding:7px 10px}.allyJob .rights .eyebrow{display:none}.allyJob .plan{padding:10px}.allyJob h3{font-size:16px}.allyJob .consult{padding:10px}.allyJob .legend b{font-size:12px}.allyJob .legend button{font-size:11px}.allyJob .result{padding:9px}.allyJob .preview{white-space:normal}}
+@media(min-width:780px){.allyJob .consults:has(>.consult:nth-child(4):last-child){grid-template-columns:1fr 1fr}}
+
+</style>
+{{ form.non_field_errors }}
+<section class="allyJob" aria-label="Sincronização da aliança">
+  <header>
+    <img src="{% static 'game/buildings/embassy.png' %}" alt="" width="72">
+    <div class="identity">
+      <div class="eyebrow">Embaixada · <span data-world>{{ game_account.server_id|world }}</span></div>
+      <h3>{% if form.embassy %}[{{ form.embassy.tag }}] {{ form.embassy.name }}{% else %}Verificar aliança{% endif %}</h3>
+      <div data-offices>{% for role in form.offices %}<span>{{ role }}</span>{% empty %}<span>{% if form.embassy %}Membro sem cargo{% else %}Permissões desconhecidas{% endif %}</span>{% endfor %}</div>
+    </div>
+    <div class="rights">
+      <span class="eyebrow">Permissões da personagem</span>
+      <strong>{{ game_account.name }}</strong>
+      <button class="link-sea" type="button" hx-post="{% url 'game:alliance' %}" hx-vals='{"account":"{{ game_account.pk }}","op":"read_now","reply":"short"}' hx-target="this" hx-swap="outerHTML"><i class="bi bi-arrow-clockwise"></i> Verificar permissões</button>
+    </div>
+  </header>
+  {% if form.consultations %}
+  <div class="plan">
+    <div class="legend"><b>O que sincronizar</b><button type="button" class="link-sea" data-defaults>Restaurar padrões</button></div>
+    <div class="consults">
+    {% for field,icon,minutes in form.consultations %}
+      <section class="consult" data-section="{{ field.name }}" data-initial="{{ field.field.initial }}">
+        <div class="cap">
+          <i class="bi bi-{{ icon }}"></i>
+          <b id="title-{{ field.name }}">{{ field.label }}</b>
+          <input type="checkbox" role="switch" aria-labelledby="title-{{ field.name }}" class="toggle" checked>
+        </div>
+        <p>{{ field.help_text }}</p>
+        <div hidden>{{ field }}</div>{{ field.errors }}{{ minutes.errors }}
+        <div class="cadence" role="group" aria-labelledby="title-{{ field.name }}">
+          {% if field.name == 'attacks' %}<button type="button" data-f="701">Job 701</button>{% endif %}
+          <button type="button" data-f="4">4 h</button>
+          <button type="button" data-f="24">24 h</button>
+          <button type="button" data-f="manual">Sob demanda</button>
+          <button type="button" data-f="custom" title="Definir intervalo em minutos"><i class="bi bi-clock"></i> Outro</button>
+        </div>
+        <label class="minutes" hidden>A cada {{ minutes }} minutos</label>
+      </section>
+    {% endfor %}
+    </div>
+  </div>
+  <div class="result"><i class="bi bi-arrow-repeat"></i><span data-count aria-live="polite"></span></div>
+  {% else %}
+  <p class="p-4 text-sm">Verifique as permissões da personagem para liberar as consultas. A leitura usa o proxy da conta e pausa a automação brevemente.</p>
+  {% endif %}
+</section>
+<script>
+(()=>{
+const ui=document.currentScript.previousElementSibling,form=ui.closest('form'),find=q=>ui.querySelector(q);if(!form||!find('[data-count]'))return;
+ const selects=()=>[...ui.querySelectorAll('select')];
+ function count(){
+ const active=selects().filter(s=>s.value!=='off'),manual=active.filter(s=>s.value==='manual').length;
+ find('[data-count]').textContent=active.length? (active.length-manual)+' em rotina · '+manual+' sob demanda · '+(selects().length-active.length)+' desativadas':'Ative pelo menos uma consulta.';
+ const submit=form.querySelector('[type=submit]');if(submit)submit.disabled=!active.length
+ }
+ for(const s of selects()){
+ const card=s.closest('.consult');
+
+ const toggle=card.querySelector('.toggle'),num=card.querySelector('.minutes input'),buttons=card.querySelectorAll('[data-f]');
+ const initial=card.dataset.initial;
+ let prev=initial;
+
+
+ if(['1','12'].includes(s.value)){num.value=+s.value*60;s.value='custom'}
+ s.onchange=()=>{
+ if(s.value!=='off')prev=s.value;
+ toggle.checked=s.value!=='off';
+ num.closest('label').hidden=num.disabled=s.value!=='custom';
+ for(const btn of buttons){btn.disabled=!toggle.checked;btn.setAttribute('aria-pressed',String(s.value===btn.dataset.f))}
+ count()
+ };
+ for(const btn of buttons)btn.onclick=()=>{s.value=btn.dataset.f;s.onchange();if(s.value==='custom')num.focus()};
+ toggle.onchange=()=>{s.value=toggle.checked?prev:'off';s.onchange()};
+ s.resetDefault=()=>{s.value=initial;num.value='';s.onchange()};s.onchange()
+ }
+ find('[data-defaults]').onclick=()=>selects().forEach(s=>s.resetDefault());
+ count();
+})();
+</script>

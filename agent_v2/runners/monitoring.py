@@ -276,6 +276,14 @@ class AlertAttacksRunner(BaseRunner):
                     in_transit=in_transit,
                 )
 
+            # Keep the character's own alerts independent of the General's reads.
+            embassy = (snapshot.get("base_snapshot") or {}).get("embassy") or {}
+            if embassy.get("follow_701"):
+                try:
+                    from runners.alliance import follow_attacks
+                    follow_attacks(self, client, aid, ga_id, snapshot, jid)
+                except Exception:
+                    self.log(jid, "warn", "A Embaixada não respondeu. Alertas pessoais preservados.")
             if ga_id:
                 self.save_game_client(ga_id, client)
 

@@ -1,0 +1,6 @@
+<button class="btn btn-secondary btn-sm" type="button"
+    hx-get="{% if sync_job %}{% url 'jobs:job-edit' sync_job.pk %}{% else %}{% url 'jobs:job-form' %}?ga={{ ga.pk }}&amp;action=703{% endif %}"
+    hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false"
+    onclick="this.dispatchEvent(new CustomEvent('open-modal-jobcreate', {bubbles:true}))">
+    <i class="bi bi-arrow-repeat"></i> {% if sync_job %}Editar sincronização{% else %}Sincronizar aliança{% endif %}
+</button>

@@ -378,13 +378,19 @@ class GameSessionService:
         log=None,
         allow_cached: bool = True,
         allow_vacation_exit: bool = False,
+        lobby_only: bool = False,
     ):
         if game_account_id:
             self._check_login_cooldown(
                 game_account_id=game_account_id, log=log, allow_vacation_exit=allow_vacation_exit,
             )
 
-        proxy_candidates = self._candidate_proxy_urls(account_id=account_id, log=log)
+        if lobby_only:
+            proxy_candidates = self._lobby_proxy_urls(account_id=account_id, log=log)
+            if not proxy_candidates:
+                raise RuntimeError("Nenhum proxy reservado disponível para este lobby.")
+        else:
+            proxy_candidates = self._candidate_proxy_urls(account_id=account_id, log=log)
         if not proxy_candidates:
             proxy_candidates = [""]
 

@@ -46,7 +46,7 @@
         {# In preset context, city fields handled separately in the city config section #}
         {% if no_footer and preset_city_fields and field.name in preset_city_fields %}{% comment %}skip city field{% endcomment %}
         {# ac=601: fully custom-rendered above #}
-        {% elif action_code == 601 or action_code == 602 %}
+        {% elif action_code == 601 or action_code == 602 or action_code == 703 %}
         {# ac=1002: queue_strategy/research_reduction/auto_transport rendered inside batch planner #}
         {% elif action_code == 1002 and field.name == "queue_strategy" %}
         {% elif action_code == 1002 and field.name == "research_reduction" %}
@@ -494,8 +494,8 @@
         <i class="bi bi-trash3"></i> Demolir
       </button>
       {% else %}
-      <button type="submit" class="btn btn-primary btn-sm">
-        <i class="bi bi-plus-circle"></i> {% if action_code == 31 %}Enviar Mensagem{% elif action_code == 2 %}Criar Transporte{% elif action_code == 3 or action_code == 1003 %}Criar Distribuição{% elif action_code == 601 %}Iniciar Monitor{% elif action_code == 820 %}Fundar Colônia{% elif action_code == 1005 %}Criar Treino Militar{% elif action_code == 1202 %}Criar Movimentação{% else %}Criar Job{% endif %}
+      <button type="submit" class="btn btn-primary btn-sm" {% if action_code == 703 and not form.consultations %}disabled{% endif %}>
+        <i class="bi bi-plus-circle"></i> {% if action_code == 703 and edit_job_id %}Salvar alterações{% elif action_code == 31 %}Enviar Mensagem{% elif action_code == 2 %}Criar Transporte{% elif action_code == 3 or action_code == 1003 %}Criar Distribuição{% elif action_code == 601 %}Iniciar Monitor{% elif action_code == 820 %}Fundar Colônia{% elif action_code == 1005 %}Criar Treino Militar{% elif action_code == 1202 %}Criar Movimentação{% else %}Criar Job{% endif %}
       </button>
       {% endif %}
     </div>

@@ -11,14 +11,17 @@ from core.proxy import ProxyRequired, StrictProxySession
 class ProxyRequiredTests(unittest.TestCase):
     def _send(self, session, url):
         request = requests.Request("GET", url).prepare()
-        with patch.object(requests.Session, "send", return_value="sent") as parent:
+        response = requests.Response()
+        response.status_code = 200
+        with patch.object(requests.Session, "send", return_value=response) as parent:
             result = session.send(request)
+        self.assertIs(result, response)
         return result, parent
 
     def test_without_the_flag_nothing_changes(self):
         with patch.dict(os.environ, {"AGENT_REQUIRE_PROXY": ""}):
             result, _parent = self._send(StrictProxySession(""), "https://s78-br.ikariam.gameforge.com/index.php")
-        self.assertEqual(result, "sent")
+        self.assertEqual(result.status_code, 200)
 
     def test_with_the_flag_a_game_request_without_proxy_is_refused(self):
         with patch.dict(os.environ, {"AGENT_REQUIRE_PROXY": "1"}):
@@ -33,7 +36,7 @@ class ProxyRequiredTests(unittest.TestCase):
     def test_the_hub_itself_never_needs_a_proxy(self):
         with patch.dict(os.environ, {"AGENT_REQUIRE_PROXY": "1"}):
             result, _parent = self._send(StrictProxySession(""), "https://ikabot.rdgh.com.br/api/agent/heartbeat/")
-        self.assertEqual(result, "sent")
+        self.assertEqual(result.status_code, 200)
 
 
 if __name__ == "__main__":

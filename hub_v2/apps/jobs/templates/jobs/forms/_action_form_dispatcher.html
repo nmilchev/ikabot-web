@@ -5,7 +5,8 @@ de acao em presets (preset_configure_action.html) para garantir o MESMO visual
 nos dois fluxos. Sempre termina em _generic_fields.html, que renderiza os
 campos do catalog nao cobertos pelo form especifico.
 {% endcomment %}
-{% if action_code == 2 %}{% include "jobs/forms/form_transport_enviar_2.html" %}
+{% if action_code == 703 %}{% include "jobs/forms/form_sincronizar_alianca_703.html" %}
+{% elif action_code == 2 %}{% include "jobs/forms/form_transport_enviar_2.html" %}
 {% elif action_code == 25 %}{% include "jobs/forms/form_modo_ferias_25.html" %}
 {% elif action_code == 808 %}{% include "jobs/forms/form_verificar_ofertas_808.html" %}
 {% elif action_code == 803 %}{% include "jobs/forms/form_mercado_negro_803.html" %}
