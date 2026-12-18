@@ -353,11 +353,16 @@ def plain(source):
     return text(source)            # strips the HTML tags and decodes the entities, like the screen read
 
 
-def read_texts(client, location, links):
-    """Internal page as members see it; the BBCode source of each page whose editor this character may open."""
+def read_texts(client, location, links, ally_id=""):
+    """Internal page as members see it, the external page as anyone sees it (the alliance's public page, open to
+    plain members too), and the source of each page whose editor this character may open."""
     html, _ = screen(client, dict(location, view="embassy", activeTab="tabEmbassyAllyPage"))
     box = page_box(html)
     rows = [{"type": "view", "text": text(box), "html": box[:PAGE_HTML_LIMIT]}]  # the hub cleans it before showing
+    if ally_id:
+        public, _ = screen(client, dict(location, view="allyPage", allyId=ally_id))
+        box = page_box(public)
+        rows.append({"type": "public", "text": text(box), "html": box[:PAGE_HTML_LIMIT]})
     for kind in ("interior", "exterior"):
         if kind in links:
             editor, _ = screen(client, dict(location, view="editAllyPage", type=kind))
@@ -397,7 +402,7 @@ def refresh(client, snapshot, inputs, due):
         try:
             count = expected if key in ("members", "resources") else None
             if key == "pages":
-                rows = keep_known(read_texts(client, location, data["links"]), (prev or {}).get("rows"))
+                rows = keep_known(read_texts(client, location, data["links"], data.get("id")), (prev or {}).get("rows"))
             else:
                 rows = read_pages(client, location, view, count, key)
             if key == "attacks":
@@ -836,7 +841,7 @@ class AllianceActionRunner(BaseRunner):
             if section == "pages":
                 previous = [r for r in (old.get("sections", {}).get("pages") or {}).get("rows") or []
                             if not sent or r.get("type") != sent.get("type")] + ([sent] if sent else [])
-                rows = keep_known(read_texts(client, location, data["links"]), previous)
+                rows = keep_known(read_texts(client, location, data["links"], data.get("id")), previous)
             else:
                 rows = read_pages(client, location, VIEWS[section], key=section)
         except (ValueError, KeyError, IndexError, RequestException):

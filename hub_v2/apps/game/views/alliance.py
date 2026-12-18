@@ -143,6 +143,9 @@ class AllianceView(LoginRequiredMixin, View):
             page_views.setdefault("interior", {"source": None, "homepage": ""})["html"] = clean_html(view["html"])
         elif "interior" not in page_views and view.get("text"):
             page_views["interior"] = {"html": bbcode(view["text"]), "source": None, "homepage": ""}
+        public = pages.get("public", {})
+        if public.get("html"):   # the alliance's public page, as any player sees it (plain members included)
+            page_views.setdefault("exterior", {"source": None, "homepage": ""})["html"] = clean_html(public["html"])
         troops = sections.get("troops", {}).get("rows") or []
         names = troops[0].get("unit_names", {}) if troops else {}
         units = [{"id": u, "name": n, "icon": unit_icon(u)} for u, n in names.items()

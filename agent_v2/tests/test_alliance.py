@@ -274,6 +274,23 @@ class AllianceActionTests(unittest.TestCase):
         game.sent.append({})                  # the page shown does not have the text sent
         self.assertFalse(self._run(self._runner(game), key="interior", text="Outra coisa").data["ok"])
 
+    def test_the_external_page_is_read_where_any_player_sees_it(self):
+        from runners.alliance import read_texts
+        seen = []
+
+        class Client:
+            _server_url = "u"
+
+            def _request(self, method, url, params=None, **kw):
+                seen.append({k: v for k, v in params.items() if k != "ajax"})
+                box = "EXTERNA" if params.get("view") == "allyPage" else "INTERNA"
+                html = f'<div class="content allypage"><b>{box}</b></div><div class="footer">'
+                return SimpleNamespace(status_code=200, text=json.dumps([["changeView", [params["view"], html]]]))
+
+        rows = read_texts(Client(), {"cityId": "1"}, [], "6")           # plain member: no editor link
+        self.assertEqual([(r["type"], r["text"]) for r in rows], [("view", "INTERNA"), ("public", "EXTERNA")])
+        self.assertIn({"cityId": "1", "view": "allyPage", "allyId": "6"}, seen)
+
     def test_pages_in_html_are_looked_for_by_their_text(self):
         from runners.alliance import plain
         self.assertEqual(plain('<div style="color:#E0B44C"><b>[VIP] VERY</b><br>&#9876; Honra</div>'), "[VIP] VERY ⚔ Honra")

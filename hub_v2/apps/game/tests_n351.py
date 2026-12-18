@@ -172,6 +172,15 @@ class AllianceTests(_AllianceBase):
         for bad in ("alert(1)", "onclick", "onerror", "javascript:", "<script"):
             self.assertNotIn(bad, shown)
 
+    def test_a_plain_member_sees_the_public_external_page(self):
+        self._embassy(links=["embassy", "tabEmbassyAllyPage"], sections={"pages": {"at": 1, "rows": [
+            {"type": "view", "text": "interna", "html": "<b>INTERNA</b>"},
+            {"type": "public", "text": "externa", "html": '<b>EXTERNA</b><img src="https://counter.example/x.php">'}]}})
+        page = self.client.get(URL, {"account": str(self.ga.pk), "tab": "pages"}).content.decode()
+        self.assertIn("<b>EXTERNA</b>", page)
+        self.assertIn("Página externa</button>", page)
+        self.assertNotIn('src="https://counter.example', page)          # third-party images do not load
+
     def test_hidden_cities_come_from_the_world_map_and_the_own_row_by_name(self):
         from django.utils import timezone
         from apps.worldintel.models import WorldDump, WorldDumpCity, WorldDumpIsland
