@@ -3350,11 +3350,20 @@ class JobSubmitView(LoginRequiredMixin, View):
             from django.db import transaction
             with transaction.atomic():
                 GameAccount.objects.select_for_update().get(pk=ga.pk)
-                if Job.objects.filter(game_account=ga, action_code=703,
-                                      status__in=("queued", "scheduled", "running")).exists():
-                    return self._error("Esta personagem já tem uma sincronização. Edite o job ativo.")
-                create_job_with_workflow(account=ga.account, game_account=ga, node=ga.account.node,
-                                         action_code=703, inputs=inputs, status="queued")
+                active = (Job.objects.select_for_update()
+                          .filter(game_account=ga, action_code=703, status__in=("queued", "scheduled", "running"))
+                          .first())
+                if active is not None and active.status == "running":
+                    return self._error("A sincronização desta personagem está rodando agora. Tente em instantes.")
+                if active is not None:
+                    # One sync per character: a reading asked from the Alliance page already made it -- adopt the plan.
+                    from django.utils import timezone as dj_tz
+                    active.inputs_json = json.dumps(inputs)
+                    active.scheduled_for = dj_tz.now()
+                    active.save(update_fields=["inputs_json", "scheduled_for"])
+                else:
+                    create_job_with_workflow(account=ga.account, game_account=ga, node=ga.account.node,
+                                             action_code=703, inputs=inputs, status="queued")
             response = HttpResponse(self._render_success(request, {
                 "jobs_created": 1, "action_name": action_meta["name"]}))
             response["HX-Trigger"] = json.dumps({"jobsCreated": True})

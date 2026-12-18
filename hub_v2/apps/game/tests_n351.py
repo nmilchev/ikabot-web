@@ -21,7 +21,7 @@ DISSOLVE = {"hidden": {"action": "Alliance", "function": "dissolve"}, "textareas
             "checks": [], "submits": [{"name": "ok", "value": "Dispersar"}], "password": False}
 
 
-class AllianceTests(_Base):
+class _AllianceBase(_Base):
     def setUp(self):
         super().setUp()
         self.client.force_login(self.user)
@@ -50,6 +50,7 @@ class AllianceTests(_Base):
         self.assertFalse(ManualControlSession.objects.exists())
         self.assertFalse(self.agent.sent)
 
+class AllianceTests(_AllianceBase):
     def test_read_now_creates_the_sync_job_on_demand_and_asks_it_to_read(self):
         page = self.client.get(URL)
         self.assertContains(page, "Ler agora")
@@ -141,7 +142,10 @@ class AllianceTests(_Base):
     def test_sync_job_form_and_section_update(self):
         url, submit = reverse("jobs:job-form"), reverse("jobs:job-submit")
         args = {"ga": str(self.ga.pk), "action": "703"}
-        self.assertNotContains(self.client.get(url, args), 'data-section="members"')
+        first = self.client.get(url, args)
+        self.assertContains(first, "Embaixada ainda não lida")
+        self.assertContains(first, 'data-section="applications"')  # not read yet: everything is offered
+        self.assertNotContains(first, "pausa a automação")
         self._embassy()
         response = self.client.get(url, args)
         self.assertContains(response, 'data-section="members"')
@@ -176,3 +180,27 @@ class AllianceTests(_Base):
         from apps.game.alliance_sync import current
         old = {"tag": "ABC", "checked": "2026-12-16", "links": ["embassyGeneralTroops"]}
         self.assertFalse(current({"embassy": old, "alliance": {"tag": "XYZ", "updated_at": "2026-12-17"}}))
+
+
+class AllianceFirstReadingTests(_AllianceBase):
+    def test_the_first_sync_can_be_created_before_the_embassy_is_read(self):
+        AccountSnapshot.objects.filter(pk=self.snapshot.pk).update(base_snapshot={})
+        body = {"game_account": str(self.ga.pk), "action_code": 703, "summary": "24", "applications": "4"}
+        self.client.post(reverse("jobs:job-submit"), body)
+        inputs = json.loads(Job.objects.get(action_code=703).inputs_json)
+        self.assertEqual((inputs.get("alliance_tag", ""), inputs["applications"]), ("", "4"))
+
+    def test_read_now_without_the_alliance_known_still_asks_the_agent(self):
+        AccountSnapshot.objects.filter(pk=self.snapshot.pk).update(base_snapshot={})
+        self.assertContains(self._post(op="read_now"), "Leitura pedida ao agente")
+        request = AccountSnapshot.objects.get(pk=self.snapshot.pk).base_snapshot["embassy"]["request"]
+        self.assertIn("members", request["sections"])
+
+    def test_creating_the_sync_after_a_reading_updates_the_same_job(self):
+        self._post(op="read_now")
+        job = Job.objects.get(action_code=703)
+        body = {"game_account": str(self.ga.pk), "action_code": 703, "summary": "24", "members": "4"}
+        self.client.post(reverse("jobs:job-submit"), body)
+        self.assertEqual(Job.objects.filter(action_code=703).count(), 1)
+        job.refresh_from_db()
+        self.assertEqual(json.loads(job.inputs_json)["members"], "4")

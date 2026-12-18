@@ -51,8 +51,11 @@ class JobCreateForm(forms.Form):
             self.embassy = info(game_account)
             self.offices = offices(self.embassy)
             self.consultations = []
+            # Not read yet: offer every consultation; the first run reads the Embassy and skips what is not allowed.
+            self.unknown = not self.embassy.get("tag")
+            offered = list(ICONS) if self.unknown else allowed(self.embassy)
             for name, icon in ICONS.items():
-                if name not in allowed(self.embassy):
+                if name not in offered:
                     self.fields.pop(name, None)
                     continue
                 self.fields[name + "_minutes"] = forms.IntegerField(
@@ -82,8 +85,9 @@ class JobCreateForm(forms.Form):
                 data.pop(key + "_minutes", None)
         if not enabled:
             raise forms.ValidationError("Ative pelo menos uma consulta disponível.")
-        data["alliance_tag"] = self.embassy["tag"]
-        data["alliance_id"] = self.embassy.get("id") or ""
+        own = getattr(getattr(self.game_account_obj, "snapshot", None), "base_snapshot", None) or {}
+        data["alliance_tag"] = self.embassy.get("tag") or str((own.get("alliance") or {}).get("tag") or "").strip("[]")
+        data["alliance_id"] = self.embassy.get("id") or str((own.get("alliance") or {}).get("id") or "")
         return data
 
     def _extract_selected_city_id(self):

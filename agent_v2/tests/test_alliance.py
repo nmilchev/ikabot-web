@@ -90,7 +90,7 @@ class AllianceTests(unittest.TestCase):
         runner.game_sessions = Mock()
         runner.save_game_client = Mock()
         runner.hub.get_snapshot.return_value = {**SNAPSHOT, "base_snapshot": {
-            "embassy": {"request":{"section":"members","token":"t"}}}}
+            "embassy": {"tag": "VIP", "request":{"section":"members","token":"t"}}}}
         client = runner.game_sessions.get_or_login_game_client.return_value
         client.session.get.side_effect = [response(SUMMARY), response(MEMBER.format(1)+MEMBER.format(2))]
         result = runner.execute({"job_id":"j","account_id":"a","game_account_id":"g",
@@ -242,3 +242,22 @@ class AllianceActionTests(unittest.TestCase):
         self.assertFalse(self._run(runner, key="embassyDissolve", stage="read").success)
         self.assertIn("senha", self._stored(runner)["embassyDissolve"]["error"])
         self.assertFalse(game.posts)
+
+
+class FirstReadingTests(unittest.TestCase):
+    def test_a_sync_created_before_the_tag_was_known_adopts_the_alliance(self):
+        runner = AllianceRunner(Mock(), Mock())
+        runner.resolve_credentials = Mock(return_value={"a": "b"})
+        runner.game_sessions = Mock()
+        runner.save_game_client = Mock()
+        runner.log = Mock()
+        runner.hub.get_snapshot.return_value = SNAPSHOT
+        game = _Game("<p>x</p>")
+        runner.game_sessions.get_or_login_game_client.return_value = game
+        job = {"job_id": "j", "account_id": "a", "game_account_id": "g",
+               "inputs": {"alliance_tag": "", "summary": "manual", "applications": "manual"}}
+        result = runner.execute(job)
+        stored = runner.hub.patch_snapshot_base.call_args.args[1]["embassy"]
+        self.assertEqual(stored["tag"], "VIP")
+        self.assertEqual(result.reschedule_inputs["alliance_tag"], "VIP")
+        self.assertIn("summary", result.data["read"])

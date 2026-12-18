@@ -44,8 +44,8 @@
     <img src="{% static 'game/buildings/embassy.png' %}" alt="" width="72">
     <div class="identity">
       <div class="eyebrow">Embaixada · <span data-world>{{ game_account.server_id|world }}</span></div>
-      <h3>{% if form.embassy %}[{{ form.embassy.tag }}] {{ form.embassy.name }}{% else %}Verificar aliança{% endif %}</h3>
-      <div data-offices>{% for role in form.offices %}<span>{{ role }}</span>{% empty %}<span>{% if form.embassy %}Membro sem cargo{% else %}Permissões desconhecidas{% endif %}</span>{% endfor %}</div>
+      <h3>{% if form.embassy.tag %}[{{ form.embassy.tag }}] {{ form.embassy.name }}{% else %}Embaixada ainda não lida{% endif %}</h3>
+      <div data-offices>{% for role in form.offices %}<span>{{ role }}</span>{% empty %}<span>{% if form.embassy.tag %}Membro sem cargo{% else %}Cargos lidos na primeira execução{% endif %}</span>{% endfor %}</div>
     </div>
     <div class="rights">
       <span class="eyebrow">Permissões da personagem</span>
@@ -80,7 +80,7 @@
   </div>
   <div class="result"><i class="bi bi-arrow-repeat"></i><span data-count aria-live="polite"></span></div>
   {% else %}
-  <p class="p-4 text-sm">Verifique as permissões da personagem para liberar as consultas. A leitura usa o proxy da conta e pausa a automação brevemente.</p>
+  <p class="p-4 text-sm">Sem consultas para esta personagem.</p>
   {% endif %}
 </section>
 <script>

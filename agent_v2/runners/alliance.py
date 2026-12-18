@@ -188,7 +188,8 @@ def interval(inputs, key):
 def refresh(client, snapshot, inputs, due):
     old = snapshot["base_snapshot"].get("embassy") or {}
     location, data = discover(client, snapshot)
-    if data["tag"] != inputs.get("alliance_tag") or (
+    # First reading (the tag was not known when the job was created): adopt the alliance found.
+    if inputs.get("alliance_tag") and data["tag"] != inputs["alliance_tag"] or (
             data["id"] and inputs.get("alliance_id") and inputs["alliance_id"] != data["id"]):
         return {}, ["changed"]
     data["id"] = data["id"] or inputs.get("alliance_id") or ""
@@ -197,8 +198,8 @@ def refresh(client, snapshot, inputs, due):
     sections = data["sections"] = {}
     errors = []
     for key, view in VIEWS.items():
-        if key in due and view not in data["links"]:
-            errors.append(key)
+        if key in due and view not in data["links"] and old.get("tag"):
+            errors.append(key)  # permission lost since the last reading (first reading: just skipped)
         if key == "summary" or view not in data["links"]:
             continue
         prev = old.get("sections", {}).get(key)
@@ -220,8 +221,9 @@ def refresh(client, snapshot, inputs, due):
 
 
 def reserved(runner, client, aid):
-    proxy = client.session._proxy_url
-    return bool(proxy and proxy in runner.game_sessions._lobby_proxy_urls(account_id=aid))
+    norm = runner.game_sessions._normalize_proxy_url
+    proxy = norm(getattr(client.session, "_proxy_url", ""))
+    return bool(proxy and proxy in [norm(u) for u in runner.game_sessions._lobby_proxy_urls(account_id=aid)])
 
 
 def bootstrap(runner, client, aid, ga, alliance, base, snapshot):
@@ -234,11 +236,12 @@ def bootstrap(runner, client, aid, ga, alliance, base, snapshot):
         known.get("id") and alliance.get("id") and known["id"] != alliance["id"]
     ):
         return
-    if reserved(runner, client, aid):
-        _, data = discover(client, snapshot)
-        if data["tag"] == tag:
-            data["id"] = data["id"] or alliance.get("id", "")
-            runner.hub.patch_snapshot_base(ga, {"embassy": data})
+    if not reserved(runner, client, aid):
+        return  # the 703 job ("Ler agora") reads it through the lobby proxy
+    _, data = discover(client, snapshot)
+    if data["tag"] == tag:
+        data["id"] = data["id"] or alliance.get("id", "")
+        runner.hub.patch_snapshot_base(ga, {"embassy": data})
 
 
 def follow_attacks(runner, client, aid, ga, snapshot, jid):
@@ -264,8 +267,8 @@ class AllianceRunner(BaseRunner):
     def execute(self, job):
         jid, aid, ga = job["job_id"], job["account_id"], job.get("game_account_id")
         inputs = job.get("inputs") or {}
-        if not ga or not inputs.get("alliance_tag"):
-            return RunnerResult(success=False, data={"error": "Verifique a Embaixada da personagem."})
+        if not ga:
+            return RunnerResult(success=False, data={"error": "Personagem não informada."})
         snapshot = self.hub.get_snapshot(game_account_id=ga)
         base = snapshot.get("base_snapshot") or {}
         old = base.get("embassy") or {}
@@ -277,6 +280,8 @@ class AllianceRunner(BaseRunner):
             if k in last:
                 last[k] = max(last[k], stamp)
         due = {k for k, seconds in options.items() if seconds and last[k]+seconds <= now}
+        if not old.get("tag"):
+            due.add("summary")
         requested = old.get("request") or {}
         for key in [requested.get("section"), *(requested.get("sections") or [])]:
             if key in VIEWS and (key == "summary" or inputs.get(key, "off") != "off"):
@@ -305,12 +310,19 @@ class AllianceRunner(BaseRunner):
                 last[k] = now
             if errors:
                 self.log(jid, "warn", "Leitura incompleta, mantida a anterior: " + ", ".join(errors))
+            denied = sorted(k for k in due if k != "summary" and VIEWS[k] not in data["links"] and k not in errors)
+            if denied:
+                self.log(jid, "info", "Sem permissão na Embaixada, ignorado: " + ", ".join(denied))
         else:
             data, errors = old, []
         if due:
             self.hub.patch_snapshot_base(ga, {"embassy": data})
         wait = min((last[k]+v-now for k, v in options.items() if v), default=86400)
-        return RunnerResult(reschedule_seconds=max(60, wait), data={"read": sorted(due), "errors": errors})
+        adopted = None
+        if data and data.get("tag") and data["tag"] != inputs.get("alliance_tag"):
+            adopted = {**inputs, "alliance_tag": data["tag"], "alliance_id": data.get("id") or ""}
+        return RunnerResult(reschedule_seconds=max(60, wait), reschedule_inputs=adopted,
+                            data={"read": sorted(due), "errors": errors})
 
 
 # ---------------------------------------------------------------- 704: act on the alliance (two stages, by job)

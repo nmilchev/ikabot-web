@@ -139,8 +139,6 @@ class AllianceView(LoginRequiredMixin, View):
         job = sync.active_job(ga)
         if job is None:
             tag = data.get("tag") or str((base.get("alliance") or {}).get("tag") or "").strip("[]")
-            if not tag:
-                raise alliance.Unavailable("Ainda sem a aliança desta personagem. Aguarde o próximo Verificar Status.")
             from apps.jobs.services.workflows import create_job_with_workflow
             inputs = {key: "manual" for key in sync.VIEWS}
             inputs.update(alliance_tag=tag, alliance_id=data.get("id") or "")
@@ -152,7 +150,8 @@ class AllianceView(LoginRequiredMixin, View):
         inputs = json.loads(job.inputs_json or "{}")
         if data.get("request"):
             raise alliance.Unavailable("Já existe uma leitura aguardando o agente.")
-        wanted = [k for k in sections if k == "summary" or (k in sync.allowed(data) and inputs.get(k, "off") != "off")]
+        known = sync.allowed(data) if data.get("tag") else list(sync.VIEWS)  # first reading: the agent skips what it cannot see
+        wanted = [k for k in sections if k == "summary" or (k in known and inputs.get(k, "off") != "off")]
         if not wanted:
             raise alliance.Unavailable("Leitura desativada ou indisponível para esta personagem.")
         data = {**data, "request": {"sections": wanted, "token": uuid4().hex,

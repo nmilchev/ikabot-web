@@ -17,7 +17,7 @@ OFFICES = {"embassyCharges": "Líder", "embassyGeneralTroops": "General",
 def current(base):
     data = (base or {}).get("embassy") or {}
     own = (base or {}).get("alliance") or {}
-    if own.get("updated_at") and own.get("updated_at") > data.get("checked", ""):
+    if data.get("tag") and own.get("updated_at") and own.get("updated_at") > data.get("checked", ""):
         if own.get("tag", "").strip("[]") != data.get("tag") or (
                 data.get("id") and own.get("id") and own["id"] != data["id"]):
             return {}
