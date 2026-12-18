@@ -8,12 +8,6 @@ function alliancePage() {
                  sulfur: "icon_sulfur", ambrosia: "icon_ambrosia", time: "icon_time", citizen: "icon_population"};
   const ICON_LABELS = {research: "pesquisa", tradeship: "barco mercante", enemy: "inimigo", noob: "novato"};
   const iconBase = "{% static 'game/resources/' %}";
-  const image = u => {
-    const url = safeUrl(u); if (!url) return u;
-    const host = (url.match(/^https?:\/\/([^\/:?#]+)/i) || [])[1] || "";
-    if (/^https:/i.test(url) && /(^|\.)gfsrv\.net$/i.test(host)) return '<img src="' + url + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="max-width:100%">';
-    return '<a class="link-sea" target="_blank" rel="noopener noreferrer nofollow" href="' + url + '">imagem (' + host + ')</a>';
-  };
   const icon = n => { n = n.toLowerCase(); return ICONS[n] ? '<img src="' + iconBase + ICONS[n] + '.png" alt="' + n + '" width="18" height="18" style="vertical-align:middle">' : "[" + (ICON_LABELS[n] || n) + "]"; };
   return {
     chars: read("ally-chars", []), members: read("ally-members", []), pageSrc: read("ally-pages", {}), look: read("ally-look", {}),
@@ -90,7 +84,7 @@ function alliancePage() {
         t = t.replace(/\[(b|i|u|s|code)\]([\s\S]*?)\[\/\1\]/gi, (m, g, x) => ({b: "<strong>", i: "<em>", u: "<u>", s: "<s>", code: "<code>"}[g.toLowerCase()]) + x + ({b: "</strong>", i: "</em>", u: "</u>", s: "</s>", code: "</code>"}[g.toLowerCase()]))
              .replace(/\[url=([^\]]+)\]([\s\S]*?)\[\/url\]/gi, (m, u, x) => safeUrl(u) ? '<a class="link-sea" target="_blank" rel="noopener noreferrer nofollow" href="' + safeUrl(u) + '">' + x + "</a>" : x)
              .replace(/\[url\]([\s\S]*?)\[\/url\]/gi, (m, u) => safeUrl(u) ? '<a class="link-sea" target="_blank" rel="noopener noreferrer nofollow" href="' + safeUrl(u) + '">' + u + "</a>" : u)
-             .replace(/\[img\]([\s\S]*?)\[\/img\]/gi, (m, u) => image(u))
+             .replace(/\[img\]([\s\S]*?)\[\/img\]/gi, "$1")   // the game shows the address, not the image
              .replace(/\[color=([^\]]+)\]([\s\S]*?)\[\/color\]/gi, (m, c, x) => /^(#[0-9a-f]{3,6}|[a-z]{3,20})$/i.test(bare(c)) ? '<span style="color:' + bare(c) + '">' + x + "</span>" : x)
              .replace(/\[align=([^\]]+)\]([\s\S]*?)\[\/align\]/gi, (m, a, x) => /^(left|center|right|justify)$/i.test(bare(a)) ? '<div style="text-align:' + bare(a).toLowerCase() + '">' + x + "</div>" : x)
              .replace(/\[quote\]([\s\S]*?)\[\/quote\]/gi, '<blockquote class="bb-quote">$1</blockquote>')

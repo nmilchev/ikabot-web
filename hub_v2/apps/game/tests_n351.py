@@ -154,9 +154,8 @@ class AllianceTests(_AllianceBase):
         self.assertIn('<div style="text-align:center">x</div>', html)
         self.assertIn("icon_gold.png", html)
         self.assertIn("[pesquisa]", html)
-        self.assertIn('<img src="https://gf2.geo.gfsrv.net/a.png"', html)
-        self.assertNotIn('src="https://outro.example', html)
-        self.assertIn("imagem (outro.example)", html)
+        self.assertNotIn("<img src=\"https://", html)          # the game shows [img] as its address
+        self.assertIn("https://gf2.geo.gfsrv.net/a.png", html)
         self.assertIn('href="https://a.b"', html)
 
     def test_a_member_page_in_html_is_shown_clean(self):

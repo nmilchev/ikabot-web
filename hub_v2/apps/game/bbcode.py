@@ -1,10 +1,7 @@
 """N-351: the alliance pages are written in the game's BBCode. Shown on the hub as safe HTML: everything is escaped
-first, then only the known tags become markup; links accept http/https only; images load only from the game's own
-CDN (other hosts become a link, so opening the page does not call third-party servers); the game's icons
-([img_gold], [img_wood]...) use the hub's own copies."""
+first, then only the known tags become markup; links accept http/https only; [img] stays as its address, as the game
+itself shows it (seen on s78-br, N-362); the game's icons ([img_gold], [img_wood]...) use the hub's own copies."""
 import re
-from urllib.parse import urlsplit
-
 from django.templatetags.static import static
 
 from django.utils.html import escape
@@ -18,7 +15,6 @@ QUOTES = re.compile(r"^(?:&#x27;|&#39;|&quot;|['\"])|(?:&#x27;|&#39;|&quot;|['\"
 ICONS = {"gold": "icon_gold", "wood": "icon_wood", "wine": "icon_wine", "marble": "icon_marble", "glass": "icon_glass",
          "sulfur": "icon_sulfur", "ambrosia": "icon_ambrosia", "time": "icon_time", "citizen": "icon_population"}
 ICON_LABELS = {"research": "pesquisa", "tradeship": "barco mercante", "enemy": "inimigo", "noob": "novato"}
-GAME_CDN = re.compile(r"(^|\.)gfsrv\.net$", re.I)
 
 
 def _bare(value):
@@ -30,16 +26,6 @@ def _link(url, label):
     if not URL.match(url):
         return label
     return f'<a href="{url}" target="_blank" rel="noopener noreferrer nofollow" class="link-sea">{label}</a>'
-
-
-def _image(url):
-    url = _bare(url)
-    if not URL.match(url):
-        return url
-    host = urlsplit(url).hostname or ""
-    if url.lower().startswith("https://") and GAME_CDN.search(host):
-        return f'<img src="{url}" alt="" loading="lazy" referrerpolicy="no-referrer" style="max-width:100%">'
-    return _link(url, f"imagem ({escape(host)})")
 
 
 def _icon(name):
@@ -57,7 +43,7 @@ def render(source):
             text = re.sub(rf"\[{tag}\](.*?)\[/{tag}\]", rf"<{html}>\1</{html}>", text, flags=re.S | re.I)
         text = re.sub(r"\[url=([^\]]+)\](.*?)\[/url\]", lambda m: _link(m[1], m[2]), text, flags=re.S | re.I)
         text = re.sub(r"\[url\](.*?)\[/url\]", lambda m: _link(m[1], m[1]), text, flags=re.S | re.I)
-        text = re.sub(r"\[img\](.*?)\[/img\]", lambda m: _image(m[1]), text, flags=re.S | re.I)
+        text = re.sub(r"\[img\](.*?)\[/img\]", r"\1", text, flags=re.S | re.I)   # the game shows the address
         text = re.sub(r"\[color=([^\]]+)\](.*?)\[/color\]",
                       lambda m: f'<span style="color:{_bare(m[1])}">{m[2]}</span>' if COLOR.match(_bare(m[1])) else m[2],
                       text, flags=re.S | re.I)

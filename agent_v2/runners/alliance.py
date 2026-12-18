@@ -893,18 +893,22 @@ class AllianceCaptureRunner(BaseRunner):
         client = self.game_sessions.get_or_login_game_client(
             account_id=aid, game_account_id=ga, creds=creds, lobby_only=True,
             log=lambda level, msg: self.log(jid, level, msg))
-        location, _ = discover(client, snapshot)
+        location, data = discover(client, snapshot)
         first = client.session.get(client._server_url, params=dict(location, view="embassy"), timeout=20,
                                    allow_redirects=False).text
         for tab in ("tabEmbassyMembers",):  # member pages: the links to the next pages live on the members tab
             first += client.session.get(client._server_url, params=dict(location, view="embassy", activeTab=tab),
                                         timeout=20, allow_redirects=False).text
         wanted, seen, done = [], set(), 0
-        for q in [*CAPTURE_EXTRA, *queries(_decoded(first), location)]:
+        own_page = [dict(view="allyPage", allyId=data["id"])] if data.get("id") else []  # the public page, as anyone sees it
+        for q in [*own_page, *CAPTURE_EXTRA, *queries(_decoded(first), location)]:
             q = {k: v for k, v in q.items() if k not in ("cityId", "position", "currentCityId")}
             marker = tuple(sorted(q.items()))
             view = q.get("view", "")
-            if not (view.startswith("embassy") or view in ("sendIKMessage", "editAllyPage", "diplomacyAllyMemberlist")):
+            if not (view.startswith("embassy") or view in ("sendIKMessage", "editAllyPage", "diplomacyAllyMemberlist")
+                    or q in own_page):
+                continue
+            if view == "sendIKMessage" and "receiverId" in q:   # one message form per player: same screen, no news
                 continue
             if marker not in seen:
                 seen.add(marker)
