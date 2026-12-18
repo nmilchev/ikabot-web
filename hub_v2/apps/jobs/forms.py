@@ -46,6 +46,50 @@ class JobCreateForm(forms.Form):
             if field:
                 self.fields[field_def["key"]] = field
 
+        if action_code == 703:
+            from apps.game.alliance_sync import ICONS, allowed, info, offices
+            self.embassy = info(game_account)
+            self.offices = offices(self.embassy)
+            self.consultations = []
+            # Not read yet: offer every consultation; the first run reads the Embassy and skips what is not allowed.
+            self.unknown = not self.embassy.get("tag")
+            offered = list(ICONS) if self.unknown else allowed(self.embassy)
+            for name, icon in ICONS.items():
+                if name not in offered:
+                    self.fields.pop(name, None)
+                    continue
+                self.fields[name + "_minutes"] = forms.IntegerField(
+                    required=False, min_value=1, max_value=525600,
+                    widget=forms.NumberInput(attrs={"class": "form-input", "placeholder": "Minutos"}))
+
+                self.consultations.append((self[name], icon, self[name + "_minutes"]))
+
+    def clean(self):
+        data = super().clean()
+        if not hasattr(self, "consultations"):
+            return data
+        from apps.game.alliance_sync import VIEWS
+        enabled = False
+        for key in VIEWS:
+            if key not in self.fields:
+                if self.data.get(key) not in (None, "", "off"):
+                    raise forms.ValidationError("Permissão indisponível. Verifique novamente a Embaixada.")
+                data[key] = "off"
+                continue
+            value = data.get(key) or "off"
+            data[key] = value
+            enabled |= value != "off"
+            if value == "custom" and not data.get(key + "_minutes"):
+                self.add_error(key + "_minutes", "Informe o intervalo em minutos.")
+            if value != "custom":
+                data.pop(key + "_minutes", None)
+        if not enabled:
+            raise forms.ValidationError("Ative pelo menos uma consulta disponível.")
+        own = getattr(getattr(self.game_account_obj, "snapshot", None), "base_snapshot", None) or {}
+        data["alliance_tag"] = self.embassy.get("tag") or str((own.get("alliance") or {}).get("tag") or "").strip("[]")
+        data["alliance_id"] = self.embassy.get("id") or str((own.get("alliance") or {}).get("id") or "")
+        return data
+
     def _extract_selected_city_id(self):
         raw = None
         if self.is_bound:

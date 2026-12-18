@@ -26,6 +26,12 @@
         <th class="text-center py-2.5 px-3 text-muted font-semibold whitespace-nowrap" title="Saldo mínimo de ouro que o comprador mantém">
           Res. Ouro <i class="bi bi-info-circle"></i>
         </th>
+        <th class="text-center py-2.5 px-3 text-muted font-semibold whitespace-nowrap" title="Os planos de construção compram o que falta das ofertas de outros jogadores, mantendo a Res. Ouro">
+          Mercado geral <i class="bi bi-info-circle"></i>
+        </th>
+        <th class="text-center py-2.5 px-3 text-muted font-semibold whitespace-nowrap" title="Maior preço por unidade pago no mercado geral">
+          Preço máx. <i class="bi bi-info-circle"></i>
+        </th>
         <th class="text-right py-2.5 px-3 text-muted font-semibold">
           <i class="bi bi-coin text-yellow-600"></i>
         </th>
@@ -144,6 +150,51 @@
                    @keydown.escape="editing = false"
                    x-ref="goldInp"
                    x-init="$watch('editing', v => v && $nextTick(() => $refs.goldInp.focus()))">
+            <button type="submit" class="btn btn-primary btn-sm !px-1.5 !py-0.5 text-[10px]">✓</button>
+            <button type="button" @click="editing = false" class="btn btn-secondary btn-sm !px-1.5 !py-0.5 text-[10px]">✕</button>
+          </form>
+        </td>
+
+        <!-- N-350: general market (buy from other players for the construction plans) -->
+        <td class="py-2.5 px-3 text-center">
+          <button type="button"
+                  onclick="return openConfirm({
+                    title: '{% if ga.open_for_public_market %}Fechar{% else %}Abrir{% endif %} para o mercado geral',
+                    message: '{% if ga.open_for_public_market %}Os planos de construção de {{ ga.name|default:ga.server_id }} deixam de comprar de outros jogadores.{% else %}Os planos de construção de {{ ga.name|default:ga.server_id }} passam a comprar o que falta de outros jogadores, mantendo a reserva de ouro.{% endif %}',
+                    style: '{% if ga.open_for_public_market %}danger{% else %}primary{% endif %}',
+                    confirmLabel: '{% if ga.open_for_public_market %}Fechar{% else %}Abrir{% endif %}',
+                    onConfirm: () => htmx.ajax('POST', '{% url 'accounts:game-account-public-market-toggle' ga.pk %}', {swap: 'none'})
+                  })"
+                  class="btn {% if ga.open_for_public_market %}btn-primary{% else %}btn-secondary{% endif %} btn-sm !px-2 !py-0.5">
+            {% if ga.open_for_public_market %}
+              <i class="bi bi-unlock-fill text-[10px]"></i> Aberto
+            {% else %}
+              <i class="bi bi-lock text-[10px]"></i> Fechado
+            {% endif %}
+          </button>
+        </td>
+
+        <td class="py-2.5 px-3 text-center"
+            x-data="{ editing: false, val: {{ ga.public_market_max_price }} }">
+          <span x-show="!editing" @click="editing = true"
+                class="cursor-pointer font-mono text-ink hover:text-sea tabular-nums"
+                title="Clique para editar o preço máximo por unidade">
+            <span x-text="val == 0 ? '—' : Number(val).toLocaleString('pt-BR')"></span>
+          </span>
+          <form x-show="editing" x-cloak
+                hx-post="{% url 'accounts:game-account-public-market-price' ga.pk %}"
+                hx-swap="none"
+                @htmx:after-request="editing = false"
+                class="flex items-center justify-center gap-1">
+            {% csrf_token %}
+            <input type="number" name="public_market_max_price"
+                   :value="val" @change="val = $event.target.value"
+                   min="0" step="1"
+                   class="w-16 text-center text-xs border rounded px-1 py-0.5"
+                   style="border-color: var(--ik-line);"
+                   @keydown.escape="editing = false"
+                   x-ref="priceInp"
+                   x-init="$watch('editing', v => v && $nextTick(() => $refs.priceInp.focus()))">
             <button type="submit" class="btn btn-primary btn-sm !px-1.5 !py-0.5 text-[10px]">✓</button>
             <button type="button" @click="editing = false" class="btn btn-secondary btn-sm !px-1.5 !py-0.5 text-[10px]">✕</button>
           </form>

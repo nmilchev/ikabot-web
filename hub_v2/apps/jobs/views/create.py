@@ -28,6 +28,7 @@ from django.templatetags.static import static
 from apps.accounts.models import Account, GameAccount
 from apps.game.models import AccountSnapshot
 from apps.worldintel.models import WorldDump, WorldDumpCity, WorldDumpIsland
+from apps.game.services.build_slots import locked_positions
 from core.catalogs import BUILDING_CATALOG
 from core.contracts import ACTION_CATALOG, get_actions_for_ui
 from ..forms import JobCreateForm
@@ -133,8 +134,8 @@ WORKSHOP_UNITS_UI = (
     {"key": "submergivel",    "game_id": 212, "name": "Submergível",     "tab": "sea", "icon": "game/units/Submergível.png",     "bi": "bi-water",         "accent": "rgba(25,80,145,0.85)",   "surface": "rgba(25,80,145,0.08)"},
     {"key": "lancha_rapida",  "game_id": 218, "name": "Lancha Rápida",   "tab": "sea", "icon": "game/units/Lancha Rápida.png",   "bi": "bi-tsunami",       "accent": "rgba(45,165,120,0.85)",  "surface": "rgba(45,165,120,0.08)"},
     {"key": "porta_balaos",   "game_id": 219, "name": "Porta-balões",    "tab": "sea", "icon": "game/units/Porta-balões.png",    "bi": "bi-box-seam",      "accent": "rgba(155,200,70,0.85)",  "surface": "rgba(155,200,70,0.08)"},
-    {"key": "barco_mercante", "game_id": 201, "name": "Barco Mercante",  "tab": "sea", "icon": "game/units/barco_mercante.png", "bi": "bi-shop",          "accent": "rgba(180,140,60,0.85)",  "surface": "rgba(180,140,60,0.08)"},
-    {"key": "cargueiro",      "game_id": 204, "name": "Cargueiro",       "tab": "sea", "icon": "game/units/cargueiro.png",      "bi": "bi-box-seam-fill", "accent": "rgba(110,90,70,0.85)",   "surface": "rgba(110,90,70,0.08)"},
+    {"key": "barco_mercante", "game_id": 201, "name": "Barco Mercante",  "tab": "sea", "icon": "game/units/barco_mercante.png", "bi": "bi-shop",          "accent": "rgba(180,140,60,0.85)",  "surface": "rgba(180,140,60,0.08)", "cargo": True},
+    {"key": "cargueiro",      "game_id": 204, "name": "Cargueiro",       "tab": "sea", "icon": "game/units/cargueiro.png",      "bi": "bi-box-seam-fill", "accent": "rgba(110,90,70,0.85)",   "surface": "rgba(110,90,70,0.08)", "cargo": True},
 )
 
 _UNIT_STATS_DB: dict[int, dict] = {}
@@ -375,11 +376,14 @@ def _construction_city_data(cities):
         built_ids = set()
         empty_slots = 0
         empty_slots_by_type: dict[str, list[int]] = {"land": [], "shore": [], "sea": [], "wall": []}
+        locked = locked_positions(city)                                   # N-339: slot waiting for a research
         for item in city.get("buildings") or []:
             building_id = _normalize_building_id(str(item.get("building") or "").strip())
             level = int(item.get("level", 0) or 0)
             position = int(item.get("position", 0) or 0)
             slot_type = str(item.get("type") or "").strip()
+            if building_id == "empty" and position in locked:
+                continue
             if building_id == "empty":
                 empty_slots += 1
                 if slot_type in empty_slots_by_type:
@@ -412,10 +416,12 @@ def _construction_city_data(cities):
                     {
                         int(pos)
                         for pos in (item.get("available_positions") or [])
-                        if str(pos).strip()
+                        if str(pos).strip() and int(pos) not in locked
                     }
                 )
                 preferred_position = int(item.get("preferred_position") or 0) if item.get("preferred_position") else (available_positions[0] if available_positions else 0)
+                if preferred_position in locked or (available_positions and preferred_position not in available_positions):
+                    preferred_position = available_positions[0] if available_positions else 0
                 slot_types = [str(slot).strip() for slot in (item.get("slot_types") or []) if str(slot).strip()]
                 if not available_positions:
                     continue
@@ -2352,6 +2358,7 @@ def upgrade_units_inputs(data) -> dict:
 
         attack_max = _coerce_branch(attack_raw)
         defense_max = _coerce_branch(defense_raw)
+        capacity_max = _coerce_branch(t.get("capacity_max"))   # N-347: cargo of the merchant ship / freighter
 
         if attack_max is None and defense_max is None and legacy_raw not in ("", None):
             try:
@@ -2361,14 +2368,13 @@ def upgrade_units_inputs(data) -> dict:
             attack_max = legacy_max
             defense_max = legacy_max
 
-        if attack_max is None and defense_max is None:
+        if attack_max is None and defense_max is None and capacity_max is None:
             continue
 
-        clean_targets.append({
-            "key": key,
-            "attack_max": attack_max,
-            "defense_max": defense_max,
-        })
+        target = {"key": key, "attack_max": attack_max, "defense_max": defense_max}
+        if capacity_max is not None:
+            target["capacity_max"] = capacity_max
+        clean_targets.append(target)
 
     # Resource reserves
     try:
@@ -2465,6 +2471,8 @@ def _job_form_context(form, action_meta, action_code, ga, cities, request=None, 
             base = snapshot.base_snapshot or {}
             ctx["free_transporters"] = int(base.get("free_transporters") or 0)
             ctx["max_transporters"] = int(base.get("max_transporters") or 0)
+            from apps.game.services.workshop import ship_capacity
+            ctx["merchant_capacity"] = ship_capacity(base)["merchant"]   # N-347: with the Workshop's cargo levels
     if int(action_code) == 16:
         # World spy: safehouses from selected GAs (passed via ?gas=) or all on same server
         ctx.update(_world_spy_context(ga, gas=gas))
@@ -3338,6 +3346,29 @@ class JobSubmitView(LoginRequiredMixin, View):
         if edit_job_id:
             return self._apply_job_edit(request, edit_job_id, ga, action_code, action_meta, inputs)
 
+        if int(action_code) == 703:
+            from django.db import transaction
+            with transaction.atomic():
+                GameAccount.objects.select_for_update().get(pk=ga.pk)
+                active = (Job.objects.select_for_update()
+                          .filter(game_account=ga, action_code=703, status__in=("queued", "scheduled", "running"))
+                          .first())
+                if active is not None and active.status == "running":
+                    return self._error("A sincronização desta personagem está rodando agora. Tente em instantes.")
+                if active is not None:
+                    # One sync per character: a reading asked from the Alliance page already made it -- adopt the plan.
+                    from django.utils import timezone as dj_tz
+                    active.inputs_json = json.dumps(inputs)
+                    active.scheduled_for = dj_tz.now()
+                    active.save(update_fields=["inputs_json", "scheduled_for"])
+                else:
+                    create_job_with_workflow(account=ga.account, game_account=ga, node=ga.account.node,
+                                             action_code=703, inputs=inputs, status="queued")
+            response = HttpResponse(self._render_success(request, {
+                "jobs_created": 1, "action_name": action_meta["name"]}))
+            response["HX-Trigger"] = json.dumps({"jobsCreated": True})
+            return response
+
         # N-321: the same action for this character -- ask before making it again
         guard = None
         if self._duplicates_checked(action_code, inputs):
@@ -3491,6 +3522,8 @@ class JobSubmitView(LoginRequiredMixin, View):
         except (Job.DoesNotExist, ValueError, ValidationError):
             return self._error("Job não encontrado.")
 
+        if int(job.action_code) != int(action_code):
+            return self._error("O tipo do job não corresponde à ação.")
         target = self._find_active_chain_job(job)
         if target is None:
             return self._error("Este job não está mais em andamento.")

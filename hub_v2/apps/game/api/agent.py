@@ -155,9 +155,19 @@ class UpdateSnapshotView(APIView):
             base_snapshot["unit_improvements"] = existing_base_snapshot["unit_improvements"]
         # N-329: the barracks/shipyard queues come only from the training jobs (the military view has no queue)
         # N-332: and so do the unit costs those jobs read in the barracks/shipyard (citizens included)
-        for key in ("training_queue_troops", "training_queue_fleet", "unit_costs_troops", "unit_costs_fleet"):
+        # N-347: and the Workshop reading comes only from 1203/1205
+        for key in ("training_queue_troops", "training_queue_fleet", "unit_costs_troops", "unit_costs_fleet", "workshop"):
             if key not in base_snapshot and existing_base_snapshot.get(key):
                 base_snapshot[key] = existing_base_snapshot[key]
+
+        # Alliance readings have their own clock and are scoped to the character.
+        base_snapshot.pop("embassy", None)
+        base_snapshot.pop("alliance_forms", None)
+        if existing_base_snapshot.get("alliance_forms"):
+            base_snapshot["alliance_forms"] = existing_base_snapshot["alliance_forms"]       # N-351: screens read by 704
+        if "embassy" in existing_base_snapshot:
+            from apps.game.alliance_sync import current
+            base_snapshot["embassy"] = current({**base_snapshot, "embassy": existing_base_snapshot["embassy"]})
 
         # Upsert current snapshot
         snapshot, created = AccountSnapshot.objects.update_or_create(
@@ -180,7 +190,7 @@ class UpdateSnapshotView(APIView):
         AccountSnapshotHistory.objects.create(
             account=account,
             game_account=game_account,
-            base_snapshot=base_snapshot,
+            base_snapshot={k: v for k, v in base_snapshot.items() if k not in ("embassy", "alliance_forms")},
             cities=cities,
             military=military,
             captured_at=timezone.now(),
@@ -410,6 +420,20 @@ class PatchSnapshotBaseView(APIView):
                 return Response({"error": "snapshot not found"}, status=status.HTTP_404_NOT_FOUND)
 
             base_snapshot = dict(snapshot.base_snapshot or {})
+            if ("embassy" in normalized_patch or "alliance_forms" in normalized_patch) and \
+                    str(snapshot.account.node_id) != getattr(request._request, "agent_node_id", ""):
+                return Response({"error": "wrong node"}, status=403)
+            if "alliance_forms" in normalized_patch:
+                # N-351: one screen per action -- each patch replaces only the actions it brings
+                forms = normalized_patch["alliance_forms"]
+                normalized_patch["alliance_forms"] = {**(base_snapshot.get("alliance_forms") or {}),
+                                                      **(forms if isinstance(forms, dict) else {})}
+            if "embassy" in normalized_patch:
+                new = normalized_patch["embassy"]
+                old = base_snapshot.get("embassy") or {}
+                pending = old.get("request")
+                if new and pending and new.get("completed") != pending["token"]:
+                    new["request"] = pending
             base_snapshot.update(normalized_patch)
             snapshot.base_snapshot = base_snapshot
             snapshot.updated_at = timezone.now()
@@ -582,6 +606,19 @@ class CurrentSnapshotView(APIView):
         if snapshot is None:
             return Response({"error": "Snapshot not found."}, status=status.HTTP_404_NOT_FOUND)
 
+        base = dict(snapshot.base_snapshot or {})
+        if "embassy" in base or "alliance_forms" in base:
+            if str(snapshot.account.node_id) != getattr(request._request, "agent_node_id", ""):
+                base.pop("embassy", None)
+                base.pop("alliance_forms", None)
+            else:
+                from apps.game.alliance_sync import active_inputs, current
+                base["embassy"] = current(base)
+                if base["embassy"]:
+                    inputs = active_inputs(snapshot.game_account)
+                    base["embassy"]["follow_701"] = (
+                        inputs.get("attacks") == "701" and inputs.get("alliance_tag") == base["embassy"]["tag"]
+                    )
         return Response(
             CurrentSnapshotResponseSerializer(
                 {
@@ -590,7 +627,7 @@ class CurrentSnapshotView(APIView):
                     "game_account_id": str(snapshot.game_account_id) if snapshot.game_account_id else None,
                     "updated_at": snapshot.updated_at,
                     "full_snapshot_updated_at": snapshot.full_snapshot_updated_at,
-                    "base_snapshot": snapshot.base_snapshot,
+                    "base_snapshot": base,
                     "cities": snapshot.cities,
                     "military": snapshot.military,
                 }

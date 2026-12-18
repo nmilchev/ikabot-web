@@ -114,7 +114,8 @@ class SubaccountsView(OrgPage):
             worlds = sorted(account.game_accounts.all(), key=lambda ga: (ga.server_language, ga.server_number, ga.name))
             groups.append({"account": account, "worlds": worlds})
         state = state_for(self.request.organization)
-        ctx.update({"groups": groups, "active": active_subaccounts(self.request.organization), "limit": state.limit})
+        ctx.update({"groups": groups, "active": active_subaccounts(self.request.organization), "limit": state.limit,
+                    "now": timezone.now()})
         return ctx
 
     def post(self, request):
@@ -124,6 +125,8 @@ class SubaccountsView(OrgPage):
 
         if not allowed(request.user, "organization.accounts.manage", request.organization):
             raise Http404()
+        if request.POST.get("rest_world"):
+            return self._save_rest(request)
         world = GameAccount.objects.select_related("account").filter(pk=request.POST.get("world")).first()
         if world is None:
             raise Http404()
@@ -137,6 +140,34 @@ class SubaccountsView(OrgPage):
         world.active = not world.active
         world.save(update_fields=["active", "updated_at"])
         record("gameaccount.updated", target=world, target_label=f"{world.name or world.server_id}: {'ativa' if world.active else 'pausada'}")
+        return redirect("orgs:subaccounts")
+
+    @staticmethod
+    def _save_rest(request):
+        """N-361: the random rest of one sub-account -- on/off, every how many hours, for how many hours."""
+        from apps.accounts.models import GameAccount
+        from apps.accounts.services.rest import configure
+        from apps.audit.services import record
+
+        world = GameAccount.objects.filter(pk=request.POST.get("rest_world")).first()
+        if world is None:
+            raise Http404()
+
+        def hours(name, default):
+            try:
+                return int(str(request.POST.get(name) or "").strip())
+            except ValueError:
+                return default
+
+        enabled = request.POST.get("rest_enabled") == "1"
+        configure(world, enabled=enabled,
+                  every=(hours("every_min", world.rest_every_min_hours), hours("every_max", world.rest_every_max_hours)),
+                  length=(hours("length_min", world.rest_length_min_hours), hours("length_max", world.rest_length_max_hours)),
+                  by=getattr(request.user, "username", "") or "usuário")
+        label = (f"descanso a cada {world.rest_every_min_hours}-{world.rest_every_max_hours} h, "
+                 f"por {world.rest_length_min_hours}-{world.rest_length_max_hours} h") if enabled else "sem descanso"
+        record("gameaccount.updated", target=world, target_label=f"{world.name or world.server_id}: {label}")
+        messages.success(request, f"{world.name or world.server_id}: {label}.")
         return redirect("orgs:subaccounts")
 
 

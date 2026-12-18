@@ -324,6 +324,7 @@ class InternalMarketBuyRunner(BaseRunner):
     _TRADE_ADVISOR_CONFIRM_MARGIN_SECONDS = 5 * 60
     _RAISE_GOLD_BUFFER_SECONDS = 180
     _TRANSPORTER_RETRY_MIN_SECONDS = 5 * 60
+    _PURCHASE_LABEL = "Compra interna"
 
     def execute(self, job: dict[str, Any]) -> RunnerResult:
         jid = job["job_id"]
@@ -1155,7 +1156,7 @@ class InternalMarketBuyRunner(BaseRunner):
         self.log(
             jid,
             "info",
-            f"Compra interna em acompanhamento | fase={phase} | incoming_eta={incoming_eta} | delta={delta}.{detail}",
+            f"{self._PURCHASE_LABEL} em acompanhamento | fase={phase} | incoming_eta={incoming_eta} | delta={delta}.{detail}",
         )
         if confirmation is not None:
             return {
@@ -1332,6 +1333,35 @@ class InternalMarketBuyRunner(BaseRunner):
             self.log(jid, "warn", f"Nao foi possivel reagendar o proximo 1002 pelo ETA do raise-gold: {exc}")
 
     def _find_purchase_movement(self, client, *, seller_city_id: int, buyer_city_id: int) -> dict[str, Any] | None:
+        movements, server_time = self._advisor_movements(client, buyer_city_id)
+        best: dict[str, Any] | None = None
+        for movement in movements:
+            if not isinstance(movement, dict) or not bool(movement.get("isOwnArmyOrFleet")):
+                continue
+            event = movement.get("event") or {}
+            mission_text = str(event.get("missionText") or "")
+            if "Trocar" not in mission_text and "Comprar" not in mission_text and "trade" not in mission_text.lower():
+                continue
+            target = movement.get("target") or {}
+            source = movement.get("source") or movement.get("origin") or {}
+            related = {
+                str(target.get("cityId") or ""),
+                str(source.get("cityId") or ""),
+            }
+            if str(seller_city_id) not in related and str(buyer_city_id) not in related:
+                continue
+            movement = dict(movement)
+            event_time = movement.get("eventTime")
+            try:
+                movement["eta_seconds"] = int(float(event_time)) - server_time if event_time and server_time else None
+            except Exception:
+                movement["eta_seconds"] = None
+            best = movement
+            break
+        return best
+
+    def _advisor_movements(self, client, buyer_city_id: int) -> tuple[list[dict[str, Any]], int]:
+        """The military advisor's own and foreign movements (raw), with the server time."""
         home = client.session.get(client._server_url, timeout=30).text
         current_city_match = re.search(r'currentCityId\s*[:=]\s*["\']?(\d+)', home)
         current_city_id = current_city_match.group(1) if current_city_match else str(buyer_city_id)
@@ -1365,32 +1395,7 @@ class InternalMarketBuyRunner(BaseRunner):
                     movements = item[1][2]["viewScriptParams"]["militaryAndFleetMovements"] or []
                 except Exception:
                     movements = []
-
-        best: dict[str, Any] | None = None
-        for movement in movements:
-            if not isinstance(movement, dict) or not bool(movement.get("isOwnArmyOrFleet")):
-                continue
-            event = movement.get("event") or {}
-            mission_text = str(event.get("missionText") or "")
-            if "Trocar" not in mission_text and "Comprar" not in mission_text and "trade" not in mission_text.lower():
-                continue
-            target = movement.get("target") or {}
-            source = movement.get("source") or movement.get("origin") or {}
-            related = {
-                str(target.get("cityId") or ""),
-                str(source.get("cityId") or ""),
-            }
-            if str(seller_city_id) not in related and str(buyer_city_id) not in related:
-                continue
-            movement = dict(movement)
-            event_time = movement.get("eventTime")
-            try:
-                movement["eta_seconds"] = int(float(event_time)) - server_time if event_time and server_time else None
-            except Exception:
-                movement["eta_seconds"] = None
-            best = movement
-            break
-        return best
+        return [m for m in movements if isinstance(m, dict)], server_time
 
     @staticmethod
     def _classify_purchase_phase(

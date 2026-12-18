@@ -11,15 +11,17 @@ on:
 jobs:
   validate:
     runs-on: ubuntu-24.04
+    # The official images from AWS's public mirror: on 16/12/2026 Docker Hub refused the runners' pulls
+    # ("unauthorized" / 429) and no image could be published. Pushing still goes to Docker Hub.
     services:
       access-redis:
-        image: redis:7
+        image: public.ecr.aws/docker/library/redis:7
         ports:
           - 6379:6379
         options: >-
           --health-cmd="redis-cli ping" --health-interval=5s --health-timeout=5s --health-retries=10
       retention-db:
-        image: mariadb:11
+        image: public.ecr.aws/docker/library/mariadb:11
         env:
           MARIADB_ROOT_PASSWORD: retention-ci-only
           MARIADB_DATABASE: retention_ci
@@ -185,18 +187,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@v3
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v3
-
+      # Logged in before QEMU/Buildx pull their images: on 16/12/2026 Docker Hub refused the runners'
+      # anonymous pulls ("authentication required - incorrect username or password").
       - name: Log in to Docker Hub
         if: github.event_name != 'pull_request'
         uses: docker/login-action@v3
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v3
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
 
       - name: Docker metadata
         id: meta
@@ -226,6 +230,35 @@ jobs:
             EXPECTED_AGENT_VERSION=${{ needs.validate.outputs.agent_version }}
           cache-from: type=gha,scope=${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+
+  dockerhub-cleanup:
+    # N-358: after each publish keep only the newest 20 vX.Y.Z tags per image, plus the versions still running
+    # somewhere (.github/dockerhub-keep.txt). Needs a Docker Hub token with delete scope; continue-on-error so a
+    # scope mismatch never fails the run -- the images are already published when this starts.
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install dependencies
+        run: pip install requests
+
+      - name: Run cleanup tests
+        run: python .github/scripts/test_dockerhub_cleanup.py -v
+
+      - name: Keep the newest 20 versions
+        env:
+          DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+          DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+        run: python .github/scripts/dockerhub_cleanup.py --execute --keep-last 20 --keep-file .github/dockerhub-keep.txt
 
   dockerhub-description:
     # N-79: keep each Docker Hub repository's description/readme in sync with

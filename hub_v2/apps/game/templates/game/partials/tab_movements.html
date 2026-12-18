@@ -28,7 +28,7 @@
     </div>
     {% endif %}
     <div class="gm-stat" style="--gm-c: var(--ik-sea); --gm-soft: rgba(79,134,185,.12);">
-      <span class="gm-stat-ic"><img src="{% static 'game/units/barco_mercante.png' %}" alt=""></span>
+      <span class="gm-stat-ic gm-unit" title="Barco Mercante" @mouseenter="$dispatch('unit-card', { ga: '{{ card.game_account_id }}', name: 'Barco Mercante', el: $el })" @mouseleave="$dispatch('unit-card-hide')"><img src="{% static 'game/units/barco_mercante.png' %}" alt=""></span>
       <div class="min-w-0">
         <p class="gm-stat-l">Mercantes em viagem</p>
         <p class="gm-stat-v">{{ mv.merchant_moving|intcomma }}</p>
@@ -37,7 +37,7 @@
     </div>
     {% if card.max_freighters %}
     <div class="gm-stat" style="--gm-c: #8b5e34; --gm-soft: rgba(139,94,52,.12);">
-      <span class="gm-stat-ic"><img src="{% static 'game/units/cargueiro.png' %}" alt=""></span>
+      <span class="gm-stat-ic gm-unit" title="Cargueiro" @mouseenter="$dispatch('unit-card', { ga: '{{ card.game_account_id }}', name: 'Cargueiro', el: $el })" @mouseleave="$dispatch('unit-card-hide')"><img src="{% static 'game/units/cargueiro.png' %}" alt=""></span>
       <div class="min-w-0">
         <p class="gm-stat-l">Cargueiros em viagem</p>
         <p class="gm-stat-v">{{ mv.freighters_moving|intcomma }}</p>

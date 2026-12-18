@@ -37,7 +37,7 @@ class FakeDump:
         return False
 
 
-@patch("apps.settings_app.maintenance._spawn", lambda work: work())
+@patch("apps.settings_app.maintenance._launch", lambda kind, run_id: maintenance.execute(kind, run_id))
 class MaintenanceTests(TestCase):
     def setUp(self):
         cache.clear()

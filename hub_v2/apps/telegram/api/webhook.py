@@ -176,6 +176,31 @@ def _create_raid_job(
                             enemy_units[uid] = enemy_units.get(uid, 0) + cnt
     except Exception as exc:
         logger.warning("Failed to read defender intel for %s: %s", target_city_id, exc)
+        r7 = None
+
+    # N-343: the wall of the last combat there, else the estimate by the city's level (never a fixed 15), and where
+    # it came from; the garrison report used (date and link), so the raid's log says "vazia, espionada em DD/MM"
+    wall_source = "padrão"
+    try:
+        from apps.espionage.api.views import _parse_enemy_intel
+        wall_intel = _parse_enemy_intel(target_city_id, "", ga.server_id)
+        if wall_intel.get("wall_known"):
+            enemy_wall_level, wall_source = int(wall_intel["wall_level"]), "último combate na cidade"
+        elif int(wall_intel.get("city_level") or 0) > 1:
+            enemy_wall_level = int(wall_intel["wall_level"])
+            wall_source = f"estimada pela cidade nível {int(wall_intel['city_level'])}"
+    except Exception as exc:
+        logger.warning("Failed to read the wall of %s: %s", target_city_id, exc)
+    garrison_report = None
+    if r7 is not None:
+        from django.urls import reverse
+        from django.utils import timezone as dj_tz
+        from urllib.parse import urlencode
+        garrison_report = {
+            "date": dj_tz.localtime(r7.created_at).strftime("%d/%m/%Y"),
+            "url": reverse("espionage:list") + "?" + urlencode({"target_city": target_city_id, "mission_id": 6}),
+            "empty": not enemy_units and not enemy_fleet,
+        }
 
     inputs: dict = {
         "target_city_id": target_city_id,
@@ -186,7 +211,10 @@ def _create_raid_job(
         "min_resources_to_continue": 5000,
         "needs_blockade": needs_blockade,
         "wall_level": enemy_wall_level,
+        "wall_source": wall_source,
     }
+    if garrison_report:
+        inputs["garrison_report"] = garrison_report
     if enemy_units:
         inputs["enemy_units"] = enemy_units
     if source_city_id:
@@ -198,7 +226,7 @@ def _create_raid_job(
         try:
             from apps.espionage.api.views import _parse_enemy_intel, _choose_raid_account
             enemy_intel = _parse_enemy_intel(target_city_id, "", ga.server_id)
-            enemy_wall_level = int(enemy_intel.get("wall_level") or 15)
+            enemy_wall_level = int(enemy_intel.get("wall_level") or enemy_wall_level)
             # Reusa _choose_raid_account com filtro = só GA escolhida → traz recommended
             # Simples: chama o recommend direto.
             from apps.espionage.services.battle_land import recommend_attack_force

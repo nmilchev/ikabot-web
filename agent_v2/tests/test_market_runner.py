@@ -49,6 +49,8 @@ def _load_market_runner_module():
 
     services_pkg = types.ModuleType("services")
     resource_transport = types.ModuleType("services.resource_transport")
+    resource_transport.account_ship_capacity = lambda *_args, **_kwargs: (500, 50000)   # N-347
+    resource_transport.incoming_cargo_to_city = lambda *_args, **_kwargs: []   # N-347
     resource_transport._parse_free_transporters = lambda *_args, **_kwargs: 0
     resource_transport._parse_ship_capacity = lambda *_args, **_kwargs: 500
     resource_transport._parse_transport_times = lambda *_args, **_kwargs: {"queue_seconds": 0, "loading_seconds": 0, "travel_seconds": 0, "total_seconds": 0}

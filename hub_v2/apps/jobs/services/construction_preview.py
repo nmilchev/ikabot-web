@@ -279,7 +279,7 @@ def _extract_json_parse_array(source: str, var_name: str) -> str | None:
 
 
 @lru_cache(maxsize=1)
-def get_ika_tools_tables() -> dict[str, list[dict[str, Any]]]:
+def fetch_ika_tools_tables() -> dict[str, list[dict[str, Any]]]:
     home = requests.get(IKA_TOOLS_URL, timeout=20)
     home.raise_for_status()
     match = re.search(r'src="\./assets/(index-[^"]+\.js)"', home.text)
@@ -321,6 +321,17 @@ def get_ika_tools_tables() -> dict[str, list[dict[str, Any]]]:
     return tables
 
 
+def get_ika_tools_tables() -> dict[str, list[dict[str, Any]]]:
+    """N-346: the table kept in the hub first (when the option is on); ika-tools only when it is missing or broken."""
+    from apps.jobs.services.building_tables import load_building_tables, local_tables_enabled
+
+    if local_tables_enabled():
+        kept = load_building_tables(BUILDING_TO_IKA_TOOLS.values())
+        if kept:
+            return kept
+    return fetch_ika_tools_tables()
+
+
 def _get_snapshot_city(game_account, city_id: str | int) -> dict[str, Any] | None:
     try:
         snapshot = AccountSnapshot.objects.get(game_account=game_account)
@@ -360,11 +371,11 @@ def _city_reducer_levels(city: dict[str, Any]) -> tuple[dict[str, int], int]:
 
 
 def _cost_after_reduction(base: int, research_reduction: int, building_reduction: int) -> int:
+    """N-357: the game truncates the discounted cost (Esconderijo 34: 72.324 x 0,46 = 33.269,04 -> 33.269 and
+    35.141 x 0,46 = 16.164,86 -> 16.164); in whole numbers so an exact value never loses 1 to a float."""
     if base <= 0:
         return 0
-    reduced = base * (1 - (research_reduction / 100.0))
-    reduced -= base * (building_reduction / 100.0)
-    return max(0, int(math.ceil(reduced)))
+    return max(0, int(base) * (100 - int(research_reduction) - int(building_reduction)) // 100)
 
 
 def _adjusted_time(

@@ -31,8 +31,8 @@ from services.resource_transport import (
     PortBlockedError,
     is_game_flag_set,
     split_shipment,
+    account_ship_capacity,
     RESOURCE_ORDER,
-    TRANSPORT_CAPACITY,
     change_current_city,
     confirm_arrival,
     estimate_next_ship_availability,
@@ -613,6 +613,7 @@ class SendResourcesRunner(BaseRunner):
                 "eta_total_seconds": plan.eta["total_seconds"],
                 "confirmation_margin_minutes": confirmation_margin_minutes,
                 "use_freighters": use_freighters,
+                "ship_capacity": int(plan.ship_capacity or 0),   # N-347: as the port showed it (Workshop cargo included)
             }
             internal_order_id = str(inputs.get("internal_order_id") or "").strip()
             if internal_order_id:
@@ -895,7 +896,7 @@ class SendResourcesRunner(BaseRunner):
                     sent_total = sum(int(sent.get(n, 0) or 0) for n in RESOURCE_ORDER)
                     if sent_total > 0:
                         from math import ceil
-                        cap = 50000 if used_freighters else 500
+                        cap = _to_int(inputs.get("ship_capacity"), 0, 0) or (50000 if used_freighters else 500)
                         ships = max(1, ceil(sent_total / cap))
                         if used_freighters:
                             self.hub.patch_snapshot_ships(ga_id, delta_freighters=ships)
@@ -1161,13 +1162,14 @@ class DistributeResourcesRunner(BaseRunner):
         route_entries.sort(key=lambda item: (item["critical"], item.get("deviation", 0), item["total"]), reverse=True)
         base_snap = (snapshot.get("base_snapshot") or {}) if isinstance(snapshot, dict) else {}
         free_freighters = int(base_snap.get("free_freighters") or 0)
+        merchant_cap, freighter_cap = account_ship_capacity(base_snap)   # N-347: with the Workshop's cargo levels
 
         # N-93: the routes of the cycle have to fit the merchant ships that are free. The
         # count comes from the game when there is something to send (one light request);
         # the snapshot's can be up to two hours old and counts as free the ships that are
         # still sailing back.
         load_percent = _to_int(transport_load_percent, 100, 0)
-        merchant_capacity = max(1, TRANSPORT_CAPACITY * (load_percent if load_percent in (20, 40, 60, 80, 100) else 100) // 100)
+        merchant_capacity = max(1, merchant_cap * (load_percent if load_percent in (20, 40, 60, 80, 100) else 100) // 100)
         merchant_budget: int | None = None
         if base_snap.get("free_transporters") is not None:
             merchant_budget = _to_int(base_snap.get("free_transporters"), 0, 0)
@@ -1265,7 +1267,7 @@ class DistributeResourcesRunner(BaseRunner):
 
             donor_id = str(route["from_city"])
             # a critical route (destination below its minimum stock) may go smaller, never below a ship load
-            route_min = min(useful_transfer_min, TRANSPORT_CAPACITY) if route["critical"] else useful_transfer_min
+            route_min = min(useful_transfer_min, merchant_cap) if route["critical"] else useful_transfer_min
             if sum(viable_resources.values()) < route_min:
                 below_minimum += 1
                 self.log(
@@ -1290,6 +1292,7 @@ class DistributeResourcesRunner(BaseRunner):
                 viable_resources,
                 threshold=freighter_threshold,
                 free_freighters=free_freighters,
+                freighter_capacity=freighter_cap,
             )
             if not splits:
                 splits = [(viable_resources, False)]

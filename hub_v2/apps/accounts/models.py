@@ -398,6 +398,40 @@ class GameAccount(UUIDTimestampModel):
         default=0,
         help_text="Minimum gold balance the buyer keeps before creating a buy order (0 = no limit).",
     )
+    # N-350: the general market -- the construction plans of an open account buy what they lack from other players
+    open_for_public_market = models.BooleanField(
+        default=False,
+        help_text="Construction plans buy missing resources from other players' offers (general market).",
+    )
+    public_market_max_price = models.PositiveIntegerField(
+        default=0,
+        help_text="Highest gold per unit paid in the general market (0 = the cheapest offer, any price).",
+    )
+    # N-356: when a general market purchase lacks free gold, sell what the account has too much of to the buy requests
+    surplus_swap_enabled = models.BooleanField(
+        default=False,
+        help_text="Sell a resource above the warehouse percentage to the general market buy requests to pay for one it lacks.",
+    )
+    surplus_swap_pct = models.PositiveSmallIntegerField(
+        default=80,
+        help_text="A resource above this percentage of the city warehouse is surplus (it may be sold).",
+    )
+    surplus_swap_min_price = models.PositiveIntegerField(
+        default=0,
+        help_text="Lowest gold per unit accepted when selling the surplus (0 = what the best buy request pays).",
+    )
+
+    # N-361: random rest -- from time to time the sub-account stays offline (no login, its jobs wait) to look less constant
+    rest_enabled = models.BooleanField(default=False)
+    rest_every_min_hours = models.PositiveSmallIntegerField(default=24)
+    rest_every_max_hours = models.PositiveSmallIntegerField(default=48)
+    rest_length_min_hours = models.PositiveSmallIntegerField(default=4)
+    rest_length_max_hours = models.PositiveSmallIntegerField(default=8)
+    rest_next_at = models.DateTimeField(blank=True, null=True, help_text="When the next rest may begin.")
+    rest_started_at = models.DateTimeField(blank=True, null=True)
+    rest_until = models.DateTimeField(blank=True, null=True, help_text="While in the future, no login and the jobs wait.")
+    rest_note = models.CharField(max_length=160, blank=True, default="", help_text="Why the last rest was put off.")
+    rest_log = models.JSONField(default=list, blank=True, help_text="Last rests: start, end, who woke it.")
 
     # Cached session (persisted by agent after successful login)
     session_cookies_enc = models.TextField(
@@ -436,6 +470,9 @@ class GameAccount(UUIDTimestampModel):
         default="",
         help_text="Last login-block reason reported by the agent.",
     )
+    # N-337: when the current wait began and what kind of failure caused it (proxy, login400, conflict)
+    login_blocked_at = models.DateTimeField(blank=True, null=True)
+    login_block_kind = models.CharField(max_length=16, blank=True, default="")
 
     class Meta:
         ordering = ["account", "server_id"]

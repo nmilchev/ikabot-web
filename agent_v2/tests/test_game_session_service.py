@@ -199,6 +199,20 @@ class GameSessionServiceProxyFailoverTests(unittest.TestCase):
         self.assertEqual(len(service.hub.proxy_cooldown_calls), 1)
         self.assertEqual(service.hub.login_400_calls, [])
 
+    def test_a_hub_502_during_login_retries_soon_without_blocking_the_login(self):
+        # N-337: the blackbox token comes from the hub; a 502 from the hub is not the proxy's fault
+        service = self._service(["http://p1", "http://p2", "http://p3"])
+        service.hub.base_url = "https://hub.example.com"
+        _FakeClient.behavior_by_proxy = {"http://p1": requests.HTTPError(
+            "502 Server Error: Bad Gateway for url: https://hub.example.com/api/agent/blackbox-token/")}
+        with patch("sessions.game_session_service.GameClient", _FakeClient):
+            with self.assertRaises(LoginCooldownActive) as raised:
+                service.get_or_login_game_client(account_id="acc-1", game_account_id="ga-1", creds=self._creds())
+        self.assertLessEqual(raised.exception.delay_seconds, 150)
+        self.assertEqual(raised.exception.blocked_until, "")
+        self.assertEqual(service.hub.proxy_cooldown_calls, [])
+        self.assertEqual(service.hub.failed_reports, [[]])     # no proxy reported as failed
+
 
 class OnDemandProxyTests(unittest.TestCase):
     """N-327: the agent reports the lobby proxy it could not log in through and tries the one the hub attaches."""

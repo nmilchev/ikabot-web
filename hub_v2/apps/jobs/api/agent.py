@@ -16,6 +16,13 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.accounts.models import GameAccount
+from apps.accounts.services.login_hold import (  # noqa: F401 — names kept for older imports
+    KIND_BY_MODE,
+    PROXY_BACKOFF_MAX_HOURS,
+    PROXY_REPAIR_ATTEMPTS,
+    PROXY_REPAIR_WAIT,
+    proxy_block_duration,
+)
 from apps.proxy.maintenance import is_proxy_side_failure, trigger_proxy_maintenance
 from apps.jobs.models import ConstructionResourceReservation, Job, JobLog
 from apps.jobs.services.workflows import create_job_with_workflow, reconcile_workflow_for_job
@@ -56,29 +63,27 @@ def _normalize_json_object(raw) -> dict:
     return parsed
 
 
-# Login block after a proxy failure (N-96). The proxy is our infrastructure, not the
-# game punishing the account: while the hub repairs the proxies the account waits a
-# few minutes, and a proxy problem that persists never grows past a short ceiling
-# (it used to add one hour per failure with no limit: 11h and counting).
-PROXY_REPAIR_WAIT = timedelta(minutes=3)
-PROXY_REPAIR_ATTEMPTS = 3            # consecutive proxy failures answered with the short wait
-PROXY_BACKOFF_MAX_HOURS = 2
-
-
-def _proxy_block_duration(level: int, *, proxy_side: bool) -> timedelta:
-    """How long a proxy failure blocks logins, given how many came in a row."""
-    if proxy_side and level <= PROXY_REPAIR_ATTEMPTS:
-        return PROXY_REPAIR_WAIT
-    hours = level - PROXY_REPAIR_ATTEMPTS if proxy_side else level
-    return timedelta(hours=max(1, min(PROXY_BACKOFF_MAX_HOURS, hours)))
+# Login block after a proxy failure (N-96): the rule lives with the rest of the login wait (N-337)
+_proxy_block_duration = proxy_block_duration
 
 
 def _serialize_login_block_state(ga: GameAccount) -> dict:
     from apps.game.models import AccountSnapshot
     from apps.game.services.vacation import read_vacation_state
 
+    from apps.accounts.services.rest import login_hold_until
+
     blocked_until = ga.login_blocked_until
     active = bool(blocked_until and blocked_until > timezone.now())
+    reason = ga.login_block_reason or ""
+    # N-361: a sub-account resting waits like a login hold; each answer draws its own return, so the jobs come back spread
+    try:
+        rest_until = login_hold_until(ga)
+    except Exception:  # noqa: BLE001 - the rest never stops a login because of its own error
+        logger.exception("N-361: rest state of %s", ga.pk)
+        rest_until = None
+    if rest_until and not (active and blocked_until >= rest_until):
+        blocked_until, active, reason = rest_until, True, "Descanso da subconta (N-361)"
     base = AccountSnapshot.objects.filter(game_account=ga).values_list("base_snapshot", flat=True).first()
     vacation = read_vacation_state(base)
     return {
@@ -86,7 +91,8 @@ def _serialize_login_block_state(ga: GameAccount) -> dict:
         "active": active,
         "blocked_until": blocked_until.isoformat() if blocked_until else "",
         "backoff_hours": int(ga.login_block_backoff_hours or 0),
-        "reason": ga.login_block_reason or "",
+        "reason": reason,
+        "rest": bool(rest_until),
         # N-68: any login after the mandatory period ends the vacation, so the
         # agent keeps ordinary jobs waiting while this is true.
         "vacation": vacation["active"],
@@ -256,10 +262,14 @@ class GameAccountLoginCooldownView(APIView):
                 ga.login_blocked_until = None
                 ga.login_block_backoff_hours = 0
                 ga.login_block_reason = ""
+                ga.login_blocked_at = None
+                ga.login_block_kind = ""
                 ga.save(update_fields=[
                     "login_blocked_until",
                     "login_block_backoff_hours",
                     "login_block_reason",
+                    "login_blocked_at",
+                    "login_block_kind",
                     "updated_at",
                 ])
                 # A login that worked means the account is not (or no longer) on vacation.
@@ -283,10 +293,14 @@ class GameAccountLoginCooldownView(APIView):
                 proxy_side = False
                 ga.login_blocked_until = now + timedelta(hours=next_hours)
             ga.login_block_reason = reason[:4000]
+            ga.login_blocked_at = now                       # N-337: shown on the Painel do Jogo
+            ga.login_block_kind = KIND_BY_MODE.get(mode, "")
             ga.save(update_fields=[
                 "login_blocked_until",
                 "login_block_backoff_hours",
                 "login_block_reason",
+                "login_blocked_at",
+                "login_block_kind",
                 "updated_at",
             ])
 
@@ -897,6 +911,14 @@ class ConstructionReservationsView(APIView):
             )
             if key in bucket:
                 bucket[key] += total
+
+        # N-347: the crystal the Workshop job holds for its next improvement
+        from apps.game.services.workshop import workshop_reservations
+        for city_id, held in workshop_reservations([game_account_id]).get(str(game_account_id), {}).items():
+            if city_ids and city_id not in city_ids:
+                continue
+            bucket = reservations.setdefault(city_id, {"wood": 0, "wine": 0, "marble": 0, "crystal": 0, "sulfur": 0})
+            bucket["crystal"] = bucket.get("crystal", 0) + int(held["crystal"])
 
         return Response({"ok": True, "reservations": reservations})
 

@@ -52,12 +52,14 @@ class MaintenanceView(StaffOnly, View):
         disk = maintenance.disk()
         database = maintenance.database()
         files = maintenance.backups()
+        partials = maintenance.partial_backups()
         history = [_shown(r) for r in list(reversed(maintenance.runs()))[:12]]
         return render(request, "settings_app/maintenance.html", {
             "form": MaintenanceForm(initial=config), "config": config, "disk": disk,
             "disk_alert": bool(disk and disk["pct"] >= config["disk_alert_pct"]),
             "database": database, "tables": database["tables"][:8], "backups": files,
-            "backups_size": sum(b["size"] for b in files), "history": history, "busy": maintenance.busy(),
+            "backups_size": sum(b["size"] for b in files), "partials": partials,
+            "partials_size": sum(p["size"] for p in partials), "history": history, "busy": maintenance.busy(),
             "last_backup": _shown(maintenance.last_run("backup")), "last_optimize": _shown(maintenance.last_run("optimize")),
             "backup_dir_ok": maintenance.os.path.isdir(maintenance.BACKUP_DIR),
             "base_template": "base_partial.html" if request.headers.get("HX-Request") == "true" else "base.html",
@@ -75,6 +77,18 @@ class MaintenanceView(StaffOnly, View):
                 messages.success(request, "Manutenção salva.")
             else:
                 messages.error(request, "Confira os valores: " + "; ".join(f"{k}: {', '.join(v)}" for k, v in form.errors.items()))
+        elif action == "remove_partials":
+            removed = maintenance.remove_partial_backups()
+            if removed is None:
+                messages.error(request, "Já há uma manutenção rodando; espere ela terminar.")
+            else:
+                from django.template.defaultfilters import filesizeformat
+
+                from apps.audit.services import record
+
+                record("maintenance.partials_removed", user=request.user,
+                       details={"files": removed[0], "bytes": removed[1], "scope": "installation"})
+                messages.success(request, f"Backups incompletos apagados: {removed[0]} ({filesizeformat(removed[1])}).")
         elif action in ("backup", "optimize"):
             if maintenance.start(action):
                 from apps.audit.services import record

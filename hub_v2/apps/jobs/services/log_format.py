@@ -682,6 +682,9 @@ def _without_repeats(fields: list[dict]) -> list[dict]:
     return kept
 
 
+_HUB_LINK = re.compile(r"\s+-\s+(/espionage/\?[^\s|]*[^\s|.,;])")
+
+
 def _tag(text: str) -> dict:
     """Etiqueta entre colchetes: "Order <uuid>" -> "Ordem 0b54e6c2", com o link da ordem."""
     href = ""
@@ -701,6 +704,9 @@ def format_log(level: str, message: str, *, context: LogContext | None = None, m
     if level not in LEVELS:
         level = "info"
     raw = str(message or "")
+    hub_link = _HUB_LINK.search(raw)      # N-343: "... - /espionage/?target_city=..." -> a link field, not text
+    if hub_link:
+        message = raw[:hub_link.start()] + raw[hub_link.end():]
     if level == "info" and DEBUG_LINES.search(raw):
         level = "debug"         # encanamento gravado como info: so com o filtro Debug ligado
 
@@ -709,7 +715,7 @@ def format_log(level: str, message: str, *, context: LogContext | None = None, m
         title, fields = system
         tags: list[str] = []
     else:
-        head, pairs, tags = _split(_translate(raw))
+        head, pairs, tags = _split(_translate(str(message or "")))
         title = _title(head, context)
         if tags and title[:1].islower():
             title = title[:1].upper() + title[1:]      # a frase comecava depois da etiqueta
@@ -731,6 +737,8 @@ def format_log(level: str, message: str, *, context: LogContext | None = None, m
                 if nested and nested.group(1).lower() in RESOURCES and key.strip().lower() not in RESOURCES:
                     group = fields[-1]
         fields = _without_repeats(fields)
+        if hub_link:
+            fields.append(_field("", "abrir a espionagem", kind="link", href=hub_link.group(1), title="relatórios de espionagem do alvo"))
         if not title and fields:
             first = fields.pop(0)
             title = f"{first['label']}: {first['value']}" if first["label"] else first["value"]

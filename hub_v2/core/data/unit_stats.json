@@ -618,13 +618,9 @@
       }
     ],
     "improvements": {
-      "offensive": {
-        "stat": "Dano",
-        "bonus_per_level": 10
-      },
-      "defensive": {
-        "stat": "Armadura",
-        "bonus_per_level": 10
+      "capacity": {
+        "stat": "Carga",
+        "bonus_per_level": 20
       }
     }
   },
@@ -674,13 +670,9 @@
       }
     ],
     "improvements": {
-      "offensive": {
-        "stat": "Dano",
-        "bonus_per_level": 10
-      },
-      "defensive": {
-        "stat": "Armadura",
-        "bonus_per_level": 10
+      "capacity": {
+        "stat": "Carga",
+        "bonus_per_level": 500
       }
     }
   },

@@ -20,13 +20,12 @@ import os
 import re
 import shutil
 import subprocess
-import threading
 import time
 from datetime import datetime
 
 from django.conf import settings
 from django.core.cache import cache
-from django.db import connection, connections
+from django.db import connection
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -148,6 +147,41 @@ def backups() -> list[dict]:
     return sorted(out, key=lambda b: b["at"], reverse=True)
 
 
+PARTIAL_RE = re.compile(r"^ikabot_hub_(\d{8})_(\d{4})\.sql\.gz\.partial$")
+
+
+def _partials() -> list[dict]:
+    if not os.path.isdir(BACKUP_DIR):
+        return []
+    out = []
+    for name in os.listdir(BACKUP_DIR):
+        match = PARTIAL_RE.match(name)
+        if match:
+            stamp = datetime.strptime(match.group(1) + match.group(2), "%Y%m%d%H%M")
+            out.append({"name": name, "size": os.path.getsize(os.path.join(BACKUP_DIR, name)),
+                        "at": timezone.make_aware(stamp, timezone.get_current_timezone())})
+    return sorted(out, key=lambda b: b["at"], reverse=True)
+
+
+def partial_backups() -> list[dict]:
+    """Backups cut in the middle (N-348): the .partial files left behind; none while a backup writes one."""
+    return [] if busy() else _partials()
+
+
+def remove_partial_backups() -> tuple[int, int] | None:
+    """Delete the incomplete backups, asked on the page; (files, bytes), or None while something runs.
+    The lock keeps a backup from starting (and writing a new .partial) while they are removed."""
+    if not cache.add(RUNNER_LOCK, "cleanup", 300):
+        return None
+    try:
+        files = _partials()
+        for item in files:
+            os.remove(os.path.join(BACKUP_DIR, item["name"]))
+        return len(files), sum(item["size"] for item in files)
+    finally:
+        cache.delete(RUNNER_LOCK)
+
+
 def backup_path(name: str) -> str | None:
     """The file of a backup by its name, only one of ours (no path from the page reaches the disk)."""
     if not BACKUP_RE.match(name or ""):
@@ -162,9 +196,12 @@ def busy() -> bool:
 
 # --- the work --------------------------------------------------------------------------------
 
-def _spawn(work) -> None:
-    """Run `work` off the request. Tests replace this to run it inline."""
-    threading.Thread(target=work, name="maintenance", daemon=True).start()
+def _launch(kind: str, run_id: str) -> None:
+    """Run the work in a process of its own (N-348: a thread died with the recycled web process).
+    Tests replace this to run it inline."""
+    from .background import launch
+
+    launch("maintenance", kind, run_id)
 
 
 def start(kind: str, *, reason: str = "manual") -> bool:
@@ -176,30 +213,36 @@ def start(kind: str, *, reason: str = "manual") -> bool:
     run = {"id": f"{kind}-{int(time.time())}", "kind": kind, "reason": reason, "status": "running",
            "started_at": timezone.now().isoformat(), "finished_at": None, "detail": "", "size": 0}
     _record(run)
-    caller = threading.get_ident()
-
-    def work():
-        try:
-            detail, size, status = (_backup() if kind == "backup" else _optimize())
-            run.update(status=status, detail=detail, size=size)
-        except Exception as exc:  # noqa: BLE001 - the run says it failed; nothing half done is kept
-            logger.exception("Maintenance %s failed", kind)
-            run.update(status="failed", detail=str(exc)[:300])
-        finally:
-            run["finished_at"] = timezone.now().isoformat()
-            try:
-                _record(run)
-            finally:
-                cache.delete(RUNNER_LOCK)
-                if threading.get_ident() != caller:
-                    connections.close_all()
-
     try:
-        _spawn(work)
+        _launch(kind, run["id"])
     except Exception:
+        run.update(status="failed", detail="Não foi possível iniciar no servidor.", finished_at=timezone.now().isoformat())
+        _record(run)
         cache.delete(RUNNER_LOCK)
         raise
     return True
+
+
+def execute(kind: str, run_id: str) -> dict:
+    """The work itself, in the process started by start(): it writes down how it ended and frees the lock."""
+    if kind not in ("backup", "optimize"):
+        raise ValueError(kind)
+    run = next((r for r in runs() if r.get("id") == run_id), None) or {
+        "id": run_id, "kind": kind, "reason": "manual", "status": "running",
+        "started_at": timezone.now().isoformat(), "finished_at": None, "detail": "", "size": 0}
+    try:
+        detail, size, status = (_backup() if kind == "backup" else _optimize())
+        run.update(status=status, detail=detail, size=size)
+    except Exception as exc:  # noqa: BLE001 - the run says it failed; nothing half done is kept
+        logger.exception("Maintenance %s failed", kind)
+        run.update(status="failed", detail=str(exc)[:300])
+    finally:
+        run["finished_at"] = timezone.now().isoformat()
+        try:
+            _record(run)
+        finally:
+            cache.delete(RUNNER_LOCK)
+    return run
 
 
 def _backup() -> tuple[str, int, str]:

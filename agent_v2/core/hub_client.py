@@ -4,6 +4,7 @@ import logging
 import time
 import json
 import platform
+from datetime import timedelta
 from typing import Any
 
 import requests
@@ -63,13 +64,27 @@ def _agent_image_identity() -> str:
 
 class HubSession(requests.Session):
     """A pooled connection the hub has just closed (idle keep-alive, a renewed worker) fails with
-    "Connection reset" when reused; a read is simply sent again, once. Writes are never repeated,
-    and a timeout is not a closed connection."""
+    "Connection reset" when reused; a read is simply sent again, once. A timeout is not a closed connection.
+
+    N-336: the hub renews each process after ~1000 requests (N-132) and the requests that process had accepted
+    but not started are dropped: the proxy answers 502 at once and the hub never ran them. A write answered
+    502/503 that fast is sent again once too (a log line failing that way ended ~40 jobs a day as errors).
+    A slow 502 or a 504 may mean the hub was still working on it, so a write is never repeated then."""
 
     _RETRY_METHODS = frozenset({"GET", "HEAD"})
     # the proxy in front of the hub answers these while the hub restarts or renews a process (N-136)
     _RETRY_STATUSES = frozenset({502, 503, 504})
+    _WRITE_RETRY_STATUSES = frozenset({502, 503})
+    _WRITE_RETRY_WITHIN_SECONDS = 5.0
     _RETRY_PAUSE_SECONDS = 2.0
+
+    @classmethod
+    def _dropped_unread(cls, response) -> bool:
+        """The proxy answered without the hub running the request: 502/503 within a few seconds."""
+        if response.status_code not in cls._WRITE_RETRY_STATUSES:
+            return False
+        elapsed = getattr(response, "elapsed", None)
+        return isinstance(elapsed, timedelta) and elapsed.total_seconds() < cls._WRITE_RETRY_WITHIN_SECONDS
 
     def request(self, method, url, *args, **kwargs):
         is_read = str(method).upper() in self._RETRY_METHODS
@@ -80,7 +95,7 @@ class HubSession(requests.Session):
                 raise
             logger.info("Hub connection dropped on %s %s; sending it again once", method, url.split("?")[0])
             return super().request(method, url, *args, **kwargs)
-        if is_read and response.status_code in self._RETRY_STATUSES:
+        if (is_read and response.status_code in self._RETRY_STATUSES) or (not is_read and self._dropped_unread(response)):
             logger.info("Hub answered %s on %s %s; sending it again once", response.status_code, method, url.split("?")[0])
             time.sleep(self._RETRY_PAUSE_SECONDS)
             return super().request(method, url, *args, **kwargs)
@@ -979,6 +994,58 @@ class HubClient:
         if source_job_id:
             body["source_job_id"] = source_job_id
         return self._post("/api/agent/market/interventions/request", body)
+
+    def get_public_market_terms(self, game_account_id: str) -> dict:
+        """N-350: {open, internal_open, max_price, min_gold} -- the account's general and internal market terms."""
+        return self._get(f"/api/agent/market/public-terms/{game_account_id}")
+
+    def allowed_public_offers(self, *, game_account_id: str, offers: list[dict]) -> list[int]:
+        """N-350: the offer cities that belong to no account registered in the hub."""
+        body = {"game_account_id": game_account_id,
+                "offers": [{"city_id": o.get("city_id"), "player_name": o.get("player_name", "")} for o in offers]}
+        return list(self._post("/api/agent/market/public-offers/allowed", body).get("allowed_city_ids") or [])
+
+    def public_offer_limits(self, *, game_account_id: str, offers: list[dict], resource_idx: int) -> dict:
+        """N-360: allowed_city_ids without the sellers set aside, and taken = {seller city: what is ours already}."""
+        body = {"game_account_id": game_account_id, "resource_idx": int(resource_idx),
+                "offers": [{"city_id": o.get("city_id"), "player_name": o.get("player_name", "")} for o in offers]}
+        return self._post("/api/agent/market/public-offers/allowed", body) or {}
+
+    def create_public_market_order(self, *, game_account_id: str, target_city_id: int, resource_idx: int,
+                                   amount_needed: int, amount_target: int, source_job_id: str | None,
+                                   purpose: str = "") -> dict:
+        """N-350: a construction plan asks to buy a resource for a city in the general market (N-354: a city of the same
+        Branch Office joins the open order; purpose = what asked for it)."""
+        return self._post("/api/agent/market/public-orders/create", {
+            "game_account_id": game_account_id, "target_city_id": target_city_id, "resource_idx": resource_idx,
+            "amount_needed": amount_needed, "amount_target": amount_target, "source_job_id": source_job_id,
+            "purpose": purpose,
+        })
+
+    def get_public_market_order(self, order_id: str) -> dict:
+        """N-354: {status, amount_target, amount_bought, amount_delivered, buyer_city_id, targets} of a general market
+        order (it grows when another city joins it)."""
+        return self._get(f"/api/agent/market/public-orders/{order_id}")
+
+    def public_market_purchase(self, order_id: str, data: dict) -> dict:
+        return self._post(f"/api/agent/market/public-orders/{order_id}/purchase", data)
+
+    def public_market_purchase_update(self, order_id: str, purchase_id: str, data: dict) -> dict:
+        return self._post(f"/api/agent/market/public-orders/{order_id}/purchases/{purchase_id}", data)
+
+    def public_market_order_finish(self, order_id: str, *, status: str, reason: str = "") -> dict:
+        return self._post(f"/api/agent/market/public-orders/{order_id}/finish", {"status": status, "reason": reason})
+
+    def surplus_sale_state(self, sale_id: str) -> dict:
+        """N-356: {status, amount_max, amount_sold, gold_target, gold_received, min_unit_price} of a surplus sale."""
+        return self._get(f"/api/agent/market/surplus-sales/{sale_id}")
+
+    def surplus_sale_record(self, sale_id: str, data: dict) -> dict:
+        """N-356: one buyer served {buyer_city_id, buyer_city, buyer_player, amount, unit_price, ships}."""
+        return self._post(f"/api/agent/market/surplus-sales/{sale_id}", data)
+
+    def surplus_sale_finish(self, sale_id: str, *, status: str, reason: str = "") -> dict:
+        return self._post(f"/api/agent/market/surplus-sales/{sale_id}/finish", {"status": status, "reason": reason})
 
     def save_bm_offer(
         self,

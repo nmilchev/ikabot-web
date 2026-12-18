@@ -8,9 +8,11 @@ populating the global registry in core.runner_registry.
 from runners import (  # noqa: F401
     base,
     auth,
+    alliance,
     resources,
     military,
     market,
+    market_public_buy,
     black_market,
     city,
     economy,
@@ -40,6 +42,7 @@ from runners import (  # noqa: F401
     demolish,
     market_scan,
     market_sell,
+    market_sell_surplus,
     combat_monitor,
     barbarians,
 )

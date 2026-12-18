@@ -127,6 +127,22 @@
     .gm-overlay { left: 16rem; }
     body.sidebar-collapsed .gm-overlay { left: 4rem; }
   }
+  /* N-337: login waiting — a solid band across the top of the card, above the card's own image and colours */
+  .game-card .gc-hold { margin: -1.5rem -1.5rem 1rem; border-radius: .75rem .75rem 0 0; background: #8a5a12; color: #fff8ea; position: relative; z-index: 3; }
+  .game-card .gc-hold-bar { display: flex; flex-wrap: wrap; align-items: center; column-gap: .6rem; row-gap: .15rem; width: 100%; padding: .45rem 1.5rem; font-size: 12px; text-align: left; color: inherit; border-radius: inherit; }
+  .game-card .gc-hold-bar span, .game-card .gc-hold-bar b { white-space: nowrap; }
+  .game-card .gc-hold-bar b { letter-spacing: .04em; font-size: 11px; }
+  .game-card .gc-hold-bar .sep { opacity: .55; }
+  .game-card .gc-hold-bar .more { margin-left: auto; font-size: 11px; opacity: .9; }
+  .game-card .gc-hold-body { background: var(--ik-paper); color: var(--ik-ink); border: 1px solid #c79a44; border-top: 0; padding: .75rem 1.5rem .85rem; display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .6rem; }
+  .game-card .gc-hold-tile { background: var(--ik-sand-light); border: 1px solid var(--ik-line); border-radius: .5rem; padding: .45rem .6rem; }
+  .game-card .gc-hold-tile .k { font-size: 10px; color: var(--ik-muted); }
+  .game-card .gc-hold-tile .v { font-size: 12px; font-weight: 600; }
+  .game-card .gc-hold-tile .v .bi { color: #a86f17; }
+  .game-card .gc-hold-note { grid-column: 1 / -1; font-size: 11px; color: var(--ik-muted); margin: 0; }
+  .game-card .gc-hold.rest { background: #3f5f7d; }
+  .game-card .gc-hold-bar .wake { margin-left: auto; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.35); border-radius: 9999px; padding: .1rem .6rem; font-size: 11px; font-weight: 600; color: inherit; }
+  .game-card .gc-hold-bar .wake:hover { background: rgba(255,255,255,.28); }
 </style>
 <template x-if="kpiModal">
   <div class="gm-overlay" @keydown.escape.window="kpiModal=null">
@@ -192,6 +208,37 @@
        data-server-label="{{ card.server_id|world }}"
        data-updated="{{ card.snapshot.updated_at|date:'c' }}"
        data-total-wine-hours="{{ card.total_wine_hours|default:'' }}">
+
+    {# N-337: the login of this account is waiting after a failure — a band of its own, above any card style #}
+    {% with hold=card.login_hold %}{% if hold %}
+    <div class="gc-hold" x-data="{ hold: false }" data-login-hold="{{ hold.code }}">
+      <button type="button" class="gc-hold-bar" @click.stop="hold = !hold" :aria-expanded="hold">
+        <i class="bi bi-hourglass-split"></i><b>LOGIN EM ESPERA</b><span>até {{ hold.until_text }}</span><span class="sep">&middot;</span><span>{{ hold.label }}</span>{% if hold.waiting_jobs %}<span class="sep">&middot;</span><span>{{ hold.waiting_jobs }} job{{ hold.waiting_jobs|pluralize }} aguardando</span>{% endif %}
+        <span class="more"><span x-text="hold ? 'Fechar' : 'Detalhes'">Detalhes</span> <i class="bi" :class="hold ? 'bi-chevron-up' : 'bi-chevron-down'"></i></span>
+      </button>
+      <div class="gc-hold-body" x-show="hold" x-cloak>
+        <div class="gc-hold-tile"><div class="k">Motivo</div><div class="v"><i class="bi {{ hold.icon }}"></i> {{ hold.label }}</div></div>
+        <div class="gc-hold-tile"><div class="k">Desde</div><div class="v">{{ hold.since_text }} &middot; {{ hold.failures }}ª falha</div></div>
+        <div class="gc-hold-tile"><div class="k">Se falhar de novo</div><div class="v">espera {{ hold.next_wait }}</div></div>
+        <div class="gc-hold-tile"><div class="k">Jobs da conta</div><div class="v">{{ hold.waiting_jobs }} aguardando</div></div>
+        <p class="gc-hold-note">Depois de uma falha no login, o hub espera antes de tentar de novo. A espera cresce a cada falha seguida e acaba sozinha.</p>
+      </div>
+    </div>
+    {% endif %}{% endwith %}
+
+    {# N-361: a sub-account resting -- no login, its jobs wait; only this button ends it early #}
+    {% with rest=card.rest %}{% if rest and rest.resting %}
+    <div class="gc-hold rest" x-data="{ gone: false }" x-show="!gone" data-rest>
+      <div class="gc-hold-bar">
+        <i class="bi bi-moon-stars"></i><b>DESCANSANDO</b><span>até {{ rest.until_text }}</span>{% if rest.since_text %}<span class="sep">&middot;</span><span>desde {{ rest.since_text }}</span>{% endif %}
+        <button type="button" class="wake" @click.stop
+                hx-post="{% url 'game:rest-wake' %}" hx-vals='{"game_account_id": "{{ card.game_account_id }}"}' hx-swap="none"
+                @htmx:after-request="if (event.detail.successful) gone = true">
+          <i class="bi bi-sunrise"></i> Acordar agora
+        </button>
+      </div>
+    </div>
+    {% endif %}{% endwith %}
 
     {# ── Header (clickable to collapse) ── #}
     <div class="gc-head flex flex-wrap items-center justify-between gap-3 cursor-pointer select-none"
@@ -569,6 +616,10 @@
                     construction_label: '{{ resource.construction_label|default:""|escapejs }}',
                     construction_plan_remaining: {{ resource.construction_plan_remaining|default:0 }},
                     construction_en_route: {{ resource.construction_en_route|default:0 }},
+                    workshop_reserved_local: {{ resource.workshop_reserved_local|default:0 }},
+                    workshop_en_route: {{ resource.workshop_en_route|default:0 }},
+                    workshop_reserved_shortfall: {{ resource.workshop_reserved_shortfall|default:0 }},
+                    workshop_label: '{{ resource.workshop_label|default:""|escapejs }}',
                     in_transit_total: {{ resource.in_transit_total|default:0 }},
                     in_transit_routes: {{ resource.in_transit_routes|default:'[]'|safe }}
                   })"
@@ -691,6 +742,30 @@
                 <td colspan="2" class="pt-0.5 text-left text-[10px]" style="color:#7a4b17;"><i class="bi bi-hammer"></i> <span x-text="tt.construction_label"></span></td>
               </tr>
             </template>
+            {# N-347: crystal the Workshop job holds for its next improvement #}
+            <template x-if="tt.workshop_reserved_local > 0">
+              <tr>
+                <td class="py-0.5 pr-2 text-left whitespace-nowrap" style="color:#5a4a2a;">Reservado p/ Oficina:</td>
+                <td class="py-0.5 text-right font-mono font-bold" style="color:#7a4b17;" x-text="new Intl.NumberFormat('pt-BR').format(tt.workshop_reserved_local)"></td>
+              </tr>
+            </template>
+            <template x-if="tt.workshop_en_route > 0">
+              <tr>
+                <td class="py-0.5 pr-2 text-left whitespace-nowrap" style="color:#5a4a2a;">A caminho p/ Oficina:</td>
+                <td class="py-0.5 text-right font-mono font-bold" style="color:#2d8a4a;" x-text="new Intl.NumberFormat('pt-BR').format(tt.workshop_en_route)"></td>
+              </tr>
+            </template>
+            <template x-if="tt.workshop_reserved_shortfall > 0">
+              <tr>
+                <td class="py-0.5 pr-2 text-left whitespace-nowrap" style="color:#5a4a2a;">Falta p/ Oficina:</td>
+                <td class="py-0.5 text-right font-mono font-bold" style="color:#a33;" x-text="new Intl.NumberFormat('pt-BR').format(tt.workshop_reserved_shortfall)"></td>
+              </tr>
+            </template>
+            <template x-if="tt.workshop_label">
+              <tr>
+                <td colspan="2" class="pt-0.5 text-left text-[10px]" style="color:#7a4b17;"><i class="bi bi-tools"></i> <span x-text="tt.workshop_label"></span></td>
+              </tr>
+            </template>
             <template x-if="tt.construction_plan_remaining > 0">
               <tr>
                 <td class="py-0.5 pr-2 text-left whitespace-nowrap" style="color:#8a7a60;">Restante do plano:</td>
@@ -761,6 +836,7 @@
 
     {# Production tab removed — finance/production info is in header tooltips and city tooltips #}
 
+    {% with "uc-"|add:card.game_account_id as uc_id %}{{ card.unit_cards|json_script:uc_id }}{% endwith %}
     {# ══ TAB: Military ══ #}
     {# N-329: under each count, what trains (+), arrives (↘) and leaves (↗); the hover card lists each order and move with its clock #}
     <div x-show="tab==='military'" x-transition
@@ -875,7 +951,7 @@
                 <tr>
                   <th class="l">Cidade</th>
                   {% for unit in card.troop_columns %}
-                  <th title="{{ unit.name|unit_name }}">{% with icon=unit.name|unit_icon %}<img src="{% static icon %}" alt="{{ unit.name|unit_name }}" loading="lazy">{% endwith %}</th>
+                  <th class="gm-unit" title="{{ unit.name|unit_name }}" @mouseenter="$dispatch('unit-card', { ga: '{{ card.game_account_id }}', name: '{{ unit.name|escapejs }}', el: $el })" @mouseleave="$dispatch('unit-card-hide')">{% with icon=unit.name|unit_icon %}<img src="{% static icon %}" alt="{{ unit.name|unit_name }}" loading="lazy">{% endwith %}</th>
                   {% endfor %}
                   <th class="t">Total</th>
                 </tr>
@@ -924,7 +1000,7 @@
                 <tr>
                   <th class="l">Cidade</th>
                   {% for unit in card.fleet_columns %}
-                  <th title="{{ unit.name|unit_name }}">{% with icon=unit.name|unit_icon %}<img src="{% static icon %}" alt="{{ unit.name|unit_name }}" loading="lazy">{% endwith %}</th>
+                  <th class="gm-unit" title="{{ unit.name|unit_name }}" @mouseenter="$dispatch('unit-card', { ga: '{{ card.game_account_id }}', name: '{{ unit.name|escapejs }}', el: $el })" @mouseleave="$dispatch('unit-card-hide')">{% with icon=unit.name|unit_icon %}<img src="{% static icon %}" alt="{{ unit.name|unit_name }}" loading="lazy">{% endwith %}</th>
                   {% endfor %}
                   <th class="t">Total</th>
                 </tr>
@@ -1234,6 +1310,68 @@
     };
   }
 </script>
+{% comment %}N-347: the unit card — the unit's data and what the Workshop did to it; shows while the mouse is on a unit picture{% endcomment %}
+<div x-data="{ u: null, x: 0, y: 0,
+       openFor(d) { const el = document.getElementById('uc-' + d.ga); const all = el ? JSON.parse(el.textContent) : {}; this.u = all[d.name] || null;
+         if (!this.u || !d.el) return; const r = d.el.getBoundingClientRect(); const w = 250;
+         this.x = Math.max(8, Math.min(r.left + r.width / 2 - w / 2, window.innerWidth - w - 8));
+         this.$nextTick(() => { const h = this.$refs.box ? this.$refs.box.offsetHeight : 0; this.y = (r.bottom + 6 + h <= window.innerHeight) ? r.bottom + 6 : (r.top - 6 - h >= 8 ? r.top - 6 - h : Math.max(8, window.innerHeight - h - 8)); }); },
+       n(v) { return new Intl.NumberFormat('pt-BR').format(v || 0); } }"
+     @unit-card.window="openFor($event.detail)" @unit-card-hide.window="u = null" @scroll.window="u = null">
+  <template x-if="u">
+    <div x-ref="box" class="gm-uc pointer-events-none fixed z-50 rounded border-2 p-2.5 text-xs shadow-lg" :style="`left:${x}px;top:${y}px;width:250px;`">
+      <div class="flex items-center gap-2 mb-1.5">
+        <img :src="u.icon" alt="" class="gm-uc-pic">
+        <div class="min-w-0"><div class="gm-uc-name"><span x-text="u.name"></span><span x-show="u.levels" class="gm-uc-up" x-text="' (' + u.levels + ')'"></span></div><div class="gm-uc-type" x-text="u.type"></div></div>
+      </div>
+      <table class="w-full" style="border-collapse: collapse;">
+        <template x-for="st in u.stats" :key="st.k">
+          <tr>
+            <td class="py-0.5 pr-2 text-left whitespace-nowrap gm-uc-l" x-text="st.k + ':'"></td>
+            <td class="py-0.5 text-right font-mono font-bold gm-uc-v"><span x-text="typeof st.v === 'number' ? n(st.v) : st.v"></span><span x-show="st.up" class="gm-uc-up" x-text="' (+' + n(st.up) + ')'"></span></td>
+          </tr>
+        </template>
+      </table>
+      <template x-for="w in u.weapons" :key="w.name">
+        <div class="gm-uc-wp">
+          <span class="gm-uc-wimg"><img x-show="w.img" :src="w.img" alt=""></span>
+          <div class="min-w-0 flex-1">
+            <div class="font-bold" x-text="w.name"></div>
+            <div class="flex justify-between gap-2"><span class="gm-uc-l">Dano:</span><span class="font-mono font-bold"><span x-text="n(w.damage)"></span><span x-show="w.up" class="gm-uc-up" x-text="' (+' + n(w.up) + ')'"></span></span></div>
+            <div class="flex items-center justify-between gap-2"><span class="gm-uc-l">Precisão:</span><span class="flex items-center gap-1.5"><span class="gm-uc-bar"><i :style="`width:${w.precision}%`"></i></span><span class="font-mono font-bold" x-text="w.precision + '%'"></span></span></div>
+            <div x-show="w.ammo" class="flex justify-between gap-2"><span class="gm-uc-l">Munições:</span><span class="font-mono font-bold" x-text="w.ammo"></span></div>
+          </div>
+        </div>
+      </template>
+    </div>
+  </template>
+</div>
+<style>
+  .gm-tbl th.gm-unit { cursor: help; }
+  .gm-tbl th.gm-unit:hover img { transform: scale(1.12); }
+  .gm-stat-ic.gm-unit { cursor: help; }
+  .gm-uc { border-color: #b8976a; background: #f5e6c8; color: #3a2a0a; font-family: Arial, sans-serif; }
+  .gm-uc-pic { width: 34px; height: 34px; object-fit: contain; display: inline-block; }
+  .gm-uc-name { font-weight: 700; font-size: 12px; line-height: 1.2; }
+  .gm-uc-type { font-size: 10px; color: #5a4a2a; }
+  .gm-uc-l { color: #5a4a2a; }
+  .gm-uc-v { color: #3a2a0a; }
+  .gm-uc-up { color: #2d6e2d; font-weight: 600; }
+  .gm-uc-wp { display: flex; gap: 6px; margin-top: 5px; padding-top: 5px; border-top: 1px solid #d4b98a; }
+  .gm-uc-wimg { width: 34px; flex: none; }
+  .gm-uc-wimg img { width: 34px; height: 23px; object-fit: contain; display: inline-block; border: 1px solid #b8976a; }
+  .gm-uc-bar { width: 70px; height: 7px; background: #fff; border: 1px solid #8a7350; display: inline-block; }
+  .gm-uc-bar i { display: block; height: 100%; background: #e2403a; }
+  .gm-uc-sec { display: flex; align-items: center; gap: 4px; margin: 6px 0 3px; padding-top: 5px; border-top: 1px solid #d4b98a; font-weight: 700; color: #3a2a0a; }
+  .gm-uc-sec img { width: 16px; height: 16px; object-fit: contain; display: inline-block; }
+  .gm-uc-when { margin-left: auto; font-weight: 400; font-size: 10px; color: #7a6a4a; }
+  .gm-uc-br { padding: 2px 0; }
+  .gm-uc-blk { font-size: 10px; font-weight: 700; color: #a33; }
+  .gm-uc-cost { display: flex; align-items: center; gap: 8px; font-size: 11px; font-family: ui-monospace, monospace; }
+  .gm-uc-cost > span { display: inline-flex; align-items: center; gap: 2px; }
+  .gm-uc-cost img { width: 13px; height: 13px; object-fit: contain; display: inline-block; }
+  .gm-uc-max { font-size: 10px; color: #2d6e2d; font-weight: 600; }
+</style>
 {% endblock %}
 
 {% block extra_js %}

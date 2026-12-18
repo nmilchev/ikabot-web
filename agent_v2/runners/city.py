@@ -14,7 +14,9 @@ from core.runner_registry import register_runner
 from game_client.constants import GAME_AJAX_HEADERS
 from runners.base import BaseRunner, RunnerResult
 from sessions.game_session_service import LoginCooldownActive
-from services.resource_transport import estimate_incoming_transport_wait_seconds, change_current_city, split_shipment
+from services.resource_transport import (
+    account_ship_capacity, estimate_incoming_transport_wait_seconds, change_current_city, split_shipment,
+)
 from services.resource_transport import incoming_cargo_to_city
 from services.island_donation import extract_city_data
 from services.gold_income import net_gold_income
@@ -52,12 +54,12 @@ SINGLE_INSTANCE_BUILDINGS = {
 }
 MIN_RECHECK_SECONDS = 5 * 60
 TRANSPORT_RECHECK_SECONDS = 30 * 60
+# N-350: an order to buy from other players (Mercado geral) is at least this much
+PUBLIC_MARKET_MIN_ORDER = 5_000
 UNCONFIRMED_MAX_WAIT_SECONDS = 6 * 60 * 60  # N-220: longest pause after the game ignores a build
 FINISH_BUFFER_SECONDS = 2 * 60
 # N-309: a plan holds, in each city, the next two levels it will build — the same two it brings resources for
 RESERVATION_WINDOW_LEVELS = 2
-# N-312: merchant ships carry 500 each
-MERCHANT_SHIP_CAPACITY = 500
 # N-317: a shipment counts for a level when it arrives before the level can start; a level short of something can
 # start, at the earliest, when a merchant ship sent now arrives (plus this tolerance)
 ARRIVAL_TOLERANCE_SECONDS = 10 * 60
@@ -486,7 +488,21 @@ def _confirm_building_state(
     raise RuntimeError(detail)
 
 
+# N-339: the slot that only opens with the Bureaucracy research — sampled and filled last
+BUREAUCRACY_POSITION = 13
+
+
+def _locked_positions(city: dict[str, Any] | None) -> set[int]:
+    """N-339: empty slots the game offered nothing on while another slot of the same kind did (research missing)."""
+    return {_to_int(pos, -1) for pos in ((city or {}).get("locked_positions") or [])} - {-1}
+
+
+def _slot_order(position: int) -> tuple[int, int]:
+    return (1 if position == BUREAUCRACY_POSITION else 0, position)
+
+
 def _find_empty_position(city: dict[str, Any], *, allowed_types: set[str] | None = None) -> int | None:
+    locked = _locked_positions(city)
     empties: list[int] = []
     for item in city.get("buildings") or []:
         if str(item.get("building") or "").strip() == "empty":
@@ -494,8 +510,8 @@ def _find_empty_position(city: dict[str, Any], *, allowed_types: set[str] | None
             if allowed_types and slot_type and slot_type not in allowed_types:
                 continue
             empties.append(_to_int(item.get("position"), -1))
-    empties = [pos for pos in empties if pos >= 0]
-    return min(empties) if empties else None
+    empties = [pos for pos in empties if pos >= 0 and pos not in locked]
+    return min(empties, key=_slot_order) if empties else None
 
 
 def _snapshot_time(raw: Any) -> datetime | None:
@@ -761,6 +777,104 @@ def _parse_building_options_html(html: str, slot_type: str) -> list[dict[str, An
     return out
 
 
+def _fetch_build_options(client, city_id: str, position: int, slot_type: str) -> list[dict[str, Any]]:
+    """N-339: what the game offers on one empty slot (its buildingGround screen)."""
+    params = {
+        "view": "buildingGround",
+        "cityId": city_id,
+        "position": str(position),
+        "backgroundView": "city",
+        "currentCityId": city_id,
+        "actionRequest": client._action_request,
+        "ajax": "1",
+    }
+    resp = client._request("POST", client._server_url, data=params, headers=GAME_AJAX_HEADERS)
+    try:
+        html = resp.json()[1][1][1]
+    except Exception:
+        html = ""
+    return _parse_building_options_html(html, slot_type) if html else []
+
+
+SAMPLE_TRIES_PER_TYPE = 3
+
+
+def _sample_build_options(client, city_id: str, free_slots: list[dict[str, Any]]):
+    """N-339: per slot kind, read slots until one offers buildings (the Bureaucracy slot last, up to 3 tries);
+    an empty Bureaucracy slot is read once more so the research state is known.
+    Returns (options, {position: (slot_type, offered_count)})."""
+    by_type: dict[str, list[int]] = {}
+    for item in free_slots:
+        slot_type = str(item.get("type") or "").strip()
+        position = _to_int(item.get("position"), -1)
+        if slot_type and position >= 0:
+            by_type.setdefault(slot_type, []).append(position)
+    options: list[dict[str, Any]] = []
+    probe: dict[int, tuple[str, int]] = {}
+    for slot_type, positions in by_type.items():
+        for position in sorted(positions, key=_slot_order)[:SAMPLE_TRIES_PER_TYPE]:
+            found = _fetch_build_options(client, city_id, position, slot_type)
+            probe[position] = (slot_type, len(found))
+            if found:
+                options.extend(found)
+                break
+        if BUREAUCRACY_POSITION in positions and BUREAUCRACY_POSITION not in probe and len(positions) > 1:
+            probe[BUREAUCRACY_POSITION] = (slot_type, len(_fetch_build_options(client, city_id, BUREAUCRACY_POSITION, slot_type)))
+    return options, probe
+
+
+def _locked_from_probe(probe: dict[int, tuple[str, int]]) -> set[int]:
+    """A slot that offered nothing counts as locked only when another slot of the same kind offered something
+    (if none offered anything, every building of that kind may simply be built already)."""
+    offering_types = {slot_type for slot_type, count in probe.values() if count}
+    return {position for position, (slot_type, count) in probe.items() if not count and slot_type in offering_types}
+
+
+def _bureaucracy_state(city: dict[str, Any], probe: dict[int, tuple[str, int]], locked: set[int]) -> bool | None:
+    """True/False when the city shows whether the Bureaucracy research is done; None when it cannot tell."""
+    for item in city.get("buildings") or []:
+        if _to_int(item.get("position"), -1) == BUREAUCRACY_POSITION:
+            if str(item.get("building") or "").strip() not in ("", "empty"):
+                return True
+            break
+    if BUREAUCRACY_POSITION in locked:
+        return False
+    if probe.get(BUREAUCRACY_POSITION, ("", 0))[1]:
+        return True
+    return None
+
+
+def _apply_account_bureaucracy(cities: list[dict[str, Any]]) -> None:
+    """N-339: research is account-wide — a city that could not tell takes what another city showed.
+    Without the research, an empty Bureaucracy slot is locked everywhere (its options are dropped too)."""
+    states = [city.get("bureaucracy_researched") for city in cities if city.get("bureaucracy_researched") is not None]
+    if not states:
+        return
+    researched = any(states)
+    for city in cities:
+        if city.get("bureaucracy_researched") is None:
+            city["bureaucracy_researched"] = researched
+        locked = set(_locked_positions(city))
+        if researched:
+            locked.discard(BUREAUCRACY_POSITION)
+        elif any(_to_int(item.get("position"), -1) == BUREAUCRACY_POSITION and str(item.get("building") or "").strip() == "empty"
+                 for item in city.get("buildings") or []):
+            locked.add(BUREAUCRACY_POSITION)
+        city["locked_positions"] = sorted(locked)
+        if locked and city.get("available_build_options"):
+            city["available_build_options"] = _drop_locked_positions(city["available_build_options"], locked)
+
+
+def _drop_locked_positions(options: list[dict[str, Any]], locked: set[int]) -> list[dict[str, Any]]:
+    kept = []
+    for option in options:
+        positions = [pos for pos in option.get("available_positions") or [] if _to_int(pos, -1) not in locked]
+        if not positions:
+            continue
+        kept.append({**option, "available_positions": positions, "preferred_position": min(positions, key=_slot_order)})
+    return kept
+
+
 def _merge_build_options_for_city(city: dict[str, Any], raw_options: list[dict[str, Any]]) -> list[dict[str, Any]]:
     free_slots_by_type: dict[str, list[int]] = {}
     for item in city.get("buildings") or []:
@@ -778,7 +892,8 @@ def _merge_build_options_for_city(city: dict[str, Any], raw_options: list[dict[s
         slot_type = str(option.get("slot_type") or "").strip()
         if not building_id or not slot_type:
             continue
-        positions = sorted(pos for pos in free_slots_by_type.get(slot_type, []) if pos >= 0)
+        locked = _locked_positions(city)                                  # N-339
+        positions = sorted(pos for pos in free_slots_by_type.get(slot_type, []) if pos >= 0 and pos not in locked)
         if not positions:
             continue
         if building_id not in grouped:
@@ -796,7 +911,7 @@ def _merge_build_options_for_city(city: dict[str, Any], raw_options: list[dict[s
         if slot_type not in entry["slot_types"]:
             entry["slot_types"].append(slot_type)
         entry["available_positions"] = sorted(set(entry["available_positions"] + positions))
-        entry["preferred_position"] = min(entry["available_positions"]) if entry["available_positions"] else 0
+        entry["preferred_position"] = min(entry["available_positions"], key=_slot_order) if entry["available_positions"] else 0
         entry["researched"] = bool(entry.get("researched", True) and option.get("researched", True))
         if not entry["researched"] and not entry.get("locked_reason"):
             entry["locked_reason"] = str(option.get("locked_reason") or "research")
@@ -902,36 +1017,12 @@ class BuildingsSyncRunner(_CityActionMixin, BaseRunner):
                     continue
 
                 free_slots = [item for item in (city.get("buildings") or []) if str(item.get("building") or "").strip() == "empty"]
-                slot_types = []
-                for item in free_slots:
-                    slot_type = str(item.get("type") or "").strip()
-                    if slot_type and slot_type not in slot_types:
-                        slot_types.append(slot_type)
-
-                raw_options: list[dict[str, Any]] = []
-                for slot_type in slot_types:
-                    sample_slot = next((slot for slot in free_slots if str(slot.get("type") or "").strip() == slot_type), None)
-                    if sample_slot is None:
-                        continue
-                    params = {
-                        "view": "buildingGround",
-                        "cityId": city_id,
-                        "position": str(_to_int(sample_slot.get("position"), 0)),
-                        "backgroundView": "city",
-                        "currentCityId": city_id,
-                        "actionRequest": client._action_request,
-                        "ajax": "1",
-                    }
-                    resp = client._request("POST", client._server_url, data=params, headers=GAME_AJAX_HEADERS)
-                    payload = resp.json()
-                    html = ""
-                    try:
-                        html = payload[1][1][1]
-                    except Exception:
-                        html = ""
-                    if not html:
-                        continue
-                    raw_options.extend(_parse_building_options_html(html, slot_type))
+                raw_options, probe = _sample_build_options(client, city_id, free_slots)
+                locked = _locked_from_probe(probe)
+                city_copy["locked_positions"] = sorted(locked)
+                city_copy["bureaucracy_researched"] = _bureaucracy_state(city, probe, locked)
+                for position in sorted(locked):
+                    self.log(jid, "info", f"{_city_name(city_copy)}: espaço {position} sem opções de construção (trancado por pesquisa)")
 
                 city_copy["available_build_options"] = _merge_build_options_for_city(city_copy, raw_options)
                 city_copy["build_options_synced_at"] = synced_at
@@ -942,6 +1033,7 @@ class BuildingsSyncRunner(_CityActionMixin, BaseRunner):
                     f"Edificios sincronizados: {_city_name(city_copy)} | {len(city_copy['available_build_options'])} opcoes",
                 )
 
+            _apply_account_bureaucracy(synced_cities)                     # N-339
             base_snapshot = dict(snapshot.get("base_snapshot") or {})
             base_snapshot["buildings_sync"] = {
                 "synced_at": synced_at,
@@ -1018,6 +1110,7 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
     """Execute a multi-step construction plan one level at a time."""
 
     def execute(self, job: dict[str, Any]) -> RunnerResult:
+        self._public_market = None
         jid = job["job_id"]
         ga_id = job.get("game_account_id")
         inputs = job.get("inputs") or {}
@@ -1637,7 +1730,8 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                             if len(_alt_positions) >= 5:
                                 break
                             _p = _to_int(_item.get("position"), -1)
-                            if _p >= 0 and _p != empty_position and str(_item.get("building") or "").strip() == "empty":
+                            if (_p >= 0 and _p != empty_position and _p not in _locked_positions(city)
+                                    and str(_item.get("building") or "").strip() == "empty"):
                                 _st = str(_item.get("type") or "").strip()
                                 if not allowed_types or not _st or _st in allowed_types:
                                     _alt_positions.append(_p)
@@ -2829,7 +2923,9 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                 try:
                     ga_id = job.get("game_account_id")
                     if ga_id:
-                        market_eta, extra_inputs, market_reason = self._try_cover_with_internal_market(
+                        terms = self._public_market_state(job)["terms"]
+                        internal_closed = terms.get("open") and not terms.get("internal_open", True)
+                        market_eta, extra_inputs, market_reason = (None, None, None) if internal_closed else self._try_cover_with_internal_market(
                             jid=jid,
                             ga_id=str(ga_id),
                             target_city=city,
@@ -2841,6 +2937,13 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                         if market_eta is not None:
                             self._last_missing_skip_reason = None
                             return max(market_eta, TRANSPORT_RECHECK_SECONDS), False, extra_inputs, False
+                        # N-350: nothing from the hub's accounts -- buy from other players, within the plan's limits
+                        public_eta, public_inputs = self._try_cover_with_public_market(
+                            job=job, cities=cities, target_city=city, pending=pending, missing=missing,
+                        )
+                        if public_eta is not None:
+                            self._last_missing_skip_reason = None
+                            return max(public_eta, MIN_RECHECK_SECONDS), False, public_inputs, False
                         if market_reason == "buyer_below_min_gold":
                             gold_wait = self._estimate_market_gold_wait_seconds(base_snapshot=base_snapshot, detail=extra_inputs or {})
                             if gold_wait:
@@ -3134,6 +3237,80 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
             f"Mercado interno solicitado para {pending['city_name']}; aguardando compra e possivel redistribuicao",
         )
         return TRANSPORT_RECHECK_SECONDS, {"last_market_order_requested_at": int(time.time())}, None
+
+    def _public_market_state(self, job: dict[str, Any]) -> dict[str, Any]:
+        """N-350: the account's general and internal market terms, asked once per cycle (an old hub: {})."""
+        state = getattr(self, "_public_market", None)
+        if state is None:
+            try:
+                terms = self.hub.get_public_market_terms(str(job.get("game_account_id") or "")) or {}
+            except Exception as exc:
+                logger.debug("[%s] general market terms not read: %s", job.get("job_id"), exc)
+                terms = {}
+            state = self._public_market = {"terms": terms}
+        return state
+
+    def _try_cover_with_public_market(
+        self,
+        *,
+        job: dict[str, Any],
+        cities: list[dict[str, Any]],
+        target_city: dict[str, Any],
+        pending: dict[str, Any],
+        missing: dict[str, int],
+    ) -> tuple[int | None, dict[str, Any] | None]:
+        """N-350 Mercado geral, for an account open to it on the market page: ask the hub for an order per missing
+        resource -- what the level lacks, up to what the next two levels lack, at least 5.000, never more than the
+        warehouse holds. The purchase job (812) buys it in as many trips as the free ships need.
+        Returns (seconds to wait, inputs) while an order is open, or (None, None)."""
+        jid = job["job_id"]
+        if not self._public_market_state(job)["terms"].get("open"):
+            return None, None
+        name = str(pending.get("city_name") or _city_name(target_city))
+        city_id = _to_int(target_city.get("id"), 0)
+        next_level = _to_int(pending.get("next_level"), 1)
+        rows = sorted(pending.get("level_rows") or [], key=lambda r: _to_int(r.get("level"), 0))
+        following = [r for r in rows if _to_int(r.get("level"), 0) > next_level]
+        costs_after = self._normalize_costs((following[0].get("costs") or {}) if following else {})
+        stock = _city_stock(target_city)
+        capacity = max(0, _to_int(target_city.get("warehouse_capacity"), 0))
+        labels = {"wood": "madeira", "wine": "vinho", "marble": "marmore", "glas": "cristal", "sulfur": "enxofre"}
+        reasons = {"closed": "conta fechada para o mercado geral", "no_branch_office": "conta sem Posto Comercial",
+                   "cooldown": "compra parada ha pouco", "invalid": "pedido invalido"}
+        waiting: list[str] = []
+        for key in RESOURCE_KEYS:
+            need = _to_int(missing.get(key), 0)
+            if need <= 0:
+                continue
+            target = max(need + max(0, costs_after.get(key, 0)), PUBLIC_MARKET_MIN_ORDER)
+            if capacity:
+                target = max(need, min(target, capacity - _to_int(stock.get(key), 0)))
+            try:
+                order = self.hub.create_public_market_order(
+                    game_account_id=str(job.get("game_account_id") or ""), target_city_id=city_id,
+                    resource_idx=self._RESOURCE_KEY_TO_IDX[key], amount_needed=need, amount_target=target,
+                    source_job_id=jid, purpose=f"{pending.get('building_name') or ''} Lv {next_level}".strip(),
+                ) or {}
+            except Exception as exc:
+                self.log(jid, "warn", f"[{name}] Mercado geral: pedido de {labels[key]} nao feito ({exc})")
+                continue
+            if order.get("ok"):
+                if order.get("created"):
+                    waiting.append(f"{labels[key]} {target:,}".replace(",", "."))
+                elif order.get("joined"):
+                    waiting.append(f"{labels[key]} (junto da compra que ja esta em andamento)")
+                else:
+                    waiting.append(f"{labels[key]} (em andamento)")
+            else:
+                error = str(order.get("error") or "")
+                detail = str(order.get("detail") or "")
+                self.log(jid, "info", f"[{name}] Mercado geral sem compra de {labels[key]}: "
+                         f"{reasons.get(error, error or 'recusado')}" + (f" ({detail})" if detail else ""))
+        if not waiting:
+            return None, None
+        self.log(jid, "info", f"[{name}] Mercado geral: comprando {', '.join(waiting)} para {pending.get('building_name')} "
+                 f"Lv {next_level}; o plano espera a carga")
+        return TRANSPORT_RECHECK_SECONDS, {"last_public_market_order_at": int(time.time())}
 
     MAX_TRANSPORT_DONORS = 3
 
@@ -3531,10 +3708,11 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         snap = self._get_snapshot(job_id, str(game_account_id or "")) if game_account_id and hasattr(self, "_get_snapshot") else None
         base_snap = (snap or {}).get("base_snapshot") or {}
         free_freighters = int(base_snap.get("free_freighters") or 0)
+        merchant_cap, freighter_cap = account_ship_capacity(base_snap)   # N-347: with the Workshop's cargo levels
         freighter_threshold = max(0, _to_int(freighter_threshold, 30000))
         if getattr(self, "_merchants_left", None) is None:
             self._merchants_left = max(0, _to_int(base_snap.get("free_transporters"), 0))
-        room = self._merchants_left * MERCHANT_SHIP_CAPACITY
+        room = self._merchants_left * merchant_cap
 
         merchant_cargo = {field: 0 for field in fields}
         freighter_cargo = {field: 0 for field in fields}
@@ -3565,7 +3743,8 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         jobs: list[tuple[dict[str, int], bool]] = []
         if any(freighter_cargo.values()):
             cargo = {field: amount for field, amount in freighter_cargo.items() if amount > 0}
-            for chunk, use_freighters in split_shipment(cargo, threshold=freighter_threshold, free_freighters=free_freighters) or [(cargo, False)]:
+            for chunk, use_freighters in split_shipment(cargo, threshold=freighter_threshold, free_freighters=free_freighters,
+                                                       freighter_capacity=freighter_cap) or [(cargo, False)]:
                 if use_freighters:
                     jobs.append((dict(chunk), True))
                 else:                     # under the freighter threshold: merchant ship
@@ -3574,7 +3753,7 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         merchant_cargo = {field: amount for field, amount in merchant_cargo.items() if amount > 0}
         if merchant_cargo:
             jobs.insert(0, (merchant_cargo, False))
-            used = -(-sum(merchant_cargo.values()) // MERCHANT_SHIP_CAPACITY)
+            used = -(-sum(merchant_cargo.values()) // merchant_cap)
             self._merchants_left = max(0, self._merchants_left - used)
 
         target_key = str(target_city.get("id") or "")

@@ -30,10 +30,11 @@ def nav_context(request):
                 {"name": "Ações do Jogo", "url": "/game/actions/", "icon": "bi-controller"},
                 {"name": "Construções", "url": "/game/construction/", "icon": "bi-building"},
                 {"name": "Templos e Fé", "url": "/game/temples/", "icon": "bi-stars"},
-                {"name": "Mercado Interno", "url": "/market/", "icon": "bi-shop"},
+                {"name": "Mercado", "url": "/market/", "icon": "bi-shop"},
                 {"name": "Mercado Negro", "url": "/market/black-market/", "icon": "bi-shield-exclamation"},
                 {"name": "Banco de Generais", "url": "/generais/", "icon": "bi-shield-fill-check"},
                 {"name": "Diplomacia", "url": "/diplomacy/", "icon": "bi-envelope"},
+                {"name": "Aliança", "url": "/game/alianca/", "icon": "bi-shield-lock"},
                 {"name": "Espionagem", "url": "/espionage/", "icon": "bi-binoculars"},
                 *([{"name": "Pirataria", "url": "/pirataria/", "icon": "bi-flag"}] if settings.PIRACY_PLAN_PAGE else []),   # N-292
                 {"name": "Combates", "url": "/combat/", "icon": "bi-shield-shaded"},

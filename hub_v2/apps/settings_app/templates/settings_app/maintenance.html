@@ -65,6 +65,17 @@
         {% empty %}<tr><td colspan="3" class="text-muted">Nenhum</td></tr>{% endfor %}
         </tbody>
       </table></div>
+      {% if partials %}
+      <div class="mt-4 p-3" style="border:1px solid var(--ik-line);border-radius:.5rem;">
+        <div class="flex items-center justify-between gap-3 flex-wrap">
+          <div class="text-sm"><i class="bi bi-exclamation-triangle" style="color:#b0803a;"></i> <b>{{ partials|length }} incompleto{{ partials|length|pluralize }}</b> · {{ partials_size|filesizeformat }}</div>
+          <form method="post" hx-boost="false" onsubmit="return confirm('Apagar {{ partials|length }} backup{{ partials|length|pluralize }} incompleto{{ partials|length|pluralize }} ({{ partials_size|filesizeformat }})? Não dá para desfazer.');">{% csrf_token %}<input type="hidden" name="action" value="remove_partials">
+            <button class="btn btn-danger btn-sm" {% if busy %}disabled{% endif %}><i class="bi bi-trash"></i> Apagar incompletos</button>
+          </form>
+        </div>
+        <div class="text-xs text-muted mt-2">{% for p in partials %}{{ p.at|date:"d/m H:i" }} · {{ p.size|filesizeformat }}{% if not forloop.last %} — {% endif %}{% endfor %}</div>
+      </div>
+      {% endif %}
     </div>
   </section>
 

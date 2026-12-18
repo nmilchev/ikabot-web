@@ -45,7 +45,7 @@ class ShipChoiceTests(unittest.TestCase):
     def setUp(self):
         # the shared loader stubs split_shipment as "all by merchant"; here a stand-in of the freighter rule:
         # cargo at or above the threshold goes by freighter when there are free ones
-        def split(cargo_by_resource, threshold, free_freighters):
+        def split(cargo_by_resource, threshold, free_freighters, **_kw):
             total = sum(cargo_by_resource.values())
             return [(cargo_by_resource, bool(free_freighters) and total >= threshold)]
         original = CITY_MODULE.split_shipment

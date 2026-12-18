@@ -370,7 +370,7 @@
         {% if action_code == 1005 %}
         <div class="mt-2 text-[11px] text-muted">
           <span x-show="mode==='once'"><i class="bi bi-play-fill text-[var(--ik-good)]"></i> Treina as quantidades escolhidas na cidade selecionada.</span>
-          <span x-show="mode==='distribute'"><i class="bi bi-diagram-3 text-[var(--ik-sea)]"></i> Distribui o treino entre todas as cidades com quartel/estaleiro — cada uma treina conforme população e recursos disponíveis.</span>
+          <span x-show="mode==='distribute'"><i class="bi bi-diagram-3 text-[var(--ik-sea)]"></i> Divide o total entre as cidades com quartel/estaleiro pelo que cada uma paga agora; o que faltar completa nas próximas verificações.</span>
           <span x-show="mode==='maintain'"><i class="bi bi-arrow-repeat text-[var(--ik-gold)]"></i> Verifica periodicamente e treina o déficit para manter o efetivo alvo.</span>
         </div>
         <div x-show="mode==='maintain'" class="mt-3 flex flex-wrap items-center gap-2">

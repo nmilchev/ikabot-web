@@ -358,6 +358,83 @@ class GameAccountMarketToggleView(LoginRequiredMixin, View):
         return resp
 
 
+class GameAccountPublicMarketToggleView(LoginRequiredMixin, View):
+    """POST: N-350 -- open/close a GameAccount for buying in the general market (construction plans)."""
+
+    def post(self, request, pk):
+        ga = get_object_or_404(GameAccount, pk=pk)
+        ga.open_for_public_market = not ga.open_for_public_market
+        ga.save(update_fields=["open_for_public_market"])
+        state = "aberta" if ga.open_for_public_market else "fechada"
+        trigger = json.dumps({
+            "toast": {
+                "type": "success",
+                "message": f"{ga.name or ga.server_id}: conta {state} para comprar no mercado geral.",
+            },
+            "marketParticipantsChanged": True,
+        })
+        resp = HttpResponse(status=204)
+        resp["HX-Trigger"] = trigger
+        return resp
+
+
+class GameAccountPublicMarketPriceView(LoginRequiredMixin, View):
+    """POST: N-350 -- the highest gold per unit a GameAccount pays in the general market (0 = any)."""
+
+    def post(self, request, pk):
+        ga = get_object_or_404(GameAccount, pk=pk)
+        try:
+            value = max(0, int(request.POST.get("public_market_max_price", 0)))
+        except (ValueError, TypeError):
+            value = 0
+        ga.public_market_max_price = value
+        ga.save(update_fields=["public_market_max_price"])
+        label = f"{value:,} de ouro por unidade".replace(",", ".") if value else "sem preço máximo"
+        trigger = json.dumps({
+            "toast": {"type": "success", "message": f"Mercado geral de {ga.name or ga.server_id}: {label}."},
+        })
+        resp = HttpResponse(status=204)
+        resp["HX-Trigger"] = trigger
+        return resp
+
+
+class GameAccountSurplusSwapView(LoginRequiredMixin, View):
+    """POST: N-356 -- the surplus swap of a GameAccount: toggle=1 turns it on/off, surplus_swap_pct (1-100) is the
+    warehouse percentage above which a resource may be sold, surplus_swap_min_price the lowest price accepted."""
+
+    def post(self, request, pk):
+        ga = get_object_or_404(GameAccount, pk=pk)
+        name = ga.name or ga.server_id
+        if request.POST.get("toggle"):
+            ga.surplus_swap_enabled = not ga.surplus_swap_enabled
+            ga.save(update_fields=["surplus_swap_enabled"])
+            message = (f"{name}: vende a sobra para pagar o que falta." if ga.surplus_swap_enabled
+                       else f"{name}: não vende mais a sobra.")
+        elif "surplus_swap_pct" in request.POST:
+            try:
+                value = min(100, max(1, int(request.POST.get("surplus_swap_pct") or 0)))
+            except (ValueError, TypeError):
+                value = 80
+            ga.surplus_swap_pct = value
+            ga.save(update_fields=["surplus_swap_pct"])
+            message = f"{name}: sobra é o que passa de {value}% do armazém."
+        elif "surplus_swap_min_price" in request.POST:
+            try:
+                value = max(0, int(request.POST.get("surplus_swap_min_price") or 0))
+            except (ValueError, TypeError):
+                value = 0
+            ga.surplus_swap_min_price = value
+            ga.save(update_fields=["surplus_swap_min_price"])
+            message = (f"{name}: vende a sobra por no mínimo {value:,} de ouro por unidade.".replace(",", ".") if value
+                       else f"{name}: vende a sobra pelo melhor pedido do momento.")
+        else:
+            return HttpResponse(status=400)
+        resp = HttpResponse(status=204)
+        resp["HX-Trigger"] = json.dumps({"toast": {"type": "success", "message": message},
+                                         "marketParticipantsChanged": True})
+        return resp
+
+
 class GameAccountMarketStockView(LoginRequiredMixin, View):
     """POST: update market_min_stock for a GameAccount."""
 

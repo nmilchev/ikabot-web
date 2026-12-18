@@ -554,6 +554,12 @@ class CheckStatusRunner(BaseRunner):
                 self.log(jid, "info", "Snapshot enviado com sucesso")
             except Exception as e:
                 self.log(jid, "warning", f"Falha ao enviar snapshot: {e}")
+            else:
+                try:
+                    from runners.alliance import bootstrap
+                    bootstrap(self, client, aid, ga_id, alliance, existing_base, snapshot)
+                except Exception:
+                    self.log(jid, "warn", "Permissões da Embaixada ainda não verificadas.")
 
             if self.temples_refresh_needed(cities_data, existing_base):
                 try:
@@ -561,6 +567,13 @@ class CheckStatusRunner(BaseRunner):
                     self.log(jid, "info", "Leitura de templos e milagres agendada (mais de 6 h sem atualizar)")
                 except Exception as exc:
                     self.log(jid, "warning", f"Nao foi possivel agendar a leitura dos templos: {exc}")
+
+            if self.workshop_refresh_needed(cities_data, existing_base):
+                try:
+                    self.hub.spawn_job(jid, action_code=1205, inputs={}, delay_seconds=3 * 60)
+                    self.log(jid, "info", "Leitura da Oficina agendada (mais de 7 dias sem atualizar)")
+                except Exception as exc:
+                    self.log(jid, "warning", f"Nao foi possivel agendar a leitura da Oficina: {exc}")
 
             if self._building_options_refresh_needed(cities_data):
                 try:
@@ -603,6 +616,10 @@ class CheckStatusRunner(BaseRunner):
                 city["available_build_options"] = existing.get("available_build_options") or []
             if existing.get("build_options_synced_at"):
                 city["build_options_synced_at"] = existing.get("build_options_synced_at")
+            if existing.get("locked_positions"):                         # N-339
+                city["locked_positions"] = existing.get("locked_positions") or []
+            if existing.get("bureaucracy_researched") is not None:
+                city["bureaucracy_researched"] = existing.get("bureaucracy_researched")
             if existing.get("shrine_state"):
                 city["shrine_state"] = existing.get("shrine_state") or {}
             if existing.get("miracle_state"):
@@ -638,6 +655,29 @@ class CheckStatusRunner(BaseRunner):
         if when.tzinfo is None:
             when = when.replace(tzinfo=timezone.utc)
         return (datetime.now(timezone.utc) - when).total_seconds() > cls.TEMPLES_STALE_SECONDS
+
+    WORKSHOP_STALE_SECONDS = 7 * 24 * 3600
+
+    @classmethod
+    def workshop_refresh_needed(cls, cities: list[dict], base: dict) -> bool:
+        """N-347: the account has a Workshop and it was not read in the last 7 days (1203 also reads it each cycle)."""
+        has_workshop = any(
+            str(b.get("building") or "") == "workshop"
+            for city in cities if isinstance(city, dict)
+            for b in (city.get("buildings") or []) if isinstance(b, dict)
+        )
+        if not has_workshop:
+            return False
+        raw = str(((base or {}).get("workshop") or {}).get("read_at") or "").strip()
+        if not raw:
+            return True
+        try:
+            when = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+        except ValueError:
+            return True
+        if when.tzinfo is None:
+            when = when.replace(tzinfo=timezone.utc)
+        return (datetime.now(timezone.utc) - when).total_seconds() > cls.WORKSHOP_STALE_SECONDS
 
     def _building_options_refresh_needed(self, cities: list[dict]) -> bool:
         stale_seconds = self.get_building_options_stale_seconds()

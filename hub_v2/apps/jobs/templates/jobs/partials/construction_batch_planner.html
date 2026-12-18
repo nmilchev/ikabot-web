@@ -59,12 +59,12 @@
          } else {
            this.selectedCityIds = [...this.selectedCityIds, cityId];
          }
-         this.selectedCardKeys = this.selectedCardKeys.filter(key => this.buildingCards().some(card => String(card.card_key) === String(key)));
+         this.selectedCardKeys = this.selectedCardKeys.filter(key => this.allCards().some(card => String(card.card_key) === String(key)));
          this.syncPlan();
        },
        selectAllCities() {
          this.selectedCityIds = this.cities.map(city => String(city.id));
-         this.selectedCardKeys = this.selectedCardKeys.filter(key => this.buildingCards().some(card => String(card.card_key) === String(key)));
+         this.selectedCardKeys = this.selectedCardKeys.filter(key => this.allCards().some(card => String(card.card_key) === String(key)));
          this.syncPlan();
        },
        clearCities() {
@@ -72,27 +72,36 @@
          this.selectedCardKeys = [];
          this.syncPlan();
        },
+       // N-345: the mode only changes the list shown; what was picked in both stays in the plan
        setMode(nextMode) {
          this.mode = nextMode;
-         this.selectedCardKeys = [];
-         this.levels = {};
-         this.syncPlan();
        },
        buildingCards() {
+         return this.cardsFor(this.mode);
+       },
+       allCards() {
+         return [...this.cardsFor('upgrade'), ...this.cardsFor('new')];
+       },
+       selectedIn(mode) {
+         const keys = new Set(this.cardsFor(mode).map(card => String(card.card_key)));
+         return this.selectedCardKeys.filter(key => keys.has(key)).length;
+       },
+       cardsFor(mode) {
          const cities = this.selectedCities();
          if (!cities.length) return [];
          const cards = [];
          for (const city of cities) {
-           const source = this.mode === 'upgrade' ? (city.buildings || []) : (city.available_new_buildings || []);
+           const source = mode === 'upgrade' ? (city.buildings || []) : (city.available_new_buildings || []);
            for (const item of source) {
              const buildingId = String(item.building || '');
              if (!buildingId) continue;
              const meta = this.buildings[buildingId] || {};
-             if (this.mode === 'upgrade') {
+             if (mode === 'upgrade') {
                const level = Number(item.level || 0);
                const position = Number(item.position || 0);
                cards.push({
                  card_key: `${city.id}::${buildingId}::${position}::upgrade`,
+                 mode: 'upgrade',
                  city_id: String(city.id),
                  city_name: city.name,
                  building_id: buildingId,
@@ -109,6 +118,7 @@
                const position = Number(item.preferred_position || 0);
                cards.push({
                  card_key: `${city.id}::${buildingId}::${position || 'new'}::new`,
+                 mode: 'new',
                  city_id: String(city.id),
                  city_name: city.name,
                  building_id: buildingId,
@@ -154,11 +164,12 @@
          this.syncPlan();
        },
        selectAllBuildings() {
-         this.selectedCardKeys = this.filteredBuildingCards().map(card => String(card.card_key));
+         this.selectedCardKeys = [...new Set([...this.selectedCardKeys, ...this.filteredBuildingCards().map(card => String(card.card_key))])];
          this.syncPlan();
        },
        clearBuildings() {
-         this.selectedCardKeys = [];
+         const shown = new Set(this.buildingCards().map(card => String(card.card_key)));
+         this.selectedCardKeys = this.selectedCardKeys.filter(key => !shown.has(key));
          this.syncPlan();
        },
        buildingCategory(buildingId) {
@@ -227,31 +238,31 @@
            city_name: card.city_name,
            building_id: String(card.building_id),
            building_name: card.name,
-           building_position: this.mode === 'upgrade' ? String(card.position || '') : '',
-           mode: this.mode,
+           building_position: card.mode === 'upgrade' ? String(card.position || '') : '',
+           mode: card.mode,
            target_level: this.levelOf(card),
-           slot_types: this.mode === 'new' ? (card.slot_types || []) : [],
-           preferred_position: this.mode === 'new' ? String(card.position || '') : '',
+           slot_types: card.mode === 'new' ? (card.slot_types || []) : [],
+           preferred_position: card.mode === 'new' ? String(card.position || '') : '',
          };
        },
        planSteps() {
-         return this.buildingCards()
+         return this.allCards()
            .filter(card => this.selectedCardKeys.includes(String(card.card_key)) && this.levelOf(card) >= 1)
            .map(card => this.cardPayload(card))
            .filter(Boolean);
        },
        missingLevel() {
-         return this.buildingCards().filter(card => this.selectedCardKeys.includes(String(card.card_key)) && this.levelOf(card) < 1).length;
+         return this.allCards().filter(card => this.selectedCardKeys.includes(String(card.card_key)) && this.levelOf(card) < 1).length;
        },
        previewRows() {
          const grouped = {};
-         for (const card of this.buildingCards()) {
+         for (const card of this.allCards()) {
            if (!this.selectedCardKeys.includes(String(card.card_key)) || this.levelOf(card) < 1) continue;
            const key = String(card.city_id);
            if (!grouped[key]) grouped[key] = { city_id: key, city_name: card.city_name, items: [] };
            grouped[key].items.push({
              key: String(card.card_key), name: card.name, level: this.levelOf(card),
-             own: this.ownLevel(card) >= 1, from: this.mode === 'upgrade' ? card.current_level : 0,
+             own: this.ownLevel(card) >= 1, from: card.mode === 'upgrade' ? card.current_level : 0, isNew: card.mode === 'new',
            });
          }
          return Object.values(grouped);
@@ -405,7 +416,7 @@
                     :class="mode === 'upgrade' ? 'ring-1 ring-[var(--ik-sea)] border-[var(--ik-sea)] bg-[rgba(79,134,185,0.08)]' : 'hover:border-[var(--ik-sea)]/50'"
                     style="border-color: var(--ik-line);"
                     @click="setMode('upgrade')">
-              <div class="text-xs font-semibold text-ink">Evoluir existentes</div>
+              <div class="text-xs font-semibold text-ink">Evoluir existentes <span class="ml-1 rounded-full px-1.5 text-[10px] font-semibold" style="background: rgba(79,134,185,0.14); color: var(--ik-sea);" x-show="selectedIn('upgrade')" x-text="selectedIn('upgrade')"></span></div>
               <div class="mt-1 text-[11px] text-muted">Já existem em alguma cidade.</div>
             </button>
             <button type="button"
@@ -413,7 +424,7 @@
                     :class="mode === 'new' ? 'ring-1 ring-[var(--ik-sea)] border-[var(--ik-sea)] bg-[rgba(79,134,185,0.08)]' : 'hover:border-[var(--ik-sea)]/50'"
                     style="border-color: var(--ik-line);"
                     @click="setMode('new')">
-              <div class="text-xs font-semibold text-ink">Construir novos</div>
+              <div class="text-xs font-semibold text-ink">Construir novos <span class="ml-1 rounded-full px-1.5 text-[10px] font-semibold" style="background: rgba(79,134,185,0.14); color: var(--ik-sea);" x-show="selectedIn('new')" x-text="selectedIn('new')"></span></div>
               <div class="mt-1 text-[11px] text-muted">Em slots disponíveis.</div>
             </button>
           </div>
@@ -692,7 +703,7 @@
                         ? 'border-color: rgba(185,120,40,0.45); background: rgba(201,156,78,0.14); color: #7a4f12;'
                         : 'border-color: rgba(219,201,167,0.9); background: rgba(255,255,255,0.8); color: #5b4a36;'">
                   <span x-text="item.name"></span>
-                  <b x-text="item.from ? `${item.from} → ${item.level}` : `→ ${item.level}`"></b>
+                  <b x-text="item.isNew ? `novo → ${item.level}` : (item.from ? `${item.from} → ${item.level}` : `→ ${item.level}`)"></b>
                 </span>
               </template>
             </div>

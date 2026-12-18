@@ -1,0 +1,88 @@
+{% load static hub_tags humanize %}
+{% url 'market:public-market' as base %}
+<div id="mk-offers" {% if pending_scans %}hx-get="{{ base }}{{ current_url }}" hx-trigger="every 10s" hx-select="#mk-offers" hx-target="#mk-offers" hx-swap="outerHTML" hx-push-url="false"{% endif %}>
+  <div class="mk-bar-row">
+    <div class="mk-seg">
+      <a href="{{ base }}{{ all_resources_url }}" class="{% if selected_resource is None %}on{% endif %}">Todos</a>
+      {% for item in summary %}
+      <a href="{{ base }}{{ item.url }}" class="{% if item.active %}on{% endif %}" title="{{ item.external_count }} oferta(s) de fora">
+        <img src="{% static resource_icons|get_item:item.idx %}" alt="">{{ item.label }}
+        <em class="num">{% if item.best_price %}{{ item.best_price }}{% else %}—{% endif %}</em></a>
+      {% endfor %}
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+      <div class="mk-seg">
+        {% for f in kind_filters %}<a href="{{ base }}{{ f.url }}" class="{% if f.active %}on{% endif %}">{% if forloop.first %}À venda{% else %}Pedidos de compra{% endif %}</a>{% endfor %}
+      </div>
+      <a href="{{ base }}{{ hide_internal_url }}" class="mk-sw {% if hide_internal %}on{% endif %}" style="text-decoration:none"><span class="k"></span>só de fora</a>
+      <select class="mk-sel" onchange="location.href='{{ base }}'+this.value">
+        {% for f in account_filters %}<option value="{{ f.url }}" {% if f.active %}selected{% endif %}>{% if forloop.first %}Visto por: todas{% else %}{{ f.label }}{% endif %}</option>{% endfor %}
+      </select>
+    </div>
+  </div>
+
+  {% if pending_scans %}
+  <div class="mk-panel" style="padding:10px 14px;margin-bottom:12px;font-size:13px;display:flex;gap:8px;align-items:center;">
+    <span class="spinner-border" style="width:14px;height:14px"></span><b class="num">{{ pending_scans }}</b> leitura(s) em andamento
+  </div>
+  {% endif %}
+
+  <div class="mk-tbl">
+    <table>
+      <thead><tr><th>Recurso</th><th>Cidade</th><th>Jogador</th><th class="r" style="width:220px">Quantidade</th><th class="r">Preço</th><th>{% if selected_kind == "sell" %}Comprar com{% else %}Vender com{% endif %}</th><th>Visto</th></tr></thead>
+      <tbody>
+        {% for offer in offers_page %}
+        <tr class="{% if offer.is_internal %}off{% endif %}">
+          <td style="white-space:nowrap"><img class="ri" src="{% static resource_icons|get_item:offer.resource_idx %}" alt="">{{ offer.get_resource_idx_display }}</td>
+          <td><b>{{ offer.city_name }}</b></td>
+          <td>{{ offer.player_name }}{% if offer.is_internal %} <span class="mk-tag mute">minha conta</span>{% endif %}</td>
+          <td class="r mk-depth"><i style="width:{{ offer.depth }}%"></i><span class="num">{{ offer.amount|intcomma }}</span></td>
+          <td class="r num"><b>{{ offer.unit_price }}</b></td>
+          <td>
+            {% if offer.trades and not offer.is_internal %}
+            {% with d=offer.trade_default %}
+            <div class="mk-tp" x-data="{ open: false, pick: { url: '{{ d.url|escapejs }}', city: '{{ d.city|escapejs }}', account: '{{ d.account|escapejs }}', lux: '{% if d.luxury %}{% static resource_icons|get_item:d.luxury %}{% endif %}', coords: '{{ d.coords }}', sail: '{{ d.sail }}' }, x: 0, y: 0,
+                 toggle() { const r = this.$refs.b.getBoundingClientRect(); this.x = r.left; this.y = r.bottom + 4; this.open = !this.open; },
+                 choose(o) { this.pick = o; this.open = false; const btn = this.$refs.go; btn.setAttribute('hx-get', o.url); htmx.process(btn); } }"
+                 @keydown.escape.window="open = false" @scroll.window="open = false">
+              <button type="button" x-ref="b" class="mk-tp-btn" @click="toggle()" {% if offer.trades|length == 1 %}disabled{% endif %} :title="pick.account + ' / ' + pick.city">
+                <img x-show="pick.lux" :src="pick.lux" alt=""><b x-text="pick.city">{{ d.city }}</b>
+                <span class="c" x-show="pick.coords" x-text="'[' + pick.coords + ']'"></span><span class="h" x-text="pick.sail">{{ d.sail }}</span>
+                {% if offer.trades|length > 1 %}<i class="bi bi-chevron-down"></i>{% endif %}
+              </button>
+              <button type="button" x-ref="go" class="btn btn-primary btn-sm" style="flex-shrink:0"
+                      hx-get="{{ d.url }}" hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false"
+                      onclick="this.dispatchEvent(new CustomEvent('open-modal-jobcreate', {bubbles: true}));">
+                {% if selected_kind == "sell" %}Comprar{% else %}Vender{% endif %}</button>
+              {% if offer.trades|length > 1 %}
+              <div class="mk-tp-list" x-show="open" x-cloak @click.outside="if (!$refs.b.contains($event.target)) open = false" :style="`left:${x}px; top:${y}px`">
+                {% for group in offer.trade_groups %}
+                <div class="g">{{ group.account }}</div>
+                {% for t in group.options %}
+                <button type="button" class="o" :class="pick.url === '{{ t.url|escapejs }}' && 'on'"
+                        @click="choose({ url: '{{ t.url|escapejs }}', city: '{{ t.city|escapejs }}', account: '{{ t.account|escapejs }}', lux: '{% if t.luxury %}{% static resource_icons|get_item:t.luxury %}{% endif %}', coords: '{{ t.coords }}', sail: '{{ t.sail }}' })">
+                  {% if t.luxury %}<img src="{% static resource_icons|get_item:t.luxury %}" alt="">{% else %}<span class="ni"></span>{% endif %}<b>{{ t.city }}</b>
+                  {% if t.coords %}<span class="c">[{{ t.coords }}]</span>{% endif %}<span class="h">{{ t.sail }}</span>
+                </button>
+                {% endfor %}
+                {% endfor %}
+              </div>
+              {% endif %}
+            </div>
+            {% endwith %}
+            {% else %}<span class="mk-sub">—</span>{% endif %}
+          </td>
+          <td style="white-space:nowrap" title="{{ offer.seen_at|date:'d/m/Y H:i' }}"><span class="mk-sub">{{ offer.seen_at|timesince }}</span></td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="7" class="mk-empty"><img src="{% static 'game/buildings/tradingpost.png' %}" alt="" style="width:46px;display:block;margin:0 auto 6px;opacity:.7">Nenhuma oferta. Use <b>Ler ofertas</b>.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% include "market/home/pager.html" with page=offers_page qs=offers_qs %}
+</div>
+<details style="margin-top:16px">
+  <summary class="mk-h2" style="cursor:pointer;list-style:none"><h2><i class="bi bi-broadcast"></i> Mercados e alcance</h2></summary>
+  {% include "market/home/scans.html" %}
+</details>

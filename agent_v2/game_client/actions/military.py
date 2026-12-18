@@ -619,7 +619,10 @@ class PlunderLandAction(BaseAction):
 
     API confirmed from live traffic:
       GET  view=plunder&isMission=1&destinationCityId=X&currentIslandId=Y  → form with travel time
-      POST action=transportOperations&function=sendArmyPlunderLand          → dispatches army
+      POST action=transportOperations&function=<the form's>                 → dispatches army
+    The form (checked on the game, N-342) has only action, function (sendArmyPlunderSea to another island,
+    sendArmyPlunderLand on the same one), actionRequest, islandId, destinationCityId, cargo_army_X_upkeep,
+    cargo_army_X and transporter.
     """
 
     def fetch_plunder_view(
@@ -659,18 +662,24 @@ class PlunderLandAction(BaseAction):
                     if isinstance(item, str) and len(item) > 50:
                         html = item
                         break
+        feedback = " / ".join(
+            str(fb.get("text") or "") for entry in data if isinstance(entry, list) and entry and entry[0] == "provideFeedback"
+            for fb in (entry[1] if len(entry) > 1 and isinstance(entry[1], list) else [])
+            if isinstance(fb, dict) and str(fb.get("type")) == "11" and fb.get("text"))
 
         # Parse travel time from missionController instantiation:
         # new missionController(freeTrans, transporterCapacity, transportJourneyTime, ...)
         # transportJourneyTime is the 3rd argument (index 2), in seconds.
         travel_seconds = 0
         transporter_capacity = 500  # default
+        free_transporters = None
         mc_m = re.search(
             r"new missionController\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)",
             html
         )
         if mc_m:
             try:
+                free_transporters = int(float(mc_m.group(1)))
                 transporter_capacity = int(float(mc_m.group(2)))
                 travel_seconds = int(float(mc_m.group(3)))
             except (ValueError, TypeError):
@@ -683,7 +692,9 @@ class PlunderLandAction(BaseAction):
         return {
             "travel_seconds":       travel_seconds,
             "transporter_capacity": transporter_capacity,
+            "free_transporters":    free_transporters,
             "html":                 html,
+            "feedback":             feedback,
         }
 
     def execute(
@@ -735,18 +746,28 @@ class PlunderLandAction(BaseAction):
         view_data = self.fetch_plunder_view(from_city_id, to_city_id, island_id)
         travel_seconds = view_data.get("travel_seconds", 0)
 
-        # Phase 2: dispatch army
+        # Phase 2: dispatch army -- the fields of the game's own plunderForm (N-342): its function is
+        # sendArmyPlunderSea when the target is on another island and sendArmyPlunderLand on the same one (the
+        # wrong one is answered with "Acesso restrito"), and each unit's upkeep is the screen's
+        form = _plunder_form_fields(view_data.get("html") or "")
+        if not form.get("function"):
+            # no form = the game refused the screen (e.g. no troops in the session's city); guessing the function
+            # was answered with "Acesso restrito"
+            reason = view_data.get("feedback") or "a tela de saque veio sem o formulário"
+            raise ActionError(f"Game error: {reason} (cidade de origem {from_city_id})", action="plunder")
+        free = view_data.get("free_transporters")
+        if free is not None and int(transporters) > free:
+            logger.info("PlunderLand: %s transporters asked, %s free on the screen", transporters, free)
+            transporters = free
         payload: dict[str, Any] = {
             "action": "transportOperations",
-            "function": "sendArmyPlunderLand",
+            "function": form["function"],
             "islandId": int(island_id),
             "destinationCityId": int(to_city_id),
             "transporter": int(transporters),
             "barbarianVillage": "0",
             "backgroundView": "island",
             "currentIslandId": int(island_id),
-            "currentCityId": int(from_city_id),
-            "cityId": int(from_city_id),
             "templateView": "plunder",
             "actionRequest": self.client._action_request,
             "ajax": "1",
@@ -754,13 +775,12 @@ class PlunderLandAction(BaseAction):
         for uid, qty in units.items():
             if int(qty) > 0:
                 u = UNIT_STATS.get(int(uid), {})
-                upkeep = u.get("upkeep", 0) if u else 0
-                payload[f"cargo_army_{uid}_upkeep"] = upkeep
+                payload[f"cargo_army_{uid}_upkeep"] = form.get(f"cargo_army_{uid}_upkeep") or (u.get("upkeep", 0) if u else 0)
                 payload[f"cargo_army_{uid}"] = int(qty)
 
         logger.info(
-            "PlunderLand from=%s to=%s island=%s units=%s transporters=%s",
-            from_city_id, to_city_id, island_id, units, transporters,
+            "PlunderLand from=%s to=%s island=%s units=%s transporters=%s function=%s",
+            from_city_id, to_city_id, island_id, units, transporters, form["function"],
         )
         resp = self.client._request("POST", self.client._server_url, data=payload, headers=dict(GAME_AJAX_HEADERS),
                                     timeout=30)
@@ -778,7 +798,22 @@ class PlunderLandAction(BaseAction):
         except Exception:
             pass
 
-        return {"ok": True, "travel_seconds": travel_seconds}
+        return {"ok": True, "travel_seconds": travel_seconds, "transporters": int(transporters)}
+
+
+def _plunder_form_fields(html: str) -> dict[str, str]:
+    """The hidden fields of the plunder screen's form (id="plunderForm"): function, islandId, destinationCityId and
+    each cargo_army_X_upkeep, as the game wrote them."""
+    match = re.search(r'<form[^>]*id=["\']plunderForm["\'][^>]*>(.*?)</form>', html or "", re.S | re.I)
+    fields: dict[str, str] = {}
+    for tag in re.findall(r"<input\b[^>]*>", match.group(1) if match else "", re.I):
+        if not re.search(r'type=["\']hidden["\']', tag, re.I):
+            continue
+        name = re.search(r'name=["\']([^"\']+)["\']', tag)
+        value = re.search(r'value=["\']([^"\']*)["\']', tag)
+        if name:
+            fields[name.group(1)] = value.group(1) if value else ""
+    return fields
 
 
 def _absorb_action_request(client, data) -> None:

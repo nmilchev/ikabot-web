@@ -26,6 +26,7 @@ from apps.accounts.models import Account, GameAccount
 from apps.dashboard.services.overview import compact, human_span
 from apps.game import city_map
 from apps.game.services import construction_board as board
+from apps.game.services.build_slots import locked_positions
 from apps.jobs.models import ConstructionResourceReservation, Job, JobLog
 from core.catalogs import get_building_info
 from apps.jobs.services.eligibility import enabled_game_accounts
@@ -231,12 +232,14 @@ class ConstructionPanelView(LoginRequiredMixin, TemplateView):
                     bid_instances: dict[str, list[dict]] = {}
                     works: list[dict] = []
                     free_slots = 0
+                    locked = locked_positions(city)                       # N-339: waits for a research
                     for b in city.get("buildings") or []:
                         if not isinstance(b, dict):
                             continue
                         bid = str(b.get("building") or "")
                         if not bid or bid == "empty":
-                            free_slots += 1
+                            if _si(b.get("position")) not in locked:
+                                free_slots += 1
                             continue
                         lvl = _si(b.get("level"))
                         pos = str(b.get("position"))

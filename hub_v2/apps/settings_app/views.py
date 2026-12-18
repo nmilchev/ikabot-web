@@ -107,6 +107,19 @@ class TourToggleView(LoginRequiredMixin, View):
         return redirect("settings_app:list")
 
 
+class BuildingTablesToggleView(LoginRequiredMixin, View):
+    """N-346: POST - the buildings' table kept in the hub first (on) or always ika-tools (off)."""
+
+    def post(self, request):
+        from apps.jobs.services.building_tables import SETTING_KEY
+
+        enabled = request.POST.get("enabled") == "1"
+        _set_setting(SETTING_KEY, "1" if enabled else "0")
+        messages.success(request, "Tabela de edifícios: usando a guardada no hub." if enabled
+                         else "Tabela de edifícios: usando o ika-tools.")
+        return redirect("settings_app:list")
+
+
 class SettingsPageView(LoginRequiredMixin, TemplateView):
     template_name = "settings_app/page.html"
 
@@ -163,6 +176,10 @@ class SettingsPageView(LoginRequiredMixin, TemplateView):
         from .tour import DONE_PREFIX, ENABLED_KEY, is_enabled
         ctx["tour_enabled"] = is_enabled()
 
+        from apps.jobs.services.building_tables import SETTING_KEY as BUILDING_TABLES_KEY, copy_info, local_tables_enabled
+        ctx["building_tables_local"] = local_tables_enabled()
+        ctx["building_tables_copy"] = copy_info()
+
         ctx["generic_settings"] = AppSetting.objects.exclude(key__startswith=DONE_PREFIX).exclude(
             key__in=[
                 "webshare_api_key",
@@ -184,6 +201,7 @@ class SettingsPageView(LoginRequiredMixin, TemplateView):
                 "login_timezone_id",
                 "spy_report_expiry_hours",
                 ENABLED_KEY,
+                BUILDING_TABLES_KEY,
                 *TELEMETRY_KEYS,
             ]
         ).order_by("key")

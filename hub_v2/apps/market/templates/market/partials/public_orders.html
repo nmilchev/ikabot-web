@@ -1,0 +1,70 @@
+{% load static hub_tags humanize %}
+{% comment %}N-350: compras dos planos de construção no mercado geral -- uma ordem por cidade e recurso, cada viagem (vendedor, preço, barcos, ida e volta).{% endcomment %}
+{% if public_orders %}
+<section class="rounded-2xl border" style="border-color: rgba(201,156,78,0.45); background: rgba(255,255,255,0.72);">
+  <div class="flex items-center justify-between gap-3 border-b px-4 py-3" style="border-color: rgba(201,156,78,0.30); background: rgba(244,236,218,0.45);">
+    <div class="flex items-center gap-2">
+      <i class="bi bi-globe2" style="color: var(--ik-gold);"></i>
+      <span class="text-[11px] font-bold uppercase tracking-[0.14em]" style="color: var(--ik-gold-dark);">Compras no mercado geral</span>
+    </div>
+    <span class="text-[11px] text-muted">{{ public_orders|length }}</span>
+  </div>
+  <div class="grid gap-3 p-3" style="grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));">
+    {% for order in public_orders %}
+    <div class="rounded-xl border p-3"
+         style="border-color: {% if order.status == 'open' %}rgba(79,134,185,0.40){% elif order.status == 'done' %}rgba(95,140,78,0.40){% elif order.status == 'failed' %}rgba(169,68,66,0.40){% else %}var(--ik-line){% endif %}; background: #fff;">
+      <div class="flex items-start gap-2.5">
+        <img src="{% static order.resource_idx|resource_icon %}" alt="" class="h-8 w-8 shrink-0">
+        <div class="min-w-0 flex-1">
+          <div class="flex items-center justify-between gap-2">
+            <div class="truncate text-sm font-bold text-ink">{{ order.get_resource_idx_display }} para {{ order.target_city_name }}</div>
+            {% if order.status == 'open' %}<span class="badge badge-info">{{ order.get_status_display }}</span>
+            {% elif order.status == 'done' %}<span class="badge badge-success">{{ order.get_status_display }}</span>
+            {% elif order.status == 'failed' %}<span class="badge badge-danger">{{ order.get_status_display }}</span>
+            {% elif order.status == 'stopped' %}<span class="badge badge-secondary" title="Terminou sem comprar o resto; nada a fazer">Encerrada</span>
+            {% else %}<span class="badge badge-secondary">{{ order.get_status_display }}</span>{% endif %}
+          </div>
+          <div class="text-[11px] text-muted">
+            {% if show_account %}{{ order.game_account.name|default:order.game_account.server_id }} · {% endif %}
+            {% if order.buyer_city_id != order.target_city_id %}compra por {{ order.buyer_city_name }} · {% endif %}
+            {{ order.created_at|date:"d/m H:i" }}
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-2.5 flex items-baseline justify-between text-xs">
+        <span class="font-mono font-semibold text-ink tabular-nums">{{ order.amount_delivered|intcomma }} <span class="text-muted">/ {{ order.amount_target|intcomma }}</span></span>
+        <span class="font-mono tabular-nums" style="color: var(--ik-gold-dark);"><i class="bi bi-coin"></i> {{ order.gold_spent|intcomma }}</span>
+      </div>
+      <div class="mt-1 h-1.5 overflow-hidden rounded-full" style="background: rgba(219,201,167,0.5);">
+        <div class="h-full rounded-full" style="width: {{ order.progress_pct }}%; background: linear-gradient(90deg, var(--ik-sea), var(--ik-good));"></div>
+      </div>
+
+      {% if order.purchases.all %}
+      <div class="mt-2.5 space-y-1">
+        {% for trip in order.purchases.all %}
+        <div class="flex items-center gap-2 rounded-lg px-2 py-1 text-[11px]"
+             style="background: {% if trip.status == 'delivered' %}rgba(95,140,78,0.07){% elif trip.status == 'failed' %}rgba(169,68,66,0.07){% else %}rgba(79,134,185,0.07){% endif %};">
+          {% if trip.status == 'delivered' %}<i class="bi bi-check-circle-fill" style="color: var(--ik-good);" title="Entregue"></i>
+          {% elif trip.status == 'failed' %}<i class="bi bi-x-circle-fill" style="color: #a94442;" title="Falhou"></i>
+          {% else %}<i class="bi bi-arrow-left-right" style="color: var(--ik-sea);" title="A caminho"></i>{% endif %}
+          <span class="min-w-0 flex-1 truncate text-ink" title="{{ trip.seller_city_name }} ({{ trip.seller_player }})">{{ trip.seller_player|default:trip.seller_city_name }}</span>
+          <span class="font-mono tabular-nums text-ink">{{ trip.amount|intcomma }}</span>
+          <span class="font-mono tabular-nums text-muted">× {{ trip.unit_price }}</span>
+          <span class="text-muted" title="Barcos mercantes"><i class="bi bi-water"></i> {{ trip.ships }}</span>
+          <span class="w-12 text-right text-muted">
+            {% if trip.status == 'delivered' %}{{ trip.delivered_at|date:"H:i" }}{% elif trip.status == 'traveling' and trip.arrival_at %}{{ trip.arrival_at|date:"H:i" }}{% endif %}
+          </span>
+        </div>
+        {% endfor %}
+      </div>
+      {% endif %}
+
+      {% if order.reason %}
+      <div class="mt-2 text-[11px] text-muted"><i class="bi bi-info-circle"></i> {{ order.reason }}</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
