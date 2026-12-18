@@ -79,7 +79,7 @@
     {% if running %}<p class="notice" style="margin-top:8px"><i class="bi bi-hourglass-split"></i> <span class="stamp">{{ running_label }}</span> na fila do agente: envia uma vez e confere no jogo.</p>{% endif %}
     {% if data.request %}<p class="notice" style="margin-top:8px"><i class="bi bi-arrow-repeat"></i> Leitura pedida ao agente. A última leitura continua abaixo.</p>{% endif %}
     {% for key, r in results.items %}{% if r.stage == "sent" or r.stage == "error" %}
-      <p class="notice" style="margin-top:6px"><i class="bi {% if r.ok %}bi-check-circle" style="color:var(--ik-good){% else %}bi-exclamation-triangle" style="color:var(--ik-bad){% endif %}"></i> {{ r.result|default:r.error }}</p>
+      <p class="notice" style="margin-top:6px"><i class="bi {% if r.ok %}bi-check-circle" style="color:var(--ik-good){% else %}bi-exclamation-triangle" style="color:var(--ik-bad){% endif %}"></i> {% firstof r.result r.error %}</p>
     {% endif %}{% endfor %}
 
     {% if not data.tag %}

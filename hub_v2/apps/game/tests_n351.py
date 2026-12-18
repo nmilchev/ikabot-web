@@ -78,6 +78,16 @@ class AllianceTests(_AllianceBase):
         self.assertEqual(self._jobs().count(), 1)
         self._no_manual_control()
 
+    def test_results_from_the_agent_show_with_or_without_an_error(self):
+        self._embassy(sections={"members": {"at": 1, "rows": MEMBERS}})
+        base = dict(AccountSnapshot.objects.get(pk=self.snapshot.pk).base_snapshot)
+        base["alliance_forms"] = {"circular": {"tag": "ABC", "stage": "sent", "ok": True, "result": "Circular enviada à aliança.", "at": 1},
+                                  "interior": {"tag": "ABC", "stage": "error", "ok": False, "error": "Nada foi enviado.", "at": 1}}
+        AccountSnapshot.objects.filter(pk=self.snapshot.pk).update(base_snapshot=base)
+        page = self.client.get(URL, {"account": str(self.ga.pk)})
+        self.assertContains(page, "Circular enviada à aliança.")
+        self.assertContains(page, "Nada foi enviado.")
+
     def test_actions_need_the_permission_the_game_gives(self):
         self._embassy(links=["embassy", "tabEmbassyMembers"], sections={"members": {"at": 1, "rows": MEMBERS}})
         for key in ("circular", "interior", "offices", "ally", "leader"):
