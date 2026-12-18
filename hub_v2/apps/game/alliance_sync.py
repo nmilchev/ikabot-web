@@ -2,14 +2,14 @@
 import json
 import time
 
-VIEWS = {
-    "summary": "embassy", "members": "tabEmbassyMembers",
+VIEWS = {  # section -> the Embassy link that grants it (the game shows each link only to who may open it)
+    "summary": "embassy", "members": "tabEmbassyMembers", "pages": "tabEmbassyAllyPage",
     "resources": "embassyHomeSecretaryMembers", "applications": "embassyHomeSecretaryApplications",
-    "ranks": "embassyEditRanks", "treaties": "embassyTreaties",
+    "offices": "embassyCharges", "ranks": "embassyEditRanks", "treaties": "embassyTreaties",
     "attacks": "embassyGeneralAttacksToAlly", "troops": "embassyGeneralTroops",
 }
-ICONS = dict(zip(VIEWS, ("shield-check", "people", "box-seam", "person-plus",
-                         "journal-text", "file-earmark-check", "bullseye", "flag")))
+ICONS = dict(zip(VIEWS, ("shield-check", "people", "file-earmark-richtext", "box-seam", "person-plus",
+                         "diagram-3", "journal-text", "file-earmark-check", "bullseye", "flag")))
 OFFICES = {"embassyCharges": "Líder", "embassyGeneralTroops": "General",
            "exterior": "Diplomata", "embassyHomeSecretaryMembers": "Secretário de Estado"}
 
@@ -35,7 +35,11 @@ def allowed(data):
     return [key for key, view in VIEWS.items() if view in data.get("links", [])]
 
 
-def offices(data):
+def offices(data, avatar=""):
+    """Offices of the character: from its own row of the member list when known, else from the links it has."""
+    for row in (data.get("sections", {}).get("members", {}).get("rows") or []):
+        if avatar and row.get("id") == avatar:
+            return [r.strip() for r in row.get("rank", "").split(",") if r.strip()]
     return [role for view, role in OFFICES.items() if view in data.get("links", [])]
 
 

@@ -1,0 +1,86 @@
+<script>
+function alliancePage() {
+  const read = (id, fallback) => { const el = document.getElementById(id); return el ? JSON.parse(el.textContent) : fallback; };
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+  const safeUrl = u => /^https?:\/\/[^\s"'<>]+$/i.test(u.trim()) ? u.trim() : null;
+  return {
+    chars: read("ally-chars", []), members: read("ally-members", []), pageSrc: read("ally-pages", {}), look: read("ally-look", {}),
+    current: new URLSearchParams(location.search).get("account") || "{{ ga.pk|default:'' }}",
+    chooser: false, cq: "", cworld: "", cally: "", crole: "",
+    tab: "{{ tab|default:'summary' }}",
+    q: "", rank: "", presence: "", sort: "points", desc: true, page: 1, size: 20, showStock: false,
+    profile: null, target: null, modal: "", step: 1, sending: false,
+    draft: "", home: "", picks: {}, rid: "", leader: "", typed: "",
+    boot() { this.current = "{{ ga.pk|default:'' }}"; },
+    go(t) { this.tab = t; const u = new URL(location); u.searchParams.set("tab", t); history.replaceState(history.state, "", u); },
+    fmt(n) { return n === null || n === undefined ? "—" : Number(n).toLocaleString("pt-BR"); },
+    get worlds() { return [...new Set(this.chars.map(c => c.world))].sort(); },
+    get allies() { return [...new Set(this.chars.filter(c => c.tag).map(c => c.tag))].sort(); },
+    get roleList() { return [...new Set(this.chars.flatMap(c => c.roles))].sort(); },
+    get chosenChars() {
+      const q = this.cq.toLowerCase();
+      return this.chars.filter(c => (!q || (c.name + " " + c.tag + " " + c.ally).toLowerCase().includes(q))
+        && (!this.cworld || c.world === this.cworld)
+        && (!this.cally || (this.cally === "-" ? !c.tag : c.tag === this.cally))
+        && (!this.crole || c.roles.includes(this.crole)));
+    },
+    get ranksList() { return [...new Set(this.members.flatMap(m => (m.rank || "Membro").split(",").map(r => r.trim())))].sort(); },
+    get filtered() {
+      const q = this.q.toLowerCase().trim();
+      let rows = this.members.filter(m => (!this.presence || (this.presence === "online") === (m.status === "online"))
+        && (!this.rank || (m.rank || "Membro").split(",").map(r => r.trim()).includes(this.rank))
+        && (!q || (m.name + " " + (m.cities || []).map(c => c.name + " " + c.coords).join(" ")).toLowerCase().includes(q)));
+      const key = this.sort, dir = this.desc ? -1 : 1;
+      const val = m => key.startsWith("r") && key.length === 2 ? (m.values ? m.values[+key[1]] ?? -1 : -1)
+        : key === "points" || key === "city_count" ? (m[key] ?? -1) : String(m[key] || "").toLowerCase();
+      return rows.slice().sort((a, b) => val(a) > val(b) ? dir : val(a) < val(b) ? -dir : 0);
+    },
+    get pages() { return Math.max(1, Math.ceil(this.filtered.length / this.size)); },
+    get shown() { const p = Math.min(this.page, this.pages); return this.filtered.slice((p - 1) * this.size, p * this.size); },
+    get range() {
+      const n = this.filtered.length; if (!n) return "0 de 0";
+      const p = Math.min(this.page, this.pages), a = (p - 1) * this.size + 1;
+      return a + "–" + Math.min(n, p * this.size) + " de " + n;
+    },
+    get pageList() {
+      const n = this.pages, p = this.page, out = [];
+      for (let i = 1; i <= n; i++) if (i === 1 || i === n || Math.abs(i - p) <= 1) out.push(i); else if (out[out.length - 1] !== "…") out.push("…");
+      return out;
+    },
+    sortBy(k) { if (this.sort === k) this.desc = !this.desc; else { this.sort = k; this.desc = k !== "name" && k !== "rank"; } this.page = 1; },
+    open(key) {
+      this.modal = key; this.step = 1; this.sending = false; this.typed = ""; this.leader = "";
+      if (key === "circular") this.draft = "";
+      if (key === "interior" || key === "exterior") { const p = this.pageSrc[key] || {}; this.draft = p.source || ""; this.home = p.homepage || ""; }
+    },
+    close() { if (!this.sending) this.modal = ""; },
+    ready() {
+      if (this.modal === "circular") return this.draft.trim().length > 0;
+      if (this.modal === "leader") return !!this.leader && this.typed.replace(/[\[\]\s]/g, "") === "{{ data.tag|escapejs }}";
+      if (this.modal === "rank") return !!(this.target && this.rid !== "");
+      return true;
+    },
+    wrap(open, close) {
+      const el = this.$refs.editor; if (!el) return;
+      const tag = close || open.split("=")[0], a = el.selectionStart, b = el.selectionEnd;
+      this.draft = this.draft.slice(0, a) + "[" + open + "]" + this.draft.slice(a, b) + "[/" + tag + "]" + this.draft.slice(b);
+    },
+    bb(src) {
+      let t = esc(src || "");
+      for (let i = 0; i < 8; i++) {
+        const before = t;
+        t = t.replace(/\[(b|i|u|s|code)\]([\s\S]*?)\[\/\1\]/gi, (m, g, x) => ({b: "<strong>", i: "<em>", u: "<u>", s: "<s>", code: "<code>"}[g.toLowerCase()]) + x + ({b: "</strong>", i: "</em>", u: "</u>", s: "</s>", code: "</code>"}[g.toLowerCase()]))
+             .replace(/\[url=([^\]]+)\]([\s\S]*?)\[\/url\]/gi, (m, u, x) => safeUrl(u) ? '<a class="link-sea" target="_blank" rel="noopener noreferrer nofollow" href="' + safeUrl(u) + '">' + x + "</a>" : x)
+             .replace(/\[url\]([\s\S]*?)\[\/url\]/gi, (m, u) => safeUrl(u) ? '<a class="link-sea" target="_blank" rel="noopener noreferrer nofollow" href="' + safeUrl(u) + '">' + u + "</a>" : u)
+             .replace(/\[img\]([\s\S]*?)\[\/img\]/gi, (m, u) => safeUrl(u) ? '<a class="link-sea" target="_blank" rel="noopener noreferrer nofollow" href="' + safeUrl(u) + '">imagem</a>' : u)
+             .replace(/\[color=([^\]]+)\]([\s\S]*?)\[\/color\]/gi, (m, c, x) => /^(#[0-9a-f]{3,6}|[a-z]{3,20})$/i.test(c) ? '<span style="color:' + c + '">' + x + "</span>" : x)
+             .replace(/\[align=(left|center|right|justify)\]([\s\S]*?)\[\/align\]/gi, '<div style="text-align:$1">$2</div>')
+             .replace(/\[quote\]([\s\S]*?)\[\/quote\]/gi, '<blockquote class="bb-quote">$1</blockquote>')
+             .replace(/\[spoiler\]([\s\S]*?)\[\/spoiler\]/gi, "<details><summary>Spoiler</summary>$1</details>");
+        if (t === before) break;
+      }
+      return t.replace(/\n/g, "<br>");
+    },
+  };
+}
+</script>

@@ -1,8 +1,8 @@
 """N-351: the alliance, all by job -- never by manual control.
 
 703 reads the embassy (summary, members, resources, ranks, treaties, attacks, troops) and never submits anything.
-704 acts on the alliance in two stages: "read" opens the game screen and stores what its form holds; "send" re-reads
-it, refuses when anything changed since the player saw it, submits once (never retried) and checks the result.
+704 sends what the player confirmed on the hub (circular, pages, offices, a member's rank, alliance data, leadership):
+it opens the game's screen, checks the form is the one we know, sends once (never retried) and checks the result.
 """
 import hashlib
 import json
@@ -14,15 +14,20 @@ from html import unescape
 from urllib.parse import parse_qs, urlsplit
 
 from core.runner_registry import register_runner
+from game_client.constants import GAME_AJAX_HEADERS as AJAX_HEADERS
 from runners.base import BaseRunner, RunnerResult
 
-VIEWS = {
-    "summary": "embassy", "members": "tabEmbassyMembers",
+VIEWS = {  # section -> the link on the embassy that grants it (the game shows each link only to who may open it)
+    "summary": "embassy", "members": "tabEmbassyMembers", "pages": "tabEmbassyAllyPage",
     "resources": "embassyHomeSecretaryMembers", "applications": "embassyHomeSecretaryApplications",
-    "ranks": "embassyEditRanks", "treaties": "embassyTreaties",
+    "offices": "embassyCharges", "ranks": "embassyEditRanks", "treaties": "embassyTreaties",
     "attacks": "embassyGeneralAttacksToAlly", "troops": "embassyGeneralTroops",
 }
 OUTGOING = "embassyGeneralAttacksFromAlly"
+# Screens that are a tab of the embassy view.
+TABS = {"tabEmbassyMembers", "tabEmbassyAllyPage"}
+EMPTY = re.compile(r"nenhum(?:a)?\s+(?:membro\s+de\s+sua\s+aliança\s+está|ataque|movimenta|candidatura|pedido|tratado)"
+                   r"|não\s+(?:há|existe[m]?)\s+(?:quaisquer\s+)?(?:ataques|ações|pedidos|candidaturas|tratados)", re.I)
 RESOURCES = ("gold", "resource", "wine", "marble", "crystal", "sulfur")
 
 
@@ -48,16 +53,43 @@ def queries(html, location):
         yield {k: v[0] for k, v in q.items() if len(v) == 1}
 
 
+def _entries(raw):
+    """The game's answer as a list of [command, payload]: the ajax JSON, or the commands embedded in a full page."""
+    try:
+        data = json.loads(raw)
+        if isinstance(data, list):
+            return [e for e in data if isinstance(e, list) and len(e) > 1]
+    except ValueError:
+        pass
+    out = []
+    for match in re.finditer(r'\[\s*"(?:changeView|updateGlobalData|changeHTML|updateTemplateData)"\s*,', raw):
+        try:
+            out.append(json.JSONDecoder().raw_decode(raw, match.start())[0])
+        except ValueError:
+            continue
+    return out
+
+
 def screen(client, params):
-    response = client.session.get(client._server_url, params=params, timeout=20, allow_redirects=False)
+    """Opens a game view the way the game's own links do (ajax=1 with the current token), through the client's
+    request path: human delay, captcha, session and maintenance checks. Returns (html of the view, raw answer)."""
+    query = dict(params, ajax="1")
+    if getattr(client, "_action_request", ""):
+        query["actionRequest"] = client._action_request
+    response = client._request("GET", client._server_url, params=query, headers=dict(AJAX_HEADERS),
+                               timeout=30, allow_redirects=False)
     if response.status_code != 200:
         raise ValueError("unexpected response")
     raw = response.text
-    for match in re.finditer(r'\[\s*"changeView"\s*,', raw):
-        (_, payload), _ = json.JSONDecoder().raw_decode(raw, match.start())
-        if payload[0] == params["view"]:
-            return "".join(v for v in payload if isinstance(v, str) and "<" in v), raw
-    raise ValueError("wrong view")
+    html = None
+    for command, payload in _entries(raw):
+        if command == "updateGlobalData" and isinstance(payload, dict) and payload.get("actionRequest"):
+            client._action_request = str(payload["actionRequest"])
+        if command == "changeView" and isinstance(payload, list) and payload and payload[0] == params["view"]:
+            html = "".join(v for v in payload if isinstance(v, str) and "<" in v)
+    if html is None:
+        raise ValueError("wrong view")
+    return html, raw
 
 
 def discover(client, snapshot):
@@ -90,57 +122,176 @@ def discover(client, snapshot):
     raise ValueError("missing embassy")
 
 
+def members(html):
+    """Rows of the game's member list (#allyMemberList). Presence is the class of the first cell
+    ("user_status online"); the cities come from the cell's tooltip links."""
+    for attrs, row in re.findall(r"<tr\b([^>]*)>(.*?)</tr>", html, re.S | re.I):
+        tds = re.findall(r"<td\b([^>]*)>(.*?)</td>", row, re.S | re.I)
+        if len(tds) < 5 or "avatarName" not in tds[1][1]:
+            continue
+        avatar = re.search(r"avatarId=(\d+)", unescape(tds[1][1]))
+        status = re.search(r"user_status\s+(\w+)", tds[0][0])
+        cities = [{"id": c, "island": i, "name": text(n), "coords": xy}
+                  for i, c, n, xy in re.findall(
+                      r"islandId=(\d+)&(?:amp;)?selectCity=(\d+)[^>]*>([^<\[]*?)\s*\[(\d+:\d+)\]", tds[2][1])]
+        count = re.search(r"magnify_icon[^>]*>\s*(\d+)", tds[2][1])
+        points = re.sub(r"\D", "", text(tds[4][1]))
+        yield {"id": avatar[1] if avatar else "", "name": text(tds[1][1]),
+               "status": status[1] if status else "", "last": text(tds[0][1]),
+               "city_count": int(count[1]) if count else len(cities), "cities": cities,
+               "rank": text(tds[3][1]), "points": int(points) if points else None,
+               "can_assign": "embassyAssignRanks" in tds[3][1], "own": "highlight" in attrs}
+
+
 def stock(raw):
-    """Resource values live in table updates, not in the initially empty HTML."""
-    result = {}
-
-    def visit(obj, owner=""):
-        if isinstance(obj, list):
-            for item in obj:
-                visit(item, owner)
-        if not isinstance(obj, dict):
-            return
-        owner = str(obj.get("avatarId") or owner)
-        if owner.isdigit() and any(k in obj for k in RESOURCES):
-            row = result.setdefault(owner, {"id": owner, "name": "", "values": [None]*6})
-            row["name"] = text(str(obj.get("avatarName") or obj.get("name") or row["name"]))
-            for idx, key in enumerate(RESOURCES):
-                val = obj.get(key)
-                if isinstance(val, dict):
-                    val = val.get("tooltip", val.get("value"))
-                value = text(str(val))
-                if re.fullmatch(r"\d[\d.,\s]*", value):
-                    row["values"][idx] = int(re.sub(r"\D", "", value))
-        for k, child in obj.items():
-            if k != "sum":
-                visit(child, k if k.isdigit() else owner)
-
-    try:
-        visit(json.loads(raw))
-    except json.JSONDecodeError:
-        for m in re.finditer(r'[\[{]\s*"embassyTable"', raw):
-            visit(json.JSONDecoder().raw_decode(raw, m.start())[0])
+    """Members' resources: the table arrives empty and is filled by updateTemplateData
+    (".avatar<ID> .gold": {"text": "50,95M", "tooltip": "50.951.268"}). Returns (rows, number of pages)."""
+    result, pages = {}, 1
+    for command, payload in _entries(raw):
+        if command != "updateTemplateData" or not isinstance(payload, dict):
+            continue
+        pages = int(payload.get("sumPages") or 1)
+        for key, val in payload.items():
+            m = re.search(r"\.avatar(\d+)\s+\.(\w+)$", key)
+            if not m:
+                continue
+            row = result.setdefault(m[1], {"id": m[1], "name": "", "values": [None] * 6})
+            value = val.get("tooltip", val.get("text", "")) if isinstance(val, dict) else val
+            if m[2] == "name":
+                row["name"] = text(str(val.get("text", "") if isinstance(val, dict) else val))
+            elif m[2] in RESOURCES:
+                digits = re.sub(r"\D", "", str(value))
+                row["values"][RESOURCES.index(m[2])] = int(digits) if digits else None
     if not result or any(all(v is None for v in row["values"]) for row in result.values()):
         raise ValueError("empty stock")
-    return list(result.values())
+    return list(result.values()), pages
 
 
-def members(html):
-    for cells in table(html):
-        if len(cells) < 5 or "avatarName" not in cells[1]:
+def _tables(html):
+    return re.findall(r"<table\b[^>]*>(.*?)</table>", html, re.S | re.I)
+
+
+def _int(cell):
+    digits = re.sub(r"\D", "", text(cell))
+    return int(digits) if digits else 0
+
+
+def treaties(html):
+    """One row per alliance with treaties, counting each kind (columns named by the game)."""
+    rows = []
+    for tbl in _tables(html):
+        heads = [text(h) for h in re.findall(r"<th\b[^>]*>(.*?)</th>", tbl, re.S | re.I)]
+        for cells in table(tbl):
+            ally = re.search(r"allyId=(\d+)[^>]*>(.*?)</a>", cells[0], re.S)
+            if not ally:
+                continue
+            counts = {heads[i]: _int(c) for i, c in enumerate(cells[1:], 1) if i < len(heads)}
+            rows.append({"ally_id": ally[1], "tag": text(ally[2]),
+                         "name": text(cells[0]).rsplit(" - [", 1)[0].strip(), "counts": counts})
+    return rows
+
+
+def troops(html):
+    """Troops of each member: unit id (from the column's sort link) -> count; unit names in "units"."""
+    players, names = {}, {}
+    for tbl in _tables(html):
+        cols = []
+        for attrs, inner in re.findall(r"<th\b([^>]*)>(.*?)</th>", tbl, re.S | re.I)[1:]:
+            unit = re.search(r"orderBy=(\d+)", inner)
+            cols.append(unit[1] if unit else "")
+            if unit:
+                names[unit[1]] = _attrs(attrs).get("title", "")
+        for cells in table(tbl):
+            avatar = re.search(r"avatarId=(\d+)", cells[0])
+            if not avatar:
+                continue
+            row = players.setdefault(avatar[1], {"id": avatar[1], "name": text(re.sub(r"<a\b[^>]*title=[^>]*>.*?</a>", "", cells[0])), "units": {}})
+            for uid, cell in zip(cols, cells[1:]):
+                if uid:
+                    row["units"][uid] = _int(cell)
+    rows = list(players.values())
+    for row in rows:
+        row["unit_names"] = names
+    return rows
+
+
+def offices(html):
+    """Who holds each office (the selected option of each select on "Distribuir cargos")."""
+    rows = []
+    for form in outline(html):
+        for sel in form["selects"]:
+            chosen = next((o for o in sel["options"] if o["selected"]), None)
+            if sel["name"] in ("diplomat", "general", "homeSecretary"):
+                rows.append({"office": sel["name"], "id": chosen["value"] if chosen else "",
+                             "name": chosen["label"] if chosen else "",
+                             "candidates": [{"id": o["value"], "name": o["label"]} for o in sel["options"]]})
+    return rows
+
+
+def ranks(html):
+    """Ranks ("Editar rank"): kind, name, description and the permissions ticked."""
+    rows = []
+    for row in re.findall(r"<tr\b[^>]*rowRanks[^>]*>(.*?)</tr>", html, re.S | re.I):
+        cells = re.findall(r"<td\b[^>]*>(.*?)</td>", row, re.S | re.I)
+        if len(cells) < 2:
             continue
-        match = re.search(r"""(?:avatarId|playerId|destinationPlayerId|receiverId|data-avatar-id)[="' :]+(\d+)""",
-                          unescape(" ".join(cells)), re.I)
-        status = re.search(r"\buser_status\s+(online|offline)\b", " ".join(cells))
-        yield {"id": match[1] if match else "", "name": text(cells[1]), "cities": text(cells[2]),
-               "rank": text(cells[3]), "points": text(cells[4]), "last": text(cells[0]),
-               "status": status[1] if status else ""}
+        rid = re.search(r"rID=(\d+)|\[(\d+)\]", row)
+        desc = re.search(r'<span class="smallFont">(.*?)</span>', cells[1], re.S)
+        rows.append({"id": next(g for g in rid.groups() if g) if rid else "", "kind": text(cells[0]),
+                     "name": text(re.sub(r"<span.*?</span>", "", cells[1], flags=re.S)),
+                     "description": text(desc[1]) if desc else "",
+                     "permissions": [_attrs(i).get("name") for i in re.findall(r"<input\b[^>]*>", row)
+                                     if "checked" in _attrs(i)]})
+    return rows
 
 
-def read_pages(client, location, view, expected=None):
-    params = dict(location, view=view)
-    if view == VIEWS["members"]:
-        params.update(view="embassy", activeTab=view)
+def listing(html):
+    """Generic list (applications, attacks): data rows only -- header rows, spacer and message rows left out."""
+    rows = []
+    for tbl in _tables(html):
+        heads = [text(h) for h in re.findall(r"<th\b[^>]*>(.*?)</th>", tbl, re.S | re.I)]
+        for raw in re.findall(r"<tr\b[^>]*>(.*?)</tr>", tbl, re.S | re.I):
+            cells = re.findall(r"<td\b([^>]*)>(.*?)</td>", raw, re.S | re.I)
+            if len(cells) < 2 or "<input" in raw or any("colspan" in a for a, _ in cells):
+                continue  # filters (radio buttons), spacer and message rows
+            avatar = re.search(r"avatarId=(\d+)", raw)
+            rows.append({"id": avatar[1] if avatar else "", "cells": [text(c) for _, c in cells], "columns": heads})
+    return rows
+
+
+def page_text(html):
+    """What the internal page shows (rendered by the game), as plain text."""
+    box = re.search(r'class="content allypage"[^>]*>(.*?)</div>\s*<div class="footer"', html, re.S)
+    return text(box[1]) if box else ""
+
+
+def page_source(html):
+    """The editor of a page: its BBCode source and home page (what the game itself shows in the form)."""
+    form = next((f for f in outline(html) if f["hidden"].get("function") == "editText"), None)
+    if not form:
+        raise ValueError("missing editor")
+    area = next((t["value"] for t in form["textareas"] if t["name"] == "text"), None)
+    home = next((t["value"] for t in form["texts"] if t["name"] == "homepage"), "")
+    if area is None:
+        raise ValueError("missing editor")
+    return {"source": area, "homepage": home}
+
+
+PARSERS = {"members": members, "applications": listing, "treaties": treaties, "troops": troops,
+           "offices": offices, "ranks": ranks, "attacks": listing}
+
+
+def _row_key(row):
+    for name in ("office", "id", "ally_id"):
+        if row.get(name):
+            return row[name]
+    return json.dumps(row, sort_keys=True)
+
+
+def read_pages(client, location, view, expected=None, key=None):
+    """Reads one section, following its own page links. An empty page counts only when the game says so."""
+    key = key or next((k for k, v in VIEWS.items() if v == view), view)
+    params = dict(location, view="embassy", activeTab=view) if view in TABS else dict(location, view=view)
     queue, seen, rows = [params], set(), {}
     while queue:
         query = queue.pop(0)
@@ -151,31 +302,38 @@ def read_pages(client, location, view, expected=None):
             raise ValueError("page limit")
         seen.add(marker)
         html, raw = screen(client, query)
-        if view == VIEWS["members"]:
-            page = list(members(html))
-        elif view == VIEWS["resources"]:
-            page = stock(raw)
+        if key == "resources":
+            page, total = stock(raw)
+            if query is params:
+                queue += [{**params, "page": str(n)} for n in range(1, min(total, 50))]
         else:
-            page = [[text(cell) for cell in row] for row in table(html)]
-        if not page and view not in (VIEWS["members"], VIEWS["resources"]) and re.search(
-            r"nenhum(?:a)? (?:ataque|movimentação|candidatura|tratado)|não (?:há|existem) (?:ataques|candidaturas|tratados)",
-            text(html), re.I,
-        ):
-            return []
+            page = list(PARSERS.get(key, members)(html))
         if not page:
+            if EMPTY.search(text(html)) or key == "offices":
+                continue
             raise ValueError("unconfirmed empty page")
         for row in page:
-            key = (row.get("id") or row["name"]) if isinstance(row, dict) else tuple(row)
-            rows[key] = row
-        for q in queries(html, location):
-            if q.get("view") != params["view"] or q.get("activeTab") != params.get("activeTab"):
-                continue
-            for name in ("page", "pageNr", "pageNumber", "offset", "start"):
-                if q.get(name, "").isdigit():
-                    queue.append({**params, name: q[name]})
+            rows[_row_key(row)] = row
+        if key == "members":
+            for q in queries(html, location):
+                same = (q.get("view") == "embassy" and q.get("activeTab") == view) or q.get("view") == "diplomacyAllyMemberlist"
+                for name in ("page", "pageNr", "pageNumber", "offset", "start"):
+                    if same and q.get(name, "").isdigit():
+                        queue.append({**params, **q, **location})
     if expected is not None and len(rows) != expected:
         raise ValueError("incomplete reading")
     return list(rows.values())
+
+
+def read_texts(client, location, links):
+    """Internal page as members see it; the BBCode source of each page whose editor this character may open."""
+    html, _ = screen(client, dict(location, view="embassy", activeTab="tabEmbassyAllyPage"))
+    rows = [{"type": "view", "text": page_text(html)}]
+    for kind in ("interior", "exterior"):
+        if kind in links:
+            editor, _ = screen(client, dict(location, view="editAllyPage", type=kind))
+            rows.append({"type": kind, **page_source(editor)})
+    return rows
 
 
 def interval(inputs, key):
@@ -209,10 +367,14 @@ def refresh(client, snapshot, inputs, due):
             continue
         try:
             count = expected if key in ("members", "resources") else None
-            rows = read_pages(client, location, view, count)
-            if key == "attacks" and OUTGOING in data["links"]:
-                rows = [["Recebido", *r] for r in rows] + [
-                    ["Enviado", *r] for r in read_pages(client, location, OUTGOING)]
+            if key == "pages":
+                rows = read_texts(client, location, data["links"])
+            else:
+                rows = read_pages(client, location, view, count, key)
+            if key == "attacks":
+                rows = [{**r, "direction": "in"} for r in rows]
+                if OUTGOING in data["links"]:
+                    rows += [{**r, "direction": "out"} for r in read_pages(client, location, OUTGOING, key="attacks")]
             sections[key] = {"at": int(time.time()), "rows": rows}
         except Exception:
             errors.append(key)
@@ -327,11 +489,6 @@ class AllianceRunner(BaseRunner):
 
 # ---------------------------------------------------------------- 704: act on the alliance (two stages, by job)
 
-EDITORS = ("sendIKMessage", "interior", "exterior")
-DESTRUCTIVE = ("embassyCommitAlliance", "embassyDissolve")
-ACTIONS = EDITORS + DESTRUCTIVE
-
-
 def _attrs(tag):
     found = {k.lower(): unescape(v) for k, _, v in re.findall(r"""([\w:-]+)\s*=\s*(["'])(.*?)\2""", tag, re.S)}
     for flag in ("checked", "selected", "disabled"):
@@ -381,71 +538,139 @@ def outline(html):
     return forms
 
 
-def pick_form(key, forms, ally_id=""):
-    """The one form this action may send, or None. Editors match the game's own fields; the destructive screens must
-    hold exactly one form that posts a game request (anything else is a screen we do not know)."""
-    usable = [f for f in forms if f["hidden"].get("actionRequest")]
-    if key == "sendIKMessage":
-        found = [f for f in usable if (f["hidden"].get("action"), f["hidden"].get("function"), f["hidden"].get("msgType"))
-                 == ("Messages", "send", "51") and any(t["name"] == "content" for t in f["textareas"])
-                 and (not ally_id or f["hidden"].get("allyId") in (None, ally_id))]
-    elif key in ("interior", "exterior"):
-        found = [f for f in usable if f["hidden"].get("action") == "Alliance" and f["hidden"].get("type") == key
-                 and any(t["name"] == "text" for t in f["textareas"])]
-    else:
-        found = [f for f in usable if f["hidden"].get("action") and f["hidden"].get("action") != "Messages"
-                 and not f["textareas"]]
-    return found[0] if len(found) == 1 else None
+# 704: what the player confirmed on the hub, sent once. Each key: the Embassy link that grants it and the game's form.
+ACTIONS = {
+    "circular": ("sendIKMessage", ("Messages", "send")),
+    "interior": ("interior", ("AllyScreen", "editText")),
+    "exterior": ("exterior", ("AllyScreen", "editText")),
+    "offices": ("embassyCharges", ("AllyScreen", "editPosts")),
+    "rank": (None, ("AllyScreen", "giveRank")),          # granted per member (the rank link on the member list)
+    "ally": ("embassyEditAlly", ("AllyScreen", "edit")),
+    "leader": ("embassyCommitAlliance", ("AllyScreen", "editLeader")),
+}
+OFFICES = ("diplomat", "general", "homeSecretary")
 
 
-def form_version(key, form):
-    """What the player saw: every field but the per-request token. Anything different on sending refuses it."""
-    seen = {**form, "hidden": {k: v for k, v in form["hidden"].items() if k != "actionRequest"}}
-    return hashlib.sha256(json.dumps([key, seen], sort_keys=True).encode()).hexdigest()
-
-
-def action_query(key, location, data):
-    if key == "sendIKMessage":
+def action_screen(key, location, data, inputs):
+    if key == "circular":
         if not data.get("id"):
             raise ValueError("alliance id unknown")
         return dict(location, view="sendIKMessage", allyId=data["id"], msgType=51)
     if key in ("interior", "exterior"):
         return dict(location, view="editAllyPage", type=key)
-    return dict(location, view=key)
+    if key == "rank":
+        return dict(location, view="embassyAssignRanks", **{"with": str(inputs.get("with") or "")})
+    return dict(location, view=ACTIONS[key][0])
+
+
+def pick_form(key, forms, data, inputs):
+    """The game's form for this action, checked field by field; None when the screen is not the one we know."""
+    action, function = ACTIONS[key][1]
+    found = [f for f in forms if (f["hidden"].get("action"), f["hidden"].get("function")) == (action, function)]
+    if len(found) != 1:
+        return None
+    form = found[0]
+    areas = {t["name"] for t in form["textareas"]}
+    if key == "circular" and not (form["hidden"].get("msgType") == "51" and form["hidden"].get("allyId") == data.get("id")
+                                  and "content" in areas):
+        return None
+    if key in ("interior", "exterior") and not (form["hidden"].get("type") == key and "text" in areas):
+        return None
+    if key == "offices" and {s["name"] for s in form["selects"]} != set(OFFICES):
+        return None
+    if key == "rank" and form["hidden"].get("with") != str(inputs.get("with")):
+        return None
+    if key == "ally" and not ({"name", "tag"} <= {t["name"] for t in form["texts"]} and "shortdesc" in areas):
+        return None
+    return form
 
 
 def fill(key, form, inputs):
-    """The fields to send: the game's hidden ones, what the player wrote or chose, the submit button."""
+    """The fields to send: the game's hidden ones, what the player confirmed, the submit button."""
     fields = dict(form["hidden"])
-    if key in EDITORS:
-        area = "content" if key == "sendIKMessage" else "text"
-        content = str(inputs.get("content") or "").replace("\r\n", "\n")
-        if not content.strip():
+    if key == "circular":
+        fields["content"] = str(inputs.get("content") or "").strip()
+        if not fields["content"]:
             raise ValueError("empty content")
-        fields[area] = content
-        for item in form["texts"]:
-            fields[item["name"]] = str(inputs.get("homepage") or "") if item["name"] == "homepage" else item["value"]
-    else:
-        choices = inputs.get("choices") or {}
-        for item in form["texts"]:
-            fields[item["name"]] = item["value"]
+    elif key in ("interior", "exterior"):
+        fields.update(text=str(inputs.get("text") or ""), homepage=str(inputs.get("homepage") or ""), isPreview="0")
+    elif key == "offices":
         for select in form["selects"]:
-            wanted = str(choices.get(select["name"], ""))
-            allowed = [o["value"] for o in select["options"]]
-            if wanted not in allowed:
+            wanted = str(inputs.get(select["name"]) or "")
+            if wanted not in [o["value"] for o in select["options"]]:
                 raise ValueError("choice not offered")
             fields[select["name"]] = wanted
-        for check in form["checks"]:
-            if check["name"] in choices and str(choices[check["name"]]) == check["value"]:
-                fields[check["name"]] = check["value"]
+    elif key == "rank":
+        offered = [c["value"] for c in form["checks"] if c["name"] == "rID"]
+        if str(inputs.get("rid")) not in offered:
+            raise ValueError("rank not offered")
+        fields["rID"] = str(inputs["rid"])
+    elif key == "ally":
+        language = next((s for s in form["selects"] if s["name"] == "language"), None)
+        chosen = next((o["value"] for o in (language or {}).get("options", []) if o["selected"]), None)
+        fields.update(name=str(inputs.get("name") or ""), tag=str(inputs.get("tag") or ""),
+                      shortdesc=str(inputs.get("shortdesc") or ""))
+        if chosen:
+            fields["language"] = chosen
+        if not fields["name"].strip() or not fields["tag"].strip():
+            raise ValueError("empty name")
     for button in form["submits"][:1]:
-        fields[button["name"]] = button["value"]
+        if button["name"]:
+            fields[button["name"]] = button["value"]
     return fields
+
+
+def leader_link(html, leader):
+    """The game's own "Deixar a liderança" request for the chosen member (commitAllianceConfirm('...'))."""
+    for link in re.findall(r"commitAllianceConfirm\('([^']+)'\)", unescape(html)):
+        q = {k: v[0] for k, v in parse_qs(urlsplit(link).query).items() if len(v) == 1}
+        if (q.get("action"), q.get("function")) == ACTIONS["leader"][1] and q.get("leader") == str(leader):
+            return q
+    return None
+
+
+def verify(key, client, location, data, inputs, fields):
+    """Re-open the screen and compare with what was sent. True / False; the circular has no screen to compare."""
+    if key == "circular":
+        return None
+    if key == "leader":
+        try:
+            _, now = discover(client, {"cities": [{"id": location["cityId"], "buildings": [
+                {"building": "embassy", "position": location["position"], "level": 1}]}]})
+        except ValueError:
+            return False
+        return ACTIONS["leader"][0] not in now["links"]
+    html, _ = screen(client, action_screen(key, location, data, inputs))
+    form = pick_form(key, outline(html), data, inputs)
+    if form is None:
+        return False
+    if key in ("interior", "exterior"):
+        saved = next((t["value"] for t in form["textareas"] if t["name"] == "text"), "")
+        return saved.replace("\r\n", "\n").strip() == fields["text"].replace("\r\n", "\n").strip()
+    if key == "offices":
+        return all(next((o["value"] for o in s["options"] if o["selected"]), None) == fields[s["name"]]
+                   for s in form["selects"])
+    if key == "rank":
+        return any(c["name"] == "rID" and c["checked"] and c["value"] == fields["rID"] for c in form["checks"])
+    if key == "ally":
+        texts = {t["name"]: t["value"] for t in form["texts"]}
+        return texts.get("name") == fields["name"] and texts.get("tag") == fields["tag"]
+    return None
+
+
+RESULT = {
+    "circular": "Circular enviada à aliança.", "interior": "Página interna salva e conferida.",
+    "exterior": "Página externa salva e conferida.", "offices": "Cargos distribuídos e conferidos.",
+    "rank": "Estatuto atribuído e conferido.", "ally": "Dados da aliança salvos e conferidos.",
+    "leader": "Liderança passada e conferida.",
+}
+# After a confirmed action, the sections read again so the page shows the game as it is now.
+AFTER = {"interior": "pages", "exterior": "pages", "offices": "offices", "rank": "members", "leader": "members"}
 
 
 @register_runner(704)
 class AllianceActionRunner(BaseRunner):
-    """704: the circular, the internal/external pages, leaving the leadership, dispersing -- read, confirm, send."""
+    """704: circular, pages, offices, a member's rank, alliance data, leadership -- confirmed on the hub, sent once."""
 
     def _store(self, ga, key, state):
         self.hub.patch_snapshot_base(ga, {"alliance_forms": {key: {**state, "at": int(time.time())}}})
@@ -453,9 +678,9 @@ class AllianceActionRunner(BaseRunner):
     def execute(self, job):
         jid, aid, ga = job["job_id"], job["account_id"], job.get("game_account_id")
         inputs = job.get("inputs") or {}
-        key, stage = inputs.get("key"), inputs.get("stage")
-        base = {"tag": inputs.get("alliance_tag"), "stage": stage, "job": jid, "request": inputs.get("request")}
-        if not ga or key not in ACTIONS or stage not in ("read", "send") or not inputs.get("alliance_tag"):
+        key = inputs.get("key")
+        base = {"tag": inputs.get("alliance_tag"), "job": jid, "request": inputs.get("request")}
+        if not ga or key not in ACTIONS or not inputs.get("alliance_tag"):
             return RunnerResult(success=False, data={"error": "invalid inputs"})
         snapshot = self.hub.get_snapshot(game_account_id=ga)
         creds = self.resolve_credentials(aid, {}, game_account_id=ga)
@@ -467,77 +692,92 @@ class AllianceActionRunner(BaseRunner):
 
         def refuse(message):
             self.log(jid, "warn", message)
-            self._store(ga, key, {**base, "stage": "error", "error": message})
+            self._store(ga, key, {**base, "stage": "error", "ok": False, "error": message})
             return RunnerResult(success=False, data={"error": message})
 
         try:
             location, data = discover(client, snapshot)
             if data["tag"] != inputs["alliance_tag"]:
-                return refuse("A personagem não está mais nesta aliança.")
+                return refuse("A personagem não está mais nesta aliança. Nada foi enviado.")
             data["id"] = data["id"] or inputs.get("alliance_id") or ""
-            if key not in data["links"]:
-                return refuse("A personagem não tem mais esta permissão na Embaixada.")
-            html, _ = screen(client, action_query(key, location, data))
+            link = ACTIONS[key][0]
+            if link and link not in data["links"]:
+                return refuse("A personagem não tem mais esta permissão na Embaixada. Nada foi enviado.")
+            html, _ = screen(client, action_screen(key, location, data, inputs))
         except (ValueError, KeyError, IndexError, RequestException):
             return refuse("A Embaixada não abriu esta tela. Nada foi enviado.")
         forms = outline(html)
-        form = pick_form(key, forms, data["id"])
-        if form is None:
-            self.log(jid, "warn", "Formulários na tela: " + json.dumps(
-                [{"hidden": sorted(f["hidden"]), "fields": [x["name"] for x in f["texts"] + f["selects"] + f["checks"]]}
-                 for f in forms])[:1500])
-            return refuse("A tela do jogo não tem o formulário esperado. Nada foi enviado.")
-        if form["password"]:
+        if any(f["password"] for f in forms):
             return refuse("O jogo pede a senha nesta tela; o hub não digita senhas. Nada foi enviado.")
-        version = form_version(key, form)
-        shown = {**form, "hidden": {k: v for k, v in form["hidden"].items() if k != "actionRequest"}}
-        self.save_game_client(ga, client)
-
-        if stage == "read":
-            self._store(ga, key, {**base, "version": version, "form": shown})
-            self.log(jid, "info", "Tela lida; aguardando a confirmação no hub.")
-            return RunnerResult(success=True, data={"version": version})
-
-        if inputs.get("version") != version:
-            return refuse("A tela do jogo mudou desde a leitura. Leia de novo antes de confirmar. Nada foi enviado.")
-        if key in DESTRUCTIVE and str(inputs.get("confirm_tag") or "").strip("[] ") != data["tag"]:
-            return refuse("Confirmação da tag não confere. Nada foi enviado.")
+        if key == "leader":
+            if str(inputs.get("confirm_tag") or "").strip("[] ") != data["tag"]:
+                return refuse("Confirmação da tag não confere. Nada foi enviado.")
+            request = leader_link(html, inputs.get("leader"))
+            if request is None:
+                return refuse("O membro escolhido não aparece entre os líderes possíveis. Nada foi enviado.")
+            method, fields = "GET", request
+        else:
+            form = pick_form(key, forms, data, inputs)
+            if form is None:
+                self.log(jid, "warn", "Formulários na tela: " + json.dumps(
+                    [{"hidden": sorted(f["hidden"]), "fields": [x["name"] for x in f["texts"] + f["selects"] + f["checks"]]}
+                     for f in forms])[:1500])
+                return refuse("A tela do jogo não tem o formulário esperado. Nada foi enviado.")
+            try:
+                fields = fill(key, form, inputs)
+            except ValueError:
+                return refuse("O que foi confirmado não cabe no formulário do jogo. Nada foi enviado.")
+            method = "POST"
+        payload = {**fields, "actionRequest": client._action_request, "ajax": "1"}
+        parsed, sent = {}, None
         try:
-            fields = fill(key, form, inputs)
-        except ValueError:
-            return refuse("Conteúdo ou escolha inválidos. Nada foi enviado.")
-        try:
-            answer = client.session.post(client._server_url, data=fields, timeout=30, allow_redirects=False)
+            options = {"params": payload} if method == "GET" else {"data": payload}
+            answer = client._request(method, client._server_url, headers=dict(AJAX_HEADERS), timeout=30,
+                                     allow_redirects=False, once=True, **options)
             sent = answer.status_code in (200, 302)
-        except RequestException:
-            sent = None                        # may have reached the game: never repeat
+            try:
+                parsed = client.ajax_parser.parse_response(answer.json())
+            except ValueError:
+                parsed = {}
+            if parsed.get("new_action_request"):
+                client._action_request = parsed["new_action_request"]
+        except Exception as exc:  # noqa: BLE001 - it may have reached the game: never repeat, report
+            self.log(jid, "warn", f"Sem resposta do jogo ({type(exc).__name__}). Não será repetido.")
         self.log(jid, "warn", f"Enviado ao jogo: {key} (uma vez, sem repetir).")
+        errors = [e for e in parsed.get("errors", []) if e]
         ok, result = False, "O jogo não confirmou. Confira no jogo antes de repetir."
-        try:
-            if key in ("interior", "exterior"):
-                after = pick_form(key, outline(screen(client, action_query(key, location, data))[0]), data["id"])
-                saved = next((t["value"] for t in (after or {}).get("textareas", []) if t["name"] == "text"), None)
-                ok = saved is not None and saved.replace("\r\n", "\n").strip() == fields["text"].strip()
-                result = "Página atualizada e conferida na Embaixada." if ok else result
-            elif key == "sendIKMessage":
-                ok = bool(sent)
-                result = "Circular entregue ao jogo." if ok else result
-            else:
-                try:
-                    _, now = discover(client, snapshot)
-                    gone = now["tag"] != data["tag"] or key not in now["links"]
-                except ValueError:
-                    gone = True                # no alliance left on the embassy
-                ok = gone
-                if ok:
-                    result = "Aliança dispersada." if key == "embassyDissolve" else "Liderança deixada."
-                    if key == "embassyDissolve":
-                        self.hub.patch_snapshot_base(ga, {"embassy": {}})
-        except (ValueError, KeyError, IndexError, RequestException):
-            pass
+        if errors:
+            result = "O jogo recusou: " + "; ".join(errors)[:300]
+        elif sent:
+            try:
+                checked = verify(key, client, location, data, inputs, fields)
+            except (ValueError, KeyError, IndexError, RequestException):
+                checked = False
+            ok = parsed.get("success_feedback", False) if checked is None else checked
+            if ok:
+                result = RESULT[key]
+        self.save_game_client(ga, client)
+        if ok and key in AFTER:
+            self._refresh_section(client, ga, snapshot, location, data, AFTER[key])
         self._store(ga, key, {**base, "stage": "sent", "ok": ok, "result": result})
         self.log(jid, "info" if ok else "warn", result)
         return RunnerResult(success=True, data={"ok": ok, "result": result})
+
+    def _refresh_section(self, client, ga, snapshot, location, data, section):
+        """Read the changed section again and keep the rest of the last reading."""
+        old = dict(snapshot.get("base_snapshot", {}).get("embassy") or {})
+        if old.get("tag") != data["tag"]:
+            return
+        try:
+            if section == "pages":
+                rows = read_texts(client, location, data["links"])
+            else:
+                rows = read_pages(client, location, VIEWS[section], key=section)
+        except (ValueError, KeyError, IndexError, RequestException):
+            return
+        sections = dict(old.get("sections") or {})
+        sections[section] = {"at": int(time.time()), "rows": rows}
+        self.hub.patch_snapshot_base(ga, {"embassy": {**old, "sections": sections}})
 
 
 # ---------------------------------------------------------------- 705: capture the embassy screens (diagnostic, read only)

@@ -14,8 +14,10 @@ from .constants import (
 ALLIANCE_FIELDS = [
     ("summary", "Resumo e cargos", "24", "Atualiza os dados da aliança e os cargos da personagem."),
     ("members", "Membros e presença", "4", "Percorre as páginas da lista e registra a presença quando disponível."),
+    ("pages", "Páginas da aliança", "24", "Lê a página interna e, para quem pode editar, o texto das páginas."),
     ("resources", "Recursos dos membros", "4", "Consulta os estoques disponíveis ao Secretário de Estado."),
     ("applications", "Candidaturas", "manual", "Verifica os pedidos de entrada na aliança."),
+    ("offices", "Cargos", "24", "Lê quem é Diplomata, General e Secretário de Estado."),
     ("ranks", "Estatutos", "manual", "Atualiza os estatutos e as permissões dos membros."),
     ("treaties", "Tratados", "24", "Consulta os tratados disponíveis ao Diplomata."),
     ("attacks", "Ataques da aliança", "701", "Acompanha ataques recebidos e enviados pela aliança."),
@@ -42,8 +44,8 @@ ACTIONS = {
         "name": "Ação na aliança", "name_en": "Alliance action", "category": CAT_DIPLOMACY,
         "icon": "bi-shield-exclamation", "runner": "alliance_action", "requires_game_session": True,
         "recurring": False, "long_running": False, "ready": True, "ui_hidden": True,
-        "description": ("Criada pela página Aliança: lê a tela da Embaixada (circular, páginas, liderança, dispersar) "
-                        "e só envia depois da confirmação, uma vez, conferindo o resultado."),
+        "description": ("Criada pela página Aliança depois da confirmação: circular, páginas, cargos, estatuto, "
+                        "dados da aliança ou liderança. Envia uma vez, sem repetir, e confere o resultado no jogo."),
         "inputs": [],
     },
     705: {

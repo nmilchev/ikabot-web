@@ -1308,7 +1308,9 @@ class GameClient(IslandActions):
         data = kwargs.get("data") or {}
         donation = (method.upper() == "POST" and isinstance(data, dict)
                     and data.get("action") == "IslandScreen" and data.get("function") == "donate")
-        max_attempts = 1 if donation else MAX_RETRIES
+        # once=True: a request that changes the game and must never be sent twice (N-351 alliance actions).
+        once = bool(kwargs.pop("once", False))
+        max_attempts = 1 if donation or once else MAX_RETRIES
         for attempt in range(max_attempts):
             try:
                 resp = self.session.request(method, url, **kwargs)

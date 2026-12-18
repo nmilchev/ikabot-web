@@ -1,135 +1,181 @@
+"""N-351: the alliance page. Everything by job: 703 reads the Embassy, 704 does what the player confirmed here."""
 import json
 import logging
+import re
 from datetime import datetime, timezone
-from urllib.parse import urlencode
 from uuid import UUID, uuid4
 
+from django.contrib import messages
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.core.paginator import Paginator
 from django.db import transaction
 from django.http import HttpResponse
-from django.shortcuts import get_object_or_404, render
+from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils.html import escape
 from django.views import View
 
 from apps.accounts.models import GameAccount
+from apps.accounts.world_names import world_name
+from apps.combat.services.report_parser import unit_icon
 from apps.game import alliance
 from apps.game import alliance_sync as sync
+from apps.game.bbcode import render as bbcode
 from apps.game.models import AccountSnapshot
 from apps.proxy.models import AccountProxyReservation
 
 logger = logging.getLogger(__name__)
-PART = "game/alliance_dashboard.html"
-READ_FRESH_SECONDS = 30 * 60          # a screen read longer ago than this must be read again before sending
+RESOURCES = [("gold", "Ouro", "icon_gold"), ("wood", "Madeira", "icon_wood"), ("wine", "Vinho", "icon_wine"),
+             ("marble", "Mármore", "icon_marble"), ("crystal", "Cristal", "icon_glass"), ("sulfur", "Enxofre", "icon_sulfur")]
+TABS = [("summary", "Resumo"), ("members", "Membros"), ("pages", "Páginas"), ("treaties", "Tratados"),
+        ("military", "Militar"), ("offices", "Cargos e estatutos"), ("manage", "Gestão")]
+
+
+def _when(ts):
+    return datetime.fromtimestamp(ts, timezone.utc) if ts else None
+
+
+# Each office: portrait of the advisor kit, accent color, what the game's Embassy menu gives it.
+OFFICE_LOOK = {
+    "Líder": ("mayor", "#b8862b", ["Aliança", "Cargos", "Liderança", "Pontos"]),
+    "General": ("general", "#a33728", ["Tropas", "Ataques"]),
+    "Diplomata": ("diplomat", "#2f6f9f", ["Tratados", "Página externa"]),
+    "Secretário de Estado": ("scientist", "#4f7a3a", ["Recursos", "Estatutos", "Página interna", "Candidaturas"]),
+}
+OFFICE_KEYS = {"diplomat": "Diplomata", "general": "General", "homeSecretary": "Secretário de Estado"}
+
+
+class AllianceAdvisorView(LoginRequiredMixin, View):
+    """The advisor portrait shown beside an office (the kit the player chose for the account card)."""
+
+    def get(self, request, kit, role):
+        from apps.manual_control.gateway import _advisor_image
+
+        return _advisor_image(f"advisors/{kit}/{role}.png") or HttpResponse(status=404)
 
 
 class AllianceView(LoginRequiredMixin, View):
     def accounts(self):
         return GameAccount.objects.filter(active=True, account__active=True).select_related("account__node")
 
+    # ------------------------------------------------------------------ reading
+    def characters(self, accounts):
+        """Every character of the organization with its alliance, without loading whole snapshots."""
+        rows = {str(r["game_account_id"]): r for r in AccountSnapshot.objects.filter(game_account__in=accounts).values(
+            "game_account_id", "base_snapshot__alliance", "base_snapshot__embassy__tag",
+            "base_snapshot__embassy__name", "base_snapshot__embassy__links")}
+        out = []
+        for ga in accounts:
+            row = rows.get(str(ga.pk), {})
+            own = row.get("base_snapshot__alliance") or {}
+            tag = row.get("base_snapshot__embassy__tag") or str(own.get("tag") or "").strip("[]")
+            embassy = {"links": row.get("base_snapshot__embassy__links") or []}
+            out.append({"id": str(ga.pk), "name": ga.name, "world": world_name(ga.server_id) or ga.server_id,
+                        "tag": tag, "ally": row.get("base_snapshot__embassy__name") or "",
+                        "roles": sync.offices(embassy) if tag else []})
+        return out
+
     def get(self, request):
-        accounts = self.accounts().order_by("name", "server_id")
-        if request.GET.get("account"):
+        accounts = list(self.accounts().order_by("name", "server_id"))
+        chosen = request.GET.get("account")
+        ga = None
+        if chosen:
             try:
-                ga = get_object_or_404(accounts, pk=UUID(request.GET["account"]))
+                ga = next((a for a in accounts if a.pk == UUID(chosen)), None)
             except ValueError:
                 return HttpResponse(status=400)
-        else:
-            ga = accounts.first()
-        context = self.dashboard(request, ga) if ga else {}
-        context["accounts"] = accounts
-        partial = request.headers.get("HX-Target") == "alliance-result"
-        return render(request, "game/alliance_dashboard.html" if partial else "game/alliance.html", context)
+            if ga is None:
+                return HttpResponse(status=404)
+        characters = self.characters(accounts)
+        if ga is None and accounts:
+            first = next((c for c in characters if c["tag"]), characters[0])
+            ga = next(a for a in accounts if str(a.pk) == first["id"])
+        context = {"characters": characters, "chars_json": characters,
+                   "alliances": len({(c["world"], c["tag"]) for c in characters if c["tag"]}),
+                   "without": sum(1 for c in characters if not c["tag"])}
+        if ga:
+            context.update(self.dashboard(request, ga))
+        return render(request, "game/alliance.html", context)
 
     def dashboard(self, request, ga):
         data = sync.info(ga)
-        job = sync.active_job(ga)
-        inputs = json.loads(job.inputs_json) if job else {}
-        links = data.get("links", [])
         sections = data.get("sections", {})
-        tabs = {"summary": "Resumo", "members": "Membros", "resources": "Recursos",
-                "attacks": "Ataques", "troops": "Tropas", "applications": "Candidaturas",
-                "treaties": "Tratados", "ranks": "Estatutos"}
-        tabs = {k: v for k, v in tabs.items() if k in sync.allowed(data)}
-        if any(k in links for k in alliance.ACTIONS):
-            tabs["manage"] = "Ações"
-        tab = request.GET.get("tab", "summary")
-        if tab not in tabs:
-            tab = "summary"
-        section = sections.get(tab) or {}
-        rows = section.get("rows", [])
-        names = {r["id"]: r for r in sections.get("members", {}).get("rows", []) if r.get("id")}
-        if tab == "resources":
-            rows = [{**names.get(r["id"], {}), **r, "name": r.get("name") or
-                     names.get(r["id"], {}).get("name") or "#" + r["id"]} for r in rows]
-        q = request.GET.get("q", "").strip()[:100]
-        number = request.GET.get("sort", "")
-        online = request.GET.get("online") == "1"
-        resource = request.GET.get("resource", "1")
-        if resource not in ("0", "1", "2", "3", "4", "5"):
-            resource = "1"
-        minimum = request.GET.get("min", "")[:15]
-        if not minimum.isdecimal():
-            minimum = ""
-        totals = []
-        if tab in ("members", "resources"):
-            rows = [r for r in rows if (not online or r.get("status") == "online") and
-                    q.casefold() in (r["name"] + " " + r.get("cities", "")).casefold()]
-            if tab == "resources":
-                if minimum:
-                    rows = [r for r in rows if r["values"][int(resource)] is not None
-                            and r["values"][int(resource)] >= int(minimum)]
-                for i in range(6):
-                    values = [r["values"][i] for r in rows]
-                    totals.append(sum(values) if values and None not in values else None)
-                if number in ("0", "1", "2", "3", "4", "5"):
-                    rows.sort(key=lambda r: r["values"][int(number)] if r["values"][int(number)] is not None else -1,
-                              reverse=request.GET.get("dir") != "asc")
-        size = request.GET.get("size", "20")
-        page = Paginator(rows, int(size) if size in ("10", "20", "50") else 20).get_page(request.GET.get("page"))
-        url = reverse("game:alliance") + "?account=" + str(ga.pk)
-        query = request.GET.copy()
-        query.pop("page", None)
-        query.pop("account", None)
-        query["tab"] = tab
-        order = query.copy()
-        order.pop("sort", None)
-        order.pop("dir", None)
-        return dict(ga=ga, data=data, sync_job=job, roles=sync.offices(data), tabs=tabs, tab=tab,
-                    resource=resource, minimum=minimum, sizes=(10, 20, 50),
-                    page=page, totals=totals, online=online, q=q, sort=number, direction=request.GET.get("dir"),
-                    resources=list(zip(("Ouro","Madeira","Vinho","Mármore","Cristal","Enxofre"),
-                                       ("gold","wood","wine","marble","glass","sulfur"))),
-                    base_url=url, page_url=url+"&"+query.urlencode(), sort_url=url+"&"+order.urlencode(),
-                    read_at=datetime.fromtimestamp(section["at"], timezone.utc) if section.get("at") else None,
-                    can_update=tab in sync.VIEWS and inputs.get(tab, "off") != "off",
-                    **(self.actions(ga, data, request.GET.get("form", "")) if tab == "manage" else {}))
-
-    def actions(self, ga, data, chosen):
-        """The "Ações" tab: each action the character may do, the screen its job read, the job on its way."""
         links = data.get("links", [])
+        members = sections.get("members", {}).get("rows") or []
+        own = next((m for m in members if m.get("own")), None)
+        stock = {r["id"]: r["values"] for r in sections.get("resources", {}).get("rows") or []}
+        roster = [{**m, "values": stock.get(m.get("id"))} for m in members]
+        allowed = sync.allowed(data) if data.get("tag") else []
+        acts = {k: alliance.allowed(data, k, members) for k in alliance.ACTIONS}
+        tabs = []
+        for key, label in TABS:
+            show = {"summary": bool(data.get("tag")), "members": "members" in allowed,
+                    "pages": "pages" in allowed or acts["interior"] or acts["exterior"],
+                    "treaties": "treaties" in allowed, "military": "attacks" in allowed or "troops" in allowed,
+                    "offices": "offices" in allowed or "ranks" in allowed or acts["rank"],
+                    "manage": acts["ally"] or acts["leader"] or "applications" in allowed}[key]
+            if show:
+                tabs.append((key, label))
+        tab = request.GET.get("tab", "summary")
+        if tab not in dict(tabs):
+            tab = "summary"
+        pages = {r.get("type"): r for r in sections.get("pages", {}).get("rows") or []}
+        page_views = {}
+        for kind in ("interior", "exterior"):
+            src = pages.get(kind, {}).get("source")
+            if src is not None:
+                page_views[kind] = {"html": bbcode(src), "source": src, "homepage": pages[kind].get("homepage", "")}
+        if "interior" not in page_views and pages.get("view", {}).get("text"):
+            page_views["interior"] = {"html": bbcode(pages["view"]["text"]), "source": None, "homepage": ""}
+        troops = sections.get("troops", {}).get("rows") or []
+        names = troops[0].get("unit_names", {}) if troops else {}
+        units = [{"id": u, "name": n, "icon": unit_icon(u)} for u, n in names.items()
+                 if any(r["units"].get(u) for r in troops)]
+        attacks = sections.get("attacks", {}).get("rows") or []
         forms = (getattr(getattr(ga, "snapshot", None), "base_snapshot", None) or {}).get("alliance_forms") or {}
+        results = {k: v for k, v in forms.items() if k in alliance.ACTIONS and v.get("tag") == data.get("tag")}
         running = alliance.active_action(ga)
-        now = int(datetime.now(timezone.utc).timestamp())
-        cards = []
-        for key, (label, icon, risky) in alliance.ACTIONS.items():
-            if key not in links:
-                continue
-            state = forms.get(key) or {}
-            if state.get("tag") != data.get("tag"):
-                state = {}
-            fresh = state.get("stage") == "read" and now - int(state.get("at") or 0) <= READ_FRESH_SECONDS
-            busy = bool(running and json.loads(running.inputs_json or "{}").get("key") == key)
-            cards.append({"key": key, "label": label, "icon": icon, "risky": risky, "state": state, "fresh": fresh,
-                          "busy": busy, "content": next((t["value"] for t in (state.get("form") or {}).get("textareas", [])), ""),
-                          "homepage": next((t["value"] for t in (state.get("form") or {}).get("texts", [])
-                                            if t["name"] == "homepage"), "")})
-        if chosen not in [c["key"] for c in cards]:
-            chosen = ""
-        return {"action_cards": cards, "chosen": chosen, "running": running,
-                "card": next((c for c in cards if c["key"] == chosen), None)}
+        offices = sections.get("offices", {}).get("rows") or []
+        for row in offices:
+            row["label"] = alliance.OFFICE_NAMES.get(row.get("office"), row.get("office"))
+        from apps.game.services.card_prefs import advisor_kit
 
+        kit = advisor_kit(request.user, ga)
+        kit = "ikabot" if kit == "original" else kit
+        look = {name: {"name": name, "img": reverse("game:alliance-advisor", args=[kit, role]), "color": color,
+                       "powers": powers} for name, (role, color, powers) in OFFICE_LOOK.items()}
+        leader = next((m for m in members if "Líder" in (m.get("rank") or "")), None)
+        holders = {OFFICE_KEYS[o["office"]]: o.get("name") or "—" for o in offices if o.get("office") in OFFICE_KEYS}
+        if leader:
+            holders["Líder"] = leader.get("name")
+        office_cards = [{**look[name], "holder": holders[name]} for name in OFFICE_LOOK if name in holders]
+        return dict(
+            look=look, office_cards=office_cards, look_json={k: {"img": v["img"], "color": v["color"]} for k, v in look.items()},
+            ga=ga, data=data, links=links, tabs=tabs, tab=tab, acts=acts, own=own,
+            roles=sync.offices(data, own.get("id") if own else ""), sync_job=sync.active_job(ga),
+            running=running, running_label=alliance.ACTIONS.get(
+                json.loads(running.inputs_json or "{}").get("key"), ("", "Ação"))[1] if running else "",
+            results=results,
+            facts=data.get("facts", []), members=roster, member_count=len(members),
+            online=sum(1 for m in members if m.get("status") == "online"),
+            ranks=sections.get("ranks", {}).get("rows") or [], offices=offices,
+            applications=sections.get("applications", {}).get("rows") or [],
+            treaties=sections.get("treaties", {}).get("rows") or [],
+            treaty_kinds=list((sections.get("treaties", {}).get("rows") or [{}])[0].get("counts", {}))[:-1],
+            troops=troops, units=units,
+            attacks_in=[a for a in attacks if a.get("direction") == "in"],
+            attacks_out=[a for a in attacks if a.get("direction") == "out"],
+            pages=page_views, resources=RESOURCES, has_resources=bool(stock),
+            read={k: _when(v.get("at")) for k, v in sections.items()},
+            errors=data.get("errors", []), world=world_name(ga.server_id) or ga.server_id,
+            circular_limit=alliance.CIRCULAR_LIMIT,
+            page_kinds=[(k, label) for k, label in (("interior", "página interna"), ("exterior", "página externa"))
+                        if acts[k]],
+            page_src={k: {"source": (pages.get(k) or {}).get("source") or "",
+                          "homepage": (pages.get(k) or {}).get("homepage") or ""} for k in ("interior", "exterior") if acts[k]},
+            ally_form={"name": data.get("name", ""), "tag": data.get("tag", ""),
+                       "shortdesc": next((v for k, v in data.get("facts", []) if k.startswith("Descrição")), "")},
+        )
+
+    # ------------------------------------------------------------------ reading on demand (703)
     @transaction.atomic
     def update(self, request, ga, sections):
         """Ask the sync job (703) to read these sections now -- by job, never by manual control."""
@@ -150,7 +196,7 @@ class AllianceView(LoginRequiredMixin, View):
         inputs = json.loads(job.inputs_json or "{}")
         if data.get("request"):
             raise alliance.Unavailable("Já existe uma leitura aguardando o agente.")
-        known = sync.allowed(data) if data.get("tag") else list(sync.VIEWS)  # first reading: the agent skips what it cannot see
+        known = sync.allowed(data) if data.get("tag") else list(sync.VIEWS)  # first reading: skips what it cannot see
         wanted = [k for k in sections if k == "summary" or (k in known and inputs.get(k, "off") != "off")]
         if not wanted:
             raise alliance.Unavailable("Leitura desativada ou indisponível para esta personagem.")
@@ -162,91 +208,86 @@ class AllianceView(LoginRequiredMixin, View):
         snapshot.save(update_fields=["base_snapshot"])
         job.scheduled_for = datetime.now(timezone.utc)
         job.save(update_fields=["scheduled_for"])
-        ga.snapshot = snapshot
 
-    def _action_job(self, ga, inputs):
-        from apps.jobs.services.workflows import create_job_with_workflow
-
+    # ------------------------------------------------------------------ actions (704)
+    def act(self, request, ga, key):
+        """Validate what the player confirmed and queue the 704 job that sends it once."""
+        if key not in alliance.ACTIONS:
+            raise alliance.Unavailable("Ação desconhecida.")
+        data = sync.info(ga)
+        if not data.get("tag"):
+            raise alliance.Unavailable("A Embaixada desta personagem ainda não foi lida.")
+        sections = data.get("sections", {})
+        members = sections.get("members", {}).get("rows") or []
+        if not alliance.allowed(data, key, members):
+            raise alliance.Unavailable("A personagem não tem esta permissão na Embaixada.")
+        if request.POST.get("confirm") != "yes":
+            raise alliance.Unavailable("Confirme antes de enviar.")
+        post = request.POST
+        inputs = {"key": key, "alliance_tag": data["tag"], "alliance_id": data.get("id") or "", "request": uuid4().hex}
+        ids = {m["id"] for m in members if m.get("id")}
+        if key == "circular":
+            content = post.get("content", "").replace("\r\n", "\n").strip()
+            if not content or len(content) > alliance.CIRCULAR_LIMIT:
+                raise alliance.Unavailable(f"Escreva a mensagem (até {alliance.CIRCULAR_LIMIT} caracteres).")
+            inputs["content"] = content
+        elif key in ("interior", "exterior"):
+            text = post.get("text", "").replace("\r\n", "\n")
+            homepage = post.get("homepage", "").strip()
+            if len(text) > alliance.PAGE_LIMIT:
+                raise alliance.Unavailable("O texto passou de 50.000 caracteres.")
+            if homepage and not re.match(r"^https?://\S+$", homepage):
+                raise alliance.Unavailable("O endereço precisa começar com http:// ou https://.")
+            inputs.update(text=text, homepage=homepage)
+        elif key == "offices":
+            for office in alliance.OFFICE_NAMES:
+                value = post.get(office, "")
+                if value not in ids:
+                    raise alliance.Unavailable("Escolha um membro da aliança para cada cargo.")
+                inputs[office] = value
+        elif key == "rank":
+            target, rid = post.get("with", ""), post.get("rid", "")
+            member = next((m for m in members if m.get("id") == target), None)
+            if not member or not member.get("can_assign") or not rid.isdigit():
+                raise alliance.Unavailable("Escolha o membro e o estatuto.")
+            inputs.update({"with": target, "rid": rid})
+        elif key == "ally":
+            name, tag = post.get("name", "").strip(), post.get("tag", "").strip()
+            shortdesc = post.get("shortdesc", "").replace("\r\n", "\n").strip()
+            if not (3 <= len(name) <= 50) or not (2 <= len(tag) <= 5) or len(shortdesc) > 300:
+                raise alliance.Unavailable("Nome de 3 a 50 letras, tag de 2 a 5 e descrição até 300.")
+            inputs.update(name=name, tag=tag, shortdesc=shortdesc)
+        elif key == "leader":
+            leader = post.get("leader", "")
+            if leader not in ids or (next((m for m in members if m.get("own")), {}) or {}).get("id") == leader:
+                raise alliance.Unavailable("Escolha o novo líder entre os membros.")
+            if post.get("confirm_tag", "").strip().strip("[]").strip() != data["tag"]:
+                raise alliance.Unavailable(f"Digite a tag [{data['tag']}] para confirmar.")
+            inputs.update(leader=leader, confirm_tag=data["tag"])
         if not AccountProxyReservation.objects.filter(account=ga.account, proxy_profile__active=True).exists():
             raise alliance.Unavailable("Esta conta ainda não tem um proxy reservado.")
         if alliance.active_action(ga):
             raise alliance.Unavailable("Já existe uma ação na aliança em andamento para esta personagem.")
-        return create_job_with_workflow(account=ga.account, game_account=ga, node=ga.account.node,
-                                        action_code=704, inputs=inputs, status="queued")
-
-    def read_screen(self, request, ga, key):
-        data = sync.info(ga)
-        if key not in alliance.ACTIONS or key not in data.get("links", []):
-            raise alliance.Unavailable("A personagem não tem esta permissão na Embaixada.")
-        self._action_job(ga, {"key": key, "stage": "read", "alliance_tag": data["tag"],
-                              "alliance_id": data.get("id") or "", "request": uuid4().hex})
-
-    def send(self, request, ga, key):
-        data = sync.info(ga)
-        card = next((c for c in self.actions(ga, data, key)["action_cards"] if c["key"] == key), None)
-        if card is None or not card["fresh"]:
-            raise alliance.Unavailable("Leia a tela de novo antes de confirmar.")
-        state = card["state"]
-        if request.POST.get("version") != state.get("version") or request.POST.get("confirm") != "yes":
-            raise alliance.Unavailable("Confirme a ação para esta personagem.")
-        inputs = {"key": key, "stage": "send", "alliance_tag": data["tag"], "alliance_id": data.get("id") or "",
-                  "version": state["version"], "request": uuid4().hex}
-        if card["risky"]:
-            if request.POST.get("confirm_tag", "").strip().strip("[]").strip() != data["tag"]:
-                raise alliance.Unavailable(f"Digite a tag [{data['tag']}] para confirmar.")
-            form = state.get("form") or {}
-            choices = {}
-            for select in form.get("selects", []):
-                value = request.POST.get("choice_" + select["name"], "")
-                if value not in [o["value"] for o in select["options"]]:
-                    raise alliance.Unavailable("Escolha uma das opções do jogo.")
-                choices[select["name"]] = value
-            for check in form.get("checks", []):
-                if request.POST.get("check_" + check["name"]) == check["value"]:
-                    choices[check["name"]] = check["value"]
-            inputs.update(confirm_tag=data["tag"], choices=choices)
-        else:
-            content = request.POST.get("content", "").replace("\r\n", "\n")
-            homepage = request.POST.get("homepage", "").strip()
-            if not content.strip() or len(content) > 50000:
-                raise alliance.Unavailable("Escreva o texto (até 50.000 caracteres).")
-            if homepage and not homepage.startswith(("http://", "https://")):
-                raise alliance.Unavailable("O endereço da página precisa começar com http:// ou https://.")
-            inputs.update(content=content, homepage=homepage)
-        self._action_job(ga, inputs)
+        from apps.jobs.services.workflows import create_job_with_workflow
+        create_job_with_workflow(account=ga.account, game_account=ga, node=ga.account.node,
+                                 action_code=704, inputs=inputs, status="queued")
+        return alliance.ACTIONS[key][1]
 
     def post(self, request):
         try:
             ga = get_object_or_404(self.accounts(), pk=UUID(request.POST.get("account", "")))
         except ValueError:
             return HttpResponse(status=400)
-        op, tab = request.POST.get("op", ""), request.POST.get("section") or "summary"
+        op, tab = request.POST.get("op", ""), request.POST.get("tab", "summary")
         try:
             if op == "read_now":
                 self.update(request, ga, ["summary", *sync.VIEWS])
-            elif "section" in request.POST and not op:
-                self.update(request, ga, [request.POST["section"]])
-            elif op == "form_read":
-                self.read_screen(request, ga, request.POST.get("key", ""))
-                tab = "manage"
-            elif op == "form_send":
-                self.send(request, ga, request.POST.get("key", ""))
-                tab = "manage"
+                messages.success(request, "Leitura pedida ao agente.")
+            elif op == "act":
+                label = self.act(request, ga, request.POST.get("key", ""))
+                messages.success(request, f"{label}: job criado. O agente envia uma vez e confere no jogo.")
             else:
                 return HttpResponse(status=400)
         except alliance.Unavailable as exc:
-            if request.POST.get("reply") == "short":
-                return HttpResponse(f'<span class="text-xs" style="color:var(--ik-bad)">{escape(str(exc))}</span>')
-            ga = self.accounts().get(pk=ga.pk)
-            context = self.dashboard(request, ga)
-            context["error"] = str(exc)
-            return render(request, PART, context)
-        if request.POST.get("reply") == "short":
-            return HttpResponse('<span class="text-xs text-muted"><i class="bi bi-arrow-repeat"></i> '
-                                'Leitura pedida ao agente; reabra em instantes.</span>')
-        ga = self.accounts().get(pk=ga.pk)
-        request.GET = request.GET.copy()
-        request.GET.setdefault("tab", tab)
-        if op in ("form_read", "form_send"):
-            request.GET.setdefault("form", request.POST.get("key", ""))
-        return render(request, PART, self.dashboard(request, ga))
+            messages.error(request, str(exc))
+        return redirect(f"{reverse('game:alliance')}?account={ga.pk}&tab={tab}")
