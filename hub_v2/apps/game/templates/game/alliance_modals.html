@@ -33,6 +33,11 @@
           <button type="button" class="small351" @click="wrap('quote')"><i class="bi bi-quote"></i></button>
           <button type="button" class="small351" @click="wrap('align=center', 'align')"><i class="bi bi-text-center"></i></button>
           <button type="button" class="small351" @click="wrap('spoiler')">Spoiler</button>
+          <button type="button" class="small351" title="Imagem" @click="wrap('img')"><i class="bi bi-image"></i></button>
+          <button type="button" class="small351" title="Vermelho" @click="wrap('color=\'#990000\'', 'color')" style="color:#990000"><i class="bi bi-fonts"></i></button>
+          <button type="button" class="small351" title="Verde" @click="wrap('color=\'#006600\'', 'color')" style="color:#006600"><i class="bi bi-fonts"></i></button>
+          <button type="button" class="small351" title="Azul" @click="wrap('color=\'#000099\'', 'color')" style="color:#000099"><i class="bi bi-fonts"></i></button>
+          {% for n, f in page_icons %}<button type="button" class="small351" title="{{ n }}" @click="put('[img_{{ n }}]')"><img src="{% static 'game/resources/' %}{{ f }}.png" width="16" height="16" alt="{{ n }}"></button>{% endfor %}
         </div>
         <textarea id="page-text" name="text" rows="12" x-model="draft" x-ref="editor" style="font:14px/1.55 Consolas,monospace"></textarea>
         <label for="page-home">Site da aliança</label>
@@ -70,6 +75,24 @@
         <input type="hidden" name="rid" :value="rid">
       {% else %}<p class="sub351">Leia os estatutos antes (Atualizar).</p>{% endif %}
       <div x-show="step === 2" class="review"><b>Atribuir este estatuto?</b></div>
+    </div></template>
+
+    {# ---- new rank ---- #}
+    <template x-if="modal === 'addrank'"><div>
+      <header><h3><i class="bi bi-plus-circle"></i> Criar estatuto</h3><button type="button" @click="close()" aria-label="Fechar"><i class="bi bi-x-lg"></i></button></header>
+      <div x-show="step === 1">
+        <label for="rank-name">Nome</label><input id="rank-name" name="rank_name" x-model="draft" maxlength="30" style="width:100%">
+        <div class="row351" style="margin-top:10px">
+          <label class="row351"><input type="radio" name="mode" value="auto" x-model="home"> Promover ao passar de</label>
+          <input name="points" type="number" min="0" placeholder="pontos" style="width:8rem" :disabled="home !== 'auto'">
+          <label class="row351"><input type="radio" name="mode" value="special" x-model="home"> Estatuto especial</label>
+        </div>
+        <p style="margin-top:10px"><b>Permissões</b></p>
+        <div class="row351" style="flex-wrap:wrap">{% for k, label in rank_permissions.items %}<label class="power351"><input type="checkbox" name="permissions" value="{{ k }}"> {{ label }}</label>{% endfor %}</div>
+        <label for="rank-forum">Fórum</label>
+        <select id="rank-forum" name="forum">{% for k, label in forum_rights.items %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
+      </div>
+      <div x-show="step === 2" class="review"><b>Criar o estatuto <span class="ik-pv" x-text="draft"></span>?</b></div>
     </div></template>
 
     {# ---- ally ---- #}

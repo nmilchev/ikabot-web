@@ -153,6 +153,7 @@ class AllianceTests(unittest.TestCase):
 
 
 EMBASSY_LINKS = (SUMMARY + '<a href="?view=embassyCommitAlliance&cityId=7&position=6">x</a>'
+                 '<a href="?view=embassyEditRanks&cityId=7&position=6">r</a>'
                  '<a href="?view=editAllyPage&type=interior&cityId=7&position=6">i</a>'
                  '<a href="?view=embassyCharges&cityId=7&position=6">c</a>')
 # Same shapes as the game's real forms (captured): no token inside the form -- the game adds it when sending.
@@ -168,6 +169,15 @@ OFFICES_FORM = ('<form action="index.php"><input type="hidden" name="action" val
                 '<input type="hidden" name="function" value="editPosts">' + "".join(
                     f'<select name="{n}"><option value="1" {{s1}}>A</option><option value="2" {{s2}}>B</option></select>'
                     for n in ("diplomat", "general", "homeSecretary")) + '</form>')
+ADDRANK_FORM = ('<form method="post" name="addRank"><input type="hidden" name="cityId" value="7"><input type="hidden" name="position" value="6">'
+                '<input type="hidden" name="action" value="AllyScreen"><input type="hidden" name="function" value="addRank">'
+                '<input type="text" name="rankName"><input type="radio" name="opAutomatic" checked="checked">'
+                '<input type="text" name="rautomatic"><input type="radio" name="opSpecialRank">'
+                + "".join(f'<input type="checkbox" name="{n}">' for n in ("opUpgrade", "opDegrade", "opKick", "opMail", "opStatus",
+                                                                        "opMemberCity", "opTreaty"))
+                + '<select name="opForumRights"><option value="0" selected="selected">N</option><option value="2">L/E</option></select>'
+                '<input type="submit" class="button" value="Salvar"></form>')
+RANK_ROW = '<table><tr class="rowRanks"><td>Especial</td><td>Conselho <span class="smallFont"></span></td></tr></table>'
 LEADER_SCREEN = ("<a onclick=\"commitAllianceConfirm('?action=AllyScreen&function=editLeader&cityId=7&position=6"
                  "&leader=2');\" href=\"#\">Deixar a liderança da aliança!</a>")
 
@@ -266,6 +276,24 @@ class AllianceActionTests(unittest.TestCase):
         self.assertEqual({k: game.sent[0][k] for k in ("action", "function", "leader")},
                          {"action": "AllyScreen", "function": "editLeader", "leader": "2"})
         self.assertTrue(result.data["ok"])
+
+    def test_a_new_rank_is_created_and_found_on_the_ranks(self):
+        game = _Game(ADDRANK_FORM, after=RANK_ROW + ADDRANK_FORM)
+        runner = self._runner(game)
+        result = self._run(runner, key="addrank", rank_name="Conselho", special=True, forum="2",
+                           permissions=["opMail", "opStatus"])
+        sent = game.sent[0]
+        self.assertEqual({k: sent.get(k) for k in ("function", "rankName", "opSpecialRank", "opAutomatic", "opMail",
+                                                  "opStatus", "opKick", "opForumRights")},
+                         {"function": "addRank", "rankName": "Conselho", "opSpecialRank": "on", "opAutomatic": None,
+                          "opMail": "on", "opStatus": "on", "opKick": None, "opForumRights": "2"})
+        self.assertTrue(result.data["ok"])
+        game = _Game(ADDRANK_FORM)
+        self._run(self._runner(game), key="addrank", rank_name="Guerreiro", points="50000")
+        self.assertEqual((game.sent[0]["opAutomatic"], game.sent[0]["rautomatic"]), ("on", "50000"))
+        game = _Game(ADDRANK_FORM)
+        self.assertFalse(self._run(self._runner(game), key="addrank", rank_name="X", permissions=["opDissolve"]).success)
+        self.assertFalse(game.sent)
 
     def test_wrong_screen_or_password_sends_nothing(self):
         for screen in (CIRCULAR_FORM.replace('value="33"', 'value="99"'),

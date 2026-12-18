@@ -1,8 +1,20 @@
-<script>
+{% load static %}<script>
 function alliancePage() {
   const read = (id, fallback) => { const el = document.getElementById(id); return el ? JSON.parse(el.textContent) : fallback; };
   const esc = s => String(s).replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
-  const safeUrl = u => /^https?:\/\/[^\s"'<>]+$/i.test(u.trim()) ? u.trim() : null;
+  const bare = v => String(v).trim().replace(/^(&#39;|&quot;|['"])|(&#39;|&quot;|['"])$/g, "");  // the game writes [color='#990000']
+  const safeUrl = u => /^https?:\/\/[^\s"'<>]+$/i.test(bare(u)) ? bare(u) : null;
+  const ICONS = {gold: "icon_gold", wood: "icon_wood", wine: "icon_wine", marble: "icon_marble", glass: "icon_glass",
+                 sulfur: "icon_sulfur", ambrosia: "icon_ambrosia", time: "icon_time", citizen: "icon_population"};
+  const ICON_LABELS = {research: "pesquisa", tradeship: "barco mercante", enemy: "inimigo", noob: "novato"};
+  const iconBase = "{% static 'game/resources/' %}";
+  const image = u => {
+    const url = safeUrl(u); if (!url) return u;
+    const host = (url.match(/^https?:\/\/([^\/:?#]+)/i) || [])[1] || "";
+    if (/^https:/i.test(url) && /(^|\.)gfsrv\.net$/i.test(host)) return '<img src="' + url + '" alt="" loading="lazy" referrerpolicy="no-referrer" style="max-width:100%">';
+    return '<a class="link-sea" target="_blank" rel="noopener noreferrer nofollow" href="' + url + '">imagem (' + host + ')</a>';
+  };
+  const icon = n => { n = n.toLowerCase(); return ICONS[n] ? '<img src="' + iconBase + ICONS[n] + '.png" alt="' + n + '" width="18" height="18" style="vertical-align:middle">' : "[" + (ICON_LABELS[n] || n) + "]"; };
   return {
     chars: read("ally-chars", []), members: read("ally-members", []), pageSrc: read("ally-pages", {}), look: read("ally-look", {}),
     current: new URLSearchParams(location.search).get("account") || "{{ ga.pk|default:'' }}",
@@ -50,7 +62,8 @@ function alliancePage() {
     sortBy(k) { if (this.sort === k) this.desc = !this.desc; else { this.sort = k; this.desc = k !== "name" && k !== "rank"; } this.page = 1; },
     open(key) {
       this.modal = key; this.step = 1; this.sending = false; this.typed = ""; this.leader = "";
-      if (key === "circular") this.draft = "";
+      if (key === "circular" || key === "addrank") this.draft = "";
+      if (key === "addrank") this.home = "auto";
       if (key === "interior" || key === "exterior") { const p = this.pageSrc[key] || {}; this.draft = p.source || ""; this.home = p.homepage || ""; }
     },
     close() { if (!this.sending) this.modal = ""; },
@@ -58,12 +71,17 @@ function alliancePage() {
       if (this.modal === "circular") return this.draft.trim().length > 0;
       if (this.modal === "leader") return !!this.leader && this.typed.replace(/[\[\]\s]/g, "") === "{{ data.tag|escapejs }}";
       if (this.modal === "rank") return !!(this.target && this.rid !== "");
+      if (this.modal === "addrank") return this.draft.trim().length > 0;
       return true;
     },
     wrap(open, close) {
       const el = this.$refs.editor; if (!el) return;
       const tag = close || open.split("=")[0], a = el.selectionStart, b = el.selectionEnd;
       this.draft = this.draft.slice(0, a) + "[" + open + "]" + this.draft.slice(a, b) + "[/" + tag + "]" + this.draft.slice(b);
+    },
+    put(token) {
+      const el = this.$refs.editor; if (!el) return;
+      const a = el.selectionStart; this.draft = this.draft.slice(0, a) + token + this.draft.slice(el.selectionEnd);
     },
     bb(src) {
       let t = esc(src || "");
@@ -72,14 +90,14 @@ function alliancePage() {
         t = t.replace(/\[(b|i|u|s|code)\]([\s\S]*?)\[\/\1\]/gi, (m, g, x) => ({b: "<strong>", i: "<em>", u: "<u>", s: "<s>", code: "<code>"}[g.toLowerCase()]) + x + ({b: "</strong>", i: "</em>", u: "</u>", s: "</s>", code: "</code>"}[g.toLowerCase()]))
              .replace(/\[url=([^\]]+)\]([\s\S]*?)\[\/url\]/gi, (m, u, x) => safeUrl(u) ? '<a class="link-sea" target="_blank" rel="noopener noreferrer nofollow" href="' + safeUrl(u) + '">' + x + "</a>" : x)
              .replace(/\[url\]([\s\S]*?)\[\/url\]/gi, (m, u) => safeUrl(u) ? '<a class="link-sea" target="_blank" rel="noopener noreferrer nofollow" href="' + safeUrl(u) + '">' + u + "</a>" : u)
-             .replace(/\[img\]([\s\S]*?)\[\/img\]/gi, (m, u) => safeUrl(u) ? '<a class="link-sea" target="_blank" rel="noopener noreferrer nofollow" href="' + safeUrl(u) + '">imagem</a>' : u)
-             .replace(/\[color=([^\]]+)\]([\s\S]*?)\[\/color\]/gi, (m, c, x) => /^(#[0-9a-f]{3,6}|[a-z]{3,20})$/i.test(c) ? '<span style="color:' + c + '">' + x + "</span>" : x)
-             .replace(/\[align=(left|center|right|justify)\]([\s\S]*?)\[\/align\]/gi, '<div style="text-align:$1">$2</div>')
+             .replace(/\[img\]([\s\S]*?)\[\/img\]/gi, (m, u) => image(u))
+             .replace(/\[color=([^\]]+)\]([\s\S]*?)\[\/color\]/gi, (m, c, x) => /^(#[0-9a-f]{3,6}|[a-z]{3,20})$/i.test(bare(c)) ? '<span style="color:' + bare(c) + '">' + x + "</span>" : x)
+             .replace(/\[align=([^\]]+)\]([\s\S]*?)\[\/align\]/gi, (m, a, x) => /^(left|center|right|justify)$/i.test(bare(a)) ? '<div style="text-align:' + bare(a).toLowerCase() + '">' + x + "</div>" : x)
              .replace(/\[quote\]([\s\S]*?)\[\/quote\]/gi, '<blockquote class="bb-quote">$1</blockquote>')
              .replace(/\[spoiler\]([\s\S]*?)\[\/spoiler\]/gi, "<details><summary>Spoiler</summary>$1</details>");
         if (t === before) break;
       }
-      return t.replace(/\n/g, "<br>");
+      return t.replace(/\[img_([a-z]+)\]/gi, (m, n) => icon(n)).replace(/\n/g, "<br>");
     },
   };
 }

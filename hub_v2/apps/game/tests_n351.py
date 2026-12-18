@@ -12,7 +12,7 @@ from apps.proxy.models import AccountProxyReservation, ProxyProfile
 
 URL = "/game/alianca/"
 LINKS = ["embassy", "tabEmbassyMembers", "embassyHomeSecretaryMembers", "sendIKMessage", "interior", "embassyCharges",
-         "embassyCommitAlliance"]
+         "embassyCommitAlliance", "embassyEditRanks"]
 MEMBERS = [{"id": "1", "name": "Eu", "rank": "Líder", "status": "online", "own": True, "can_assign": False, "cities": []},
            {"id": "2", "name": "Outro", "rank": "Membro", "status": "", "can_assign": True, "cities": []}]
 
@@ -88,6 +88,21 @@ class AllianceTests(_AllianceBase):
         self.assertContains(page, "Circular enviada à aliança.")
         self.assertContains(page, "Nada foi enviado.")
 
+    def test_a_new_rank_is_a_704_job_with_the_games_options(self):
+        self._embassy(sections={"members": {"at": 1, "rows": MEMBERS},
+                                "ranks": {"at": 1, "rows": [{"id": "0", "name": "Membro", "permissions": ["opMail"]}]}})
+        page = self.client.get(URL, {"account": str(self.ga.pk), "tab": "offices"})
+        self.assertContains(page, "Criar estatuto")
+        self.assertContains(page, "Mensagem para a aliança")
+        base = {"op": "act", "key": "addrank", "confirm": "yes"}
+        self.assertContains(self._post(**base, rank_name="membro"), "nome novo")
+        self.assertContains(self._post(**base, rank_name="X", permissions="opDissolve"), "Permissão desconhecida")
+        self.assertFalse(self._jobs().exists())
+        self._post(**base, rank_name="Conselho", mode="special", permissions=["opMail", "opStatus"], forum="2")
+        inputs = json.loads(self._jobs().get().inputs_json)
+        self.assertEqual({k: inputs[k] for k in ("rank_name", "special", "permissions", "forum")},
+                         {"rank_name": "Conselho", "special": True, "permissions": ["opMail", "opStatus"], "forum": "2"})
+
     def test_actions_need_the_permission_the_game_gives(self):
         self._embassy(links=["embassy", "tabEmbassyMembers"], sections={"members": {"at": 1, "rows": MEMBERS}})
         for key in ("circular", "interior", "offices", "ally", "leader"):
@@ -115,6 +130,49 @@ class AllianceTests(_AllianceBase):
         self.assertIn("<strong>Oi</strong>", page)
         self.assertIn("&lt;script&gt;x&lt;/script&gt;", page)
         self.assertNotIn('href="javascript', page)
+
+    def test_page_bbcode_as_the_game_writes_it(self):
+        from apps.game.bbcode import render
+        html = render("[color='#990000']Regras[/color] [align='center']x[/align] [img_gold] [img_research] "
+                      "[img]https://gf2.geo.gfsrv.net/a.png[/img] [img]https://outro.example/b.png[/img] [url='https://a.b']l[/url]")
+        self.assertIn('<span style="color:#990000">Regras</span>', html)
+        self.assertIn('<div style="text-align:center">x</div>', html)
+        self.assertIn("icon_gold.png", html)
+        self.assertIn("[pesquisa]", html)
+        self.assertIn('<img src="https://gf2.geo.gfsrv.net/a.png"', html)
+        self.assertNotIn('src="https://outro.example', html)
+        self.assertIn("imagem (outro.example)", html)
+        self.assertIn('href="https://a.b"', html)
+
+    def test_a_member_page_in_html_is_shown_clean(self):
+        self._embassy(links=["embassy", "tabEmbassyAllyPage"], sections={"pages": {"at": 1, "rows": [
+            {"type": "view", "text": "x", "html": '<div style="background-color:#14110A;background:url(javascript:x)" onclick="x">'
+             '<table border="1"><tr><td><span style="color:#D4AF37;"><b>DIRETORIA</b></span></td></tr></table>'
+             '<script>alert(1)</script><img src="//gf1.geo.gfsrv.net/a.png" onerror="x"><a href="javascript:y">l</a></div>'}]}})
+        page = self.client.get(URL, {"account": str(self.ga.pk), "tab": "pages"}).content.decode()
+        self.assertIn('<div style="background-color:#14110A">', page)
+        self.assertIn('<span style="color:#D4AF37"><b>DIRETORIA</b></span>', page)
+        self.assertIn('src="https://gf1.geo.gfsrv.net/a.png"', page)
+        start = page.index('<div style="background-color:#14110A">')
+        shown = page[start:page.index("</div>", page.index(">l</a>", start))]
+        for bad in ("alert(1)", "onclick", "onerror", "javascript:", "<script"):
+            self.assertNotIn(bad, shown)
+
+    def test_hidden_cities_come_from_the_world_map_and_the_own_row_by_name(self):
+        from django.utils import timezone
+        from apps.worldintel.models import WorldDump, WorldDumpCity, WorldDumpIsland
+        rows = [{"id": "1", "name": self.ga.name, "rank": "Membro", "cities": []},
+                {"id": "2", "name": "Outro", "rank": "Líder", "cities": []}]
+        self._embassy(links=["embassy", "tabEmbassyMembers"], sections={"members": {"at": 1, "rows": rows}})
+        dump = WorldDump.objects.create(account=self.account, game_account=self.ga, captured_at=timezone.now())
+        island = WorldDumpIsland.objects.create(dump=dump, island_id="55", name="Ilha", x=12, y=34)
+        WorldDumpCity.objects.create(dump=dump, island=island, position=3, game_city_id="900", name="Polis", owner_id="2")
+        page = self.client.get(URL, {"account": str(self.ga.pk), "tab": "members"}).content.decode()
+        self.assertIn("Cidades do mapa de", page)
+        data = json.loads(page.split('id="ally-members" type="application/json">')[1].split("</script>")[0])
+        other = next(m for m in data if m["id"] == "2")
+        self.assertEqual((other["city_count"], other["cities"][0]["coords"], other["cities"][0]["name"]), (1, "12:34", "Polis"))
+        self.assertTrue(next(m for m in data if m["id"] == "1")["own"])
 
     def test_the_agent_keeps_each_result_and_only_its_own_node_sees_them(self):
         from apps.game.api.agent import CurrentSnapshotView, PatchSnapshotBaseView

@@ -18,7 +18,8 @@ from apps.accounts.world_names import world_name
 from apps.combat.services.report_parser import unit_icon
 from apps.game import alliance
 from apps.game import alliance_sync as sync
-from apps.game.bbcode import render as bbcode
+from apps.game.bbcode import ICONS as PAGE_ICONS, render as bbcode
+from apps.game.safe_html import clean as clean_html
 from apps.game.models import AccountSnapshot
 from apps.proxy.models import AccountProxyReservation
 
@@ -101,8 +102,20 @@ class AllianceView(LoginRequiredMixin, View):
         links = data.get("links", [])
         members = sections.get("members", {}).get("rows") or []
         own = next((m for m in members if m.get("own")), None)
+        if own is None:          # the game marks the player's own row only for some ranks
+            own = next((m for m in members if (m.get("name") or "").casefold() == (ga.name or "").casefold()), None)
+            members = [{**m, "own": m is own} for m in members]
+            own = next((m for m in members if m.get("own")), None)
         stock = {r["id"]: r["values"] for r in sections.get("resources", {}).get("rows") or []}
-        roster = [{**m, "values": stock.get(m.get("id"))} for m in members]
+        hidden = {m["id"] for m in members if m.get("id") and not m.get("cities")}
+        mapped, map_at = alliance.map_cities(ga, hidden) if hidden else ({}, None)
+        roster = []
+        for m in members:
+            row = {**m, "values": stock.get(m.get("id"))}
+            if m.get("id") in mapped:
+                row.update(cities=mapped[m["id"]], city_count=len(mapped[m["id"]]), city_source="map")
+            roster.append(row)
+        cities_from_map = map_at if mapped else None
         allowed = sync.allowed(data) if data.get("tag") else []
         acts = {k: alliance.allowed(data, k, members) for k in alliance.ACTIONS}
         tabs = []
@@ -123,8 +136,11 @@ class AllianceView(LoginRequiredMixin, View):
             src = pages.get(kind, {}).get("source")
             if src is not None:
                 page_views[kind] = {"html": bbcode(src), "source": src, "homepage": pages[kind].get("homepage", "")}
-        if "interior" not in page_views and pages.get("view", {}).get("text"):
-            page_views["interior"] = {"html": bbcode(pages["view"]["text"]), "source": None, "homepage": ""}
+        view = pages.get("view", {})
+        if view.get("html"):     # as the game renders it to members: the source may not be readable, the result is
+            page_views.setdefault("interior", {"source": None, "homepage": ""})["html"] = clean_html(view["html"])
+        elif "interior" not in page_views and view.get("text"):
+            page_views["interior"] = {"html": bbcode(view["text"]), "source": None, "homepage": ""}
         troops = sections.get("troops", {}).get("rows") or []
         names = troops[0].get("unit_names", {}) if troops else {}
         units = [{"id": u, "name": n, "icon": unit_icon(u)} for u, n in names.items()
@@ -154,9 +170,13 @@ class AllianceView(LoginRequiredMixin, View):
             running=running, running_label=alliance.ACTIONS.get(
                 json.loads(running.inputs_json or "{}").get("key"), ("", "Ação"))[1] if running else "",
             results=results,
-            facts=data.get("facts", []), members=roster, member_count=len(members),
+            facts=data.get("facts", []), members=roster, member_count=len(members), cities_from_map=cities_from_map,
             online=sum(1 for m in members if m.get("status") == "online"),
-            ranks=sections.get("ranks", {}).get("rows") or [], offices=offices,
+            ranks=[{**r, "permissions": [alliance.RANK_PERMISSIONS.get(p, p) for p in r.get("permissions") or []
+                                         if p in alliance.RANK_PERMISSIONS]}
+                   for r in sections.get("ranks", {}).get("rows") or []], offices=offices,
+            rank_permissions=alliance.RANK_PERMISSIONS, forum_rights=alliance.FORUM_RIGHTS,
+            page_icons=list(PAGE_ICONS.items()),
             applications=sections.get("applications", {}).get("rows") or [],
             treaties=sections.get("treaties", {}).get("rows") or [],
             treaty_kinds=list((sections.get("treaties", {}).get("rows") or [{}])[0].get("counts", {}))[:-1],
@@ -262,6 +282,20 @@ class AllianceView(LoginRequiredMixin, View):
             if not (3 <= len(name) <= 50) or not (2 <= len(tag) <= 5) or len(shortdesc) > 300:
                 raise alliance.Unavailable("Nome de 3 a 50 letras, tag de 2 a 5 e descrição até 300.")
             inputs.update(name=name, tag=tag, shortdesc=shortdesc)
+        elif key == "addrank":
+            name = post.get("rank_name", "").strip()
+            known = {r.get("name", "").casefold() for r in sections.get("ranks", {}).get("rows") or []}
+            if not (1 <= len(name) <= 30) or name.casefold() in known:
+                raise alliance.Unavailable("Dê um nome novo ao estatuto (até 30 letras).")
+            perms = post.getlist("permissions")
+            if any(p not in alliance.RANK_PERMISSIONS for p in perms) or post.get("forum", "0") not in alliance.FORUM_RIGHTS:
+                raise alliance.Unavailable("Permissão desconhecida.")
+            special = post.get("mode") == "special"
+            points = post.get("points", "0").strip() or "0"
+            if not special and not points.isdigit():
+                raise alliance.Unavailable("Informe os pontos para a promoção automática.")
+            inputs.update(rank_name=name, special=special, points="" if special else points,
+                          permissions=perms, forum=post.get("forum", "0"))
         elif key == "leader":
             leader = post.get("leader", "")
             if leader not in ids or (next((m for m in members if m.get("own")), {}) or {}).get("id") == leader:

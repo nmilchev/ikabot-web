@@ -259,10 +259,18 @@ def listing(html):
     return rows
 
 
+PAGE_HTML_LIMIT = 200_000
+
+
+def page_box(html):
+    """The internal page as the game renders it to every member (the leaders may write HTML there)."""
+    box = re.search(r'class="content allypage"[^>]*>(.*?)</div>\s*<div class="footer"', html, re.S)
+    return box[1] if box else ""
+
+
 def page_text(html):
     """What the internal page shows (rendered by the game), as plain text."""
-    box = re.search(r'class="content allypage"[^>]*>(.*?)</div>\s*<div class="footer"', html, re.S)
-    return text(box[1]) if box else ""
+    return text(page_box(html))
 
 
 def page_source(html):
@@ -328,7 +336,8 @@ def read_pages(client, location, view, expected=None, key=None):
 def read_texts(client, location, links):
     """Internal page as members see it; the BBCode source of each page whose editor this character may open."""
     html, _ = screen(client, dict(location, view="embassy", activeTab="tabEmbassyAllyPage"))
-    rows = [{"type": "view", "text": page_text(html)}]
+    box = page_box(html)
+    rows = [{"type": "view", "text": text(box), "html": box[:PAGE_HTML_LIMIT]}]  # the hub cleans it before showing
     for kind in ("interior", "exterior"):
         if kind in links:
             editor, _ = screen(client, dict(location, view="editAllyPage", type=kind))
@@ -545,10 +554,12 @@ ACTIONS = {
     "exterior": ("exterior", ("AllyScreen", "editText")),
     "offices": ("embassyCharges", ("AllyScreen", "editPosts")),
     "rank": (None, ("AllyScreen", "giveRank")),          # granted per member (the rank link on the member list)
+    "addrank": ("embassyEditRanks", ("AllyScreen", "addRank")),
     "ally": ("embassyEditAlly", ("AllyScreen", "edit")),
     "leader": ("embassyCommitAlliance", ("AllyScreen", "editLeader")),
 }
 OFFICES = ("diplomat", "general", "homeSecretary")
+RANK_PERMISSIONS = ("opUpgrade", "opDegrade", "opKick", "opMail", "opStatus", "opMemberCity", "opTreaty")
 
 
 def action_screen(key, location, data, inputs):
@@ -582,6 +593,9 @@ def pick_form(key, forms, data, inputs):
         return None
     if key == "ally" and not ({"name", "tag"} <= {t["name"] for t in form["texts"]} and "shortdesc" in areas):
         return None
+    if key == "addrank" and not ("rankName" in {t["name"] for t in form["texts"]}
+                                 and "opForumRights" in {s["name"] for s in form["selects"]}):
+        return None
     return form
 
 
@@ -614,6 +628,23 @@ def fill(key, form, inputs):
             fields["language"] = chosen
         if not fields["name"].strip() or not fields["tag"].strip():
             raise ValueError("empty name")
+    elif key == "addrank":
+        name = str(inputs.get("rank_name") or "").strip()
+        offered = {c["name"] for c in form["checks"]}
+        forum = next(s for s in form["selects"] if s["name"] == "opForumRights")
+        if not name or str(inputs.get("forum") or "0") not in [o["value"] for o in forum["options"]]:
+            raise ValueError("invalid rank")
+        fields.update(rankName=name, opForumRights=str(inputs.get("forum") or "0"))
+        if inputs.get("special"):
+            if "opSpecialRank" not in offered:
+                raise ValueError("special not offered")
+            fields["opSpecialRank"] = "on"
+        else:
+            fields.update(opAutomatic="on", rautomatic=str(int(inputs.get("points") or 0)))
+        for perm in inputs.get("permissions") or []:
+            if perm not in RANK_PERMISSIONS or perm not in offered:
+                raise ValueError("permission not offered")
+            fields[perm] = "on"
     for button in form["submits"][:1]:
         if button["name"]:
             fields[button["name"]] = button["value"]
@@ -641,6 +672,8 @@ def verify(key, client, location, data, inputs, fields):
             return False
         return ACTIONS["leader"][0] not in now["links"]
     html, _ = screen(client, action_screen(key, location, data, inputs))
+    if key == "addrank":
+        return any(r["name"] == fields["rankName"] for r in ranks(html))
     form = pick_form(key, outline(html), data, inputs)
     if form is None:
         return False
@@ -662,10 +695,11 @@ RESULT = {
     "circular": "Circular enviada à aliança.", "interior": "Página interna salva e conferida.",
     "exterior": "Página externa salva e conferida.", "offices": "Cargos distribuídos e conferidos.",
     "rank": "Estatuto atribuído e conferido.", "ally": "Dados da aliança salvos e conferidos.",
-    "leader": "Liderança passada e conferida.",
+    "leader": "Liderança passada e conferida.", "addrank": "Estatuto criado e conferido.",
 }
 # After a confirmed action, the sections read again so the page shows the game as it is now.
-AFTER = {"interior": "pages", "exterior": "pages", "offices": "offices", "rank": "members", "leader": "members"}
+AFTER = {"interior": "pages", "exterior": "pages", "offices": "offices", "rank": "members", "leader": "members",
+         "addrank": "ranks"}
 
 
 @register_runner(704)

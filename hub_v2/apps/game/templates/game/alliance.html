@@ -119,7 +119,8 @@
     {# ---------------- Membros ---------------- #}
     <div x-show="tab === 'members'" x-cloak>
       <div class="spread">
-        <div class="row351"><h3>Membros · {{ member_count }}</h3><span class="pill green">{{ online }} online</span></div>
+        <div class="row351"><h3>Membros · {{ member_count }}</h3><span class="pill green">{{ online }} online</span>
+          {% if cities_from_map %}<span class="pill" title="O jogo não mostra as cidades a este estatuto; vieram do mapa do mundo"><i class="bi bi-map"></i> Cidades do mapa de {{ cities_from_map|date:"d/m" }}</span>{% endif %}</div>
         <div class="row351">
           {% if acts.offices %}<button type="button" class="btn btn-primary btn-sm" @click="open('offices')"><i class="bi bi-person-badge"></i> Distribuir cargos</button>{% endif %}
           {% if has_resources %}<button type="button" class="btn btn-secondary btn-sm" @click="showStock = !showStock" :aria-pressed="showStock"><i class="bi bi-box-seam"></i> Recursos</button>{% endif %}
@@ -237,7 +238,7 @@
         </div>
         {% empty %}<p class="sub351">Cargos ainda não lidos.</p>{% endfor %}
       </div>
-      <h3>Estatutos</h3>
+      <div class="spread"><h3>Estatutos</h3>{% if acts.addrank %}<button type="button" class="btn btn-secondary btn-sm" @click="open('addrank')"><i class="bi bi-plus-circle"></i> Criar estatuto</button>{% endif %}</div>
       {% for r in ranks %}<div class="rule spread"><span><b>{{ r.name }}</b> <span class="sub351">{{ r.kind }}</span>{% if r.description %}<br><span class="sub351">{{ r.description }}</span>{% endif %}</span>
         <span class="row351">{% for p in r.permissions %}<span class="pill">{{ p }}</span>{% empty %}<span class="sub351">sem permissões</span>{% endfor %}</span></div>
       {% empty %}<p class="sub351">Estatutos ainda não lidos.</p>{% endfor %}
