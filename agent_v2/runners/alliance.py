@@ -543,7 +543,25 @@ class AllianceActionRunner(BaseRunner):
 # ---------------------------------------------------------------- 705: capture the embassy screens (diagnostic, read only)
 
 CAPTURE_EXTRA = [dict(view="editAllyPage", type="interior"), dict(view="editAllyPage", type="exterior"),
-                 dict(view="embassy", activeTab="tabEmbassyMembers"), dict(view="embassy", activeTab="tabEmbassyAllyPage")]
+                 dict(view="embassy", activeTab="tabEmbassyMembers"), dict(view="embassy", activeTab="tabEmbassyAllyPage"),
+                 *[dict(view=v) for v in ("embassyHomeSecretaryMembers", "embassyHomeSecretaryApplications",
+                                          "embassyEditRanks", "embassyAssignRanks", "embassyCharges", "embassyTreaties",
+                                          "embassyEditAlly", "embassyAssignDi", "embassyLeaderBonus",
+                                          "embassyCommitAlliance", "embassyDissolve", "embassyGeneralTroops",
+                                          "embassyGeneralAttacksToAlly", "embassyGeneralAttacksFromAlly")],
+                 dict(view="diplomacyAllyMemberlist", orderBy="nameAsc")]
+
+
+def _decoded(raw):
+    """The views inside the answer, unescaped (their links are quoted inside a JSON string)."""
+    out = [raw]
+    for match in re.finditer(r'\[\s*"(?:changeView|changeHTML)"\s*,', raw):
+        try:
+            (_, payload), _ = json.JSONDecoder().raw_decode(raw, match.start())
+        except (ValueError, TypeError):
+            continue
+        out += [v for v in (payload if isinstance(payload, list) else [payload]) if isinstance(v, str)]
+    return "".join(out)
 CAPTURE_LIMIT = 40
 
 
@@ -577,7 +595,7 @@ class AllianceCaptureRunner(BaseRunner):
             first += client.session.get(client._server_url, params=dict(location, view="embassy", activeTab=tab),
                                         timeout=20, allow_redirects=False).text
         wanted, seen, done = [], set(), 0
-        for q in [*CAPTURE_EXTRA, *queries(first, location)]:
+        for q in [*CAPTURE_EXTRA, *queries(_decoded(first), location)]:
             q = {k: v for k, v in q.items() if k not in ("cityId", "position", "currentCityId")}
             marker = tuple(sorted(q.items()))
             view = q.get("view", "")
