@@ -98,6 +98,22 @@ class WorldMapTests(TestCase):
         self.assertEqual(sorted(r[0] for r in owners.values()), ["", "-CA-"])
         self.assertEqual(sum(r[1] for r in owners.values()), 2)
 
+    def test_my_alliance_comes_from_the_current_embassy_too(self):
+        from .services import atlas
+
+        # in the collection my city has no alliance yet (joined later); another player of the alliance is on "2"
+        WorldDumpCity.objects.create(dump=self.dump, island=WorldDumpIsland.objects.get(dump=self.dump, island_id="2"),
+                                     position=3, game_city_id="100", type="city", owner_name="Eu")
+        WorldDumpCity.objects.filter(dump=self.dump, game_city_id="21").update(ally_tag="-CA-")
+        self.assertEqual(atlas.index(self.dump, None)["allies"], [])
+        AccountSnapshot.objects.filter(game_account=self.ga).update(base_snapshot={"embassy": {"tag": "-CA-"}})
+
+        result = atlas.index(self.dump, None)
+
+        self.assertIn("-CA-", result["tags"])
+        far = WorldDumpIsland.objects.get(dump=self.dump, island_id="2").pk
+        self.assertEqual((result["mine"], result["allies"]), ([far], [far]))
+
     def test_leave_out_suggestions(self):
         from django.contrib.auth import get_user_model
         from django.urls import reverse

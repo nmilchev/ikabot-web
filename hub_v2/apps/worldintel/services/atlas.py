@@ -21,12 +21,19 @@ def presence(dump, selected):
     if selected:
         accounts = accounts.filter(pk=selected.pk)
     own = set()
-    for cities in AccountSnapshot.objects.filter(game_account__in=accounts).values_list("cities", flat=True):
+    current = set()
+    for cities, embassy_tag, alliance in AccountSnapshot.objects.filter(game_account__in=accounts).values_list(
+            "cities", "base_snapshot__embassy__tag", "base_snapshot__alliance"):
         own.update(str(c["id"]) for c in cities or [] if isinstance(c, dict) and c.get("id"))
+        # the alliance the character is in now: the collection may be older than joining it
+        tag = embassy_tag or (alliance.get("tag") if isinstance(alliance, dict) else "")
+        tag = str(tag or "").strip().strip("[]").strip()
+        if tag:
+            current.add(tag)
     tags = set(WorldDumpCity.objects.filter(
         dump=dump, type="city", game_city_id__in=own,
     ).exclude(ally_tag="").order_by().values_list("ally_tag", flat=True).distinct())
-    return own, tags
+    return own, tags | current
 
 
 def index(dump, selected):
