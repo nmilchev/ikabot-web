@@ -71,10 +71,23 @@ class OpenView(LoginRequiredMixin, View):
         if notice.read_at is None:
             notice.read_at = timezone.now()
             notice.save(update_fields=["read_at"])
-        target = notice.url or "/avisos/"
-        if not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
-            target = "/avisos/"
+        # N-364: the thing it is about, else the page of its kind, else the notice itself in full -- never a dead end
+        target = notice.url or catalog.destination(notice.kind)
+        if not target or not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()},
+                                                             require_https=request.is_secure()):
+            return redirect("notifications:detail", pk=notice.pk)
         return redirect(target)
+
+
+class NoticeDetailView(LoginRequiredMixin, View):
+    """N-364: a notice that has nowhere else to go, shown whole."""
+
+    def get(self, request, pk):
+        notice = get_object_or_404(Notification, pk=pk, user=request.user)
+        if notice.read_at is None:
+            notice.read_at = timezone.now()
+            notice.save(update_fields=["read_at"])
+        return render(request, "notifications/detail.html", {"row": _decorate([notice])[0]})
 
 
 def _filtered(request):
@@ -187,3 +200,14 @@ def _telegram_config(organization):
     from apps.telegram.models import TelegramBotConfig
 
     return TelegramBotConfig._base_manager.filter(organization=organization).order_by("pk").first()
+
+
+class ReleaseNotesView(LoginRequiredMixin, View):
+    """N-366: what each new version brought, as written for the people who use the system."""
+
+    def get(self, request):
+        from apps.notes.models import ChangeLogEntry
+
+        rows = ChangeLogEntry.objects.filter(visibility="published").order_by("-created_at")
+        page = Paginator(rows, 20).get_page(request.GET.get("page"))
+        return render(request, "notifications/releases.html", {"page": page})

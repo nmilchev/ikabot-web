@@ -1,0 +1,26 @@
+{% extends base_template|default:"base.html" %}
+
+{% block title %}{{ row.n.title }}{% endblock %}
+
+{% block breadcrumb_items %}
+  <span class="mx-1">/</span>
+  <a href="{% url 'notifications:center' %}" class="hover:text-ink">Avisos</a>
+  <span class="mx-1">/</span>
+  <span class="text-ink">Aviso</span>
+{% endblock %}
+
+{% block content %}
+<div style="max-width: 640px; background: var(--ik-paper); border: 1px solid var(--ik-line); border-radius: 14px;
+            box-shadow: 0 6px 18px rgba(60,45,20,.08); padding: 1.1rem 1.2rem;">
+  <div class="flex items-center gap-3">
+    <span style="width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
+                 font-size: 1.2rem; background: {{ row.soft }}; color: {{ row.color }};"><i class="bi {{ row.icon }}"></i></span>
+    <div class="min-w-0">
+      <div class="text-base font-bold text-ink {% if row.n.category == 'suporte' %}ik-pv{% endif %}" style="font-family: 'Rajdhani', sans-serif;">{{ row.n.title }}{% if row.n.count > 1 %} <span class="ik-bell-n">{{ row.n.count }}×</span>{% endif %}</div>
+      <div class="text-xs text-muted"><span class="ik-chip" style="background: {{ row.soft }}; color: {{ row.color }};">{{ row.category_label }}</span> {{ row.n.created_at|date:"d/m/Y H:i" }}</div>
+    </div>
+  </div>
+  {% if row.n.body %}<p class="text-sm text-ink mt-3" style="line-height: 1.55;">{{ row.n.body }}</p>{% endif %}
+  <div class="mt-4"><a href="{% url 'notifications:center' %}" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-left"></i> Voltar aos avisos</a></div>
+</div>
+{% endblock %}

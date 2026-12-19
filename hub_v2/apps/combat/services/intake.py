@@ -131,6 +131,7 @@ def take_in(report, *, silent: bool = False, finished=None) -> str:
                 title="Combate — final" if kind == "final" else "Combate — round",
                 phase=kind,
                 combat_id=report.combat_id,
+                report_id=str(report.pk),           # N-364: the notice opens this combat
                 result=report.result,
                 city_name=report.target_city_name,
                 owner_name=report.target_owner,

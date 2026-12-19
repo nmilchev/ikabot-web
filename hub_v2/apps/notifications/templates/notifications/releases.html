@@ -1,0 +1,52 @@
+{% extends base_template|default:"base.html" %}
+
+{% block title %}Novidades{% endblock %}
+
+{% block breadcrumb_items %}
+  <span class="mx-1">/</span>
+  <a href="{% url 'notifications:center' %}" class="hover:text-ink">Avisos</a>
+  <span class="mx-1">/</span>
+  <span class="text-ink">Novidades</span>
+{% endblock %}
+
+{% block content %}
+<style>
+  .rn-list { display: grid; gap: .9rem; max-width: 860px; }
+  .rn-card { background: var(--ik-paper); border: 1px solid var(--ik-line); border-radius: 14px; box-shadow: 0 6px 18px rgba(60,45,20,.08);
+             padding: 1rem 1.15rem; scroll-margin-top: 1rem; }
+  .rn-card:target { box-shadow: 0 0 0 2px rgba(95,140,78,.45), 0 6px 18px rgba(60,45,20,.08); }
+  .rn-head { display: flex; align-items: center; gap: .55rem; flex-wrap: wrap; }
+  .rn-ver { font: 700 .74rem 'Rajdhani', sans-serif; letter-spacing: .03em; color: #5f8c4e; background: rgba(95,140,78,.14);
+            border-radius: 999px; padding: .1rem .55rem; }
+  .rn-comp { font-size: .7rem; color: var(--ik-muted); text-transform: uppercase; letter-spacing: .05em; }
+  .rn-when { margin-left: auto; font-size: .72rem; color: #a39a8a; }
+  .rn-title { font: 700 1.05rem 'Rajdhani', sans-serif; color: var(--ik-ink); margin: .45rem 0 .3rem; }
+  .rn-body { font-size: .86rem; color: var(--ik-ink); line-height: 1.55; }
+  .rn-body p { margin: 0 0 .45rem; }
+</style>
+<div class="flex items-center gap-2 mb-4">
+  <i class="bi bi-stars" style="color: #5f8c4e; font-size: 1.25rem;"></i>
+  <h1 class="text-xl font-bold text-ink" style="font-family: 'Rajdhani', sans-serif;">Novidades</h1>
+</div>
+<div class="rn-list">
+  {% for entry in page %}
+  <article class="rn-card" id="r{{ entry.pk }}">
+    <div class="rn-head">
+      {% if entry.published_version %}<span class="rn-ver">v{{ entry.published_version }}</span>{% endif %}
+      <span class="rn-comp">{% if entry.component == "agent" %}Agente{% else %}Sistema{% endif %}</span>
+      <span class="rn-when">{{ entry.created_at|date:"d/m/Y H:i" }}</span>
+    </div>
+    <div class="rn-title">{{ entry.title }}</div>
+    <div class="rn-body">{{ entry.body|linebreaks }}</div>
+  </article>
+  {% empty %}
+  <div class="rn-card text-muted text-sm"><i class="bi bi-stars"></i> Nenhuma novidade publicada ainda.</div>
+  {% endfor %}
+</div>
+{% if page.has_other_pages %}
+<div class="flex gap-2 mt-4">
+  {% if page.has_previous %}<a class="btn btn-secondary btn-sm" href="?page={{ page.previous_page_number }}">Mais recentes</a>{% endif %}
+  {% if page.has_next %}<a class="btn btn-secondary btn-sm" href="?page={{ page.next_page_number }}">Anteriores</a>{% endif %}
+</div>
+{% endif %}
+{% endblock %}

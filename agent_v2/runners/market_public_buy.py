@@ -32,6 +32,11 @@ logger = logging.getLogger(__name__)
 
 MAX_PAGES = 2
 SHIPS_RETRY_SECONDS = 10 * 60
+# N-365: the buying city has no action point left (each purchase takes one until the ships come back). Nothing was
+# bought, so the same purchase waits like the internal market does (N-245): 10m, 20m, 40m, then 1h, ~10h in all.
+ACTION_POINTS_FEEDBACK = ("pontos de a", "action point", "aktionspunkt", "puntos de acci")
+ACTION_POINTS_MAX_RETRIES = 12
+ACTION_POINTS_MAX_WAIT_SECONDS = 3600
 OFFER_GONE_RETRIES = 5
 MAX_SELLERS_PER_RUN = 5
 _LEGACY_TRIP_KEYS = ("purchase_monitor_mode", "trip_purchase_id", "trip_amount", "trip_seller_city_id",
@@ -231,7 +236,11 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
             stop = str(inputs.get("stop") or "")
             stop_status = str(inputs.get("stop_status") or "stopped")
             wait = None
-            if open_ and not failed and not stop and bought < total:
+            points = _to_int(inputs.get("action_points_retry_count"))
+            resting = _to_int(inputs.get("action_points_until")) - int(time.time())   # trips checked meanwhile don't buy
+            if open_ and not failed and not stop and bought < total and resting > 0:
+                wait = resting
+            elif open_ and not failed and not stop and bought < total:
                 outcome = self._buy_round(jid, job, client, order_id=order_id, resource_idx=resource_idx,
                                           buyer_city_id=buyer_city_id, bo_pos=bo_pos, missing=total - bought,
                                           label=label, buyer_name=buyer_name, purpose=state.get("purpose", ""))
@@ -239,12 +248,15 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
                 delays.extend(outcome["delays"])
                 bought += sum(_to_int(t.get("amount")) for t in outcome["trips"])
                 stop, stop_status, wait = outcome["stop"], outcome["stop_status"], outcome["wait"]
+                points = outcome.get("action_points", 0)
             self.save_game_client(session_key, client)
 
             # 3. what is left: follow the trips, wait for ships, or end
             if pending or (wait and not failed and not stop and open_):
                 next_inputs = {**inputs, "trips": pending, "stop": stop, "stop_status": stop_status,
-                               "stop_failed": failed, "amount_total": total}
+                               "stop_failed": failed, "amount_total": total, "action_points_retry_count": points,
+                               "action_points_until": int(time.time()) + wait if points and wait else
+                               _to_int(inputs.get("action_points_until"))}
                 delay = min(delays + ([wait] if wait else []))
                 return RunnerResult(success=True, reschedule_seconds=max(self._POLL_MIN_SECONDS, delay),
                                     reschedule_inputs=next_inputs,
@@ -337,7 +349,7 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
         from game_client.actions.market_scan import OFFER_TYPE_SELL, MarketScanAction
         from services.resource_transport import estimate_next_ship_availability, fetch_city_state
 
-        out = {"trips": [], "delays": [], "stop": "", "stop_status": "stopped", "wait": None}
+        out = {"trips": [], "delays": [], "stop": "", "stop_status": "stopped", "wait": None, "action_points": 0}
         ga_id = str(job.get("game_account_id") or "")
         terms = self.hub.get_public_market_terms(ga_id) or {}
         if not terms.get("open"):
@@ -408,6 +420,16 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
                 if "transporters" in text:
                     out["wait"] = SHIPS_RETRY_SECONDS
                     break
+                if any(key in text for key in ACTION_POINTS_FEEDBACK):
+                    tries = _to_int((job.get("inputs") or {}).get("action_points_retry_count")) + 1
+                    if tries > ACTION_POINTS_MAX_RETRIES:
+                        out.update(stop=f"{buyer_name} sem pontos de ação há horas", stop_status="failed")
+                        break
+                    out["wait"] = min(ACTION_POINTS_MAX_WAIT_SECONDS, 600 * 2 ** (tries - 1))
+                    out["action_points"] = tries
+                    self.log(jid, "warn", f"Mercado geral: {buyer_name} sem pontos de ação; nada foi comprado agora. "
+                             f"Nova tentativa em {out['wait'] // 60} min ({tries}/{ACTION_POINTS_MAX_RETRIES})")
+                    break       # what was bought before in this round goes on being followed
                 if ("not found" in text or "acima do preco" in text) and retries < OFFER_GONE_RETRIES:
                     retries += 1     # taken or its price went up since it was read: the next seller
                     self.log(jid, "info", f"Mercado geral: oferta de {offer.get('city_name')} mudou ({exc}); proxima")
