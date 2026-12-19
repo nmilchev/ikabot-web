@@ -21,7 +21,7 @@
       <i class="bi bi-controller flex-shrink-0" style="color: #c99c4e;"></i>
       <span class="sidebar-collapsible"> ikabot hub</span>
     </h1>
-    <span class="text-xs sidebar-collapsible" style="color: rgba(201,156,78,0.4);">v{{ HUB_VERSION }}</span>
+    <a href="{% url 'notifications:releases' %}" class="text-xs sidebar-collapsible" style="color: rgba(201,156,78,0.4);" title="Novidades">v{{ HUB_VERSION }}</a>
   </div>
 
   <nav class="py-4">

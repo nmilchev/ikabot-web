@@ -208,6 +208,14 @@ class ReleaseNotesView(LoginRequiredMixin, View):
     def get(self, request):
         from apps.notes.models import ChangeLogEntry
 
-        rows = ChangeLogEntry.objects.filter(visibility="published").order_by("-created_at")
-        page = Paginator(rows, 20).get_page(request.GET.get("page"))
-        return render(request, "notifications/releases.html", {"page": page})
+        rows = list(ChangeLogEntry.objects.filter(visibility="published").order_by("-created_at")[:80])
+        # one step of the timeline per deploy: what went out within half an hour, the system on the left, the agent on the right
+        steps = []
+        for entry in rows:
+            side = "agent" if entry.component == "agent" else "hub"
+            if not steps or (steps[-1]["when"] - entry.created_at).total_seconds() > 1800:
+                steps.append({"when": entry.created_at, "hub": [], "agent": []})
+            steps[-1][side].append(entry)
+        current = {side: next((e.published_version for e in rows if (e.component == "agent") == (side == "agent")), "")
+                   for side in ("hub", "agent")}
+        return render(request, "notifications/releases.html", {"steps": steps, "current": current})
