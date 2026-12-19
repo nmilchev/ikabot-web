@@ -79,6 +79,42 @@ class WorldMapTests(TestCase):
         self.assertEqual(summary["houses"], [[50, 50, 1]])
         self.assertEqual(len(summary["days"]), 11)
 
+    def test_summary_splits_targets_by_alliance(self):
+        WorldDumpCity.objects.filter(dump=self.dump, game_city_id="12").update(ally_tag="-CA-", owner_id="7")
+        WorldDumpCity.objects.filter(dump=self.dump, game_city_id="11").update(owner_id="8")
+        self._report("11", 1)
+        self._report("12", 1, data=RICH)
+
+        rows = {row[0]: row for row in build_summary(self.dump, self.root, history=False)["islands"]}
+
+        near, far = rows["1"], rows["2"]
+        self.assertEqual(near[7:13], [2, 2, 0, 0, 0, 1])
+        # t v e n r rich stock of the -CA- target only, so the map can leave the alliance out
+        self.assertEqual(near[16]["-CA-"][:6], [1, 1, 0, 0, 0, 1])
+        self.assertEqual(list(near[16]), ["-CA-"])         # targets without an alliance are not listed
+        self.assertEqual(far[16], 0)
+        # per player too, with the alliance, so a player of a left-out alliance is not taken twice
+        owners = {name: row for name, row in near[17].items()}
+        self.assertEqual(sorted(r[0] for r in owners.values()), ["", "-CA-"])
+        self.assertEqual(sum(r[1] for r in owners.values()), 2)
+
+    def test_leave_out_suggestions(self):
+        from django.contrib.auth import get_user_model
+        from django.urls import reverse
+        WorldDumpCity.objects.filter(dump=self.dump, game_city_id="12").update(ally_tag="-CA-", owner_id="7")
+        WorldDumpCity.objects.filter(dump=self.dump, game_city_id="11").update(owner_id="8")
+        user = get_user_model().objects.create_superuser("chefe", "chefe@example.com", "x")
+        self.client.force_login(user)
+        url = reverse("worldintel:atlas-exclude") + f"?dump={self.dump.pk}"
+
+        html = self.client.get(url + "&q=ca").content.decode()
+        self.assertIn('data-excl="tag" data-value="-CA-"', html)
+        self.assertNotIn("ABC", html)                       # an alliance without targets is not offered
+        html = self.client.get(url + "&q=alv").content.decode()
+        self.assertIn('data-excl="player" data-value="8"', html)
+        self.assertNotIn("Ativo", self.client.get(url + "&q=ativo").content.decode())   # not a target
+        self.assertEqual(self.client.get(url + "&q=").content.decode().strip(), "")
+
     def test_island_detail_and_search(self):
         self._report("11", 9, status=FAILED)
         self._report("11", 8)

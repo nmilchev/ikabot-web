@@ -553,6 +553,21 @@ class AtlasDataView(WorldMapView):
         return response
 
 
+class AtlasExcludeOptionsView(WorldMapView):
+    """The map's "leave out" suggestions (HTMX): alliances and players with targets in the collection."""
+
+    def get(self, request, *args, **kwargs):
+        from django.shortcuts import render
+        from apps.worldintel.services import atlas
+
+        dump = self._selected_dump()
+        if not dump:
+            raise Http404
+        options = atlas.exclusion_options(dump, request.GET.get("q", ""))
+        return render(request, "worldintel/partials/exclude_options.html", {"options": options,
+                                                                           "q": request.GET.get("q", "").strip()})
+
+
 class WorldMapDataView(WorldMapView):
     """The summary the map draws, as JSON (kept for a few minutes)."""
 

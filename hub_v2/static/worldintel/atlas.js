@@ -214,6 +214,7 @@
 
   function choose(k) {
     chosen = islands[k];
+    if (travel && origin) destination = chosen;
     apply(true);
     if (innerWidth < 941) el('side').scrollIntoView({
       behavior: 'smooth',
@@ -256,6 +257,41 @@
       .tag ? ' <small>[' + p.tag + ']</small>' : '')
   }
 
+  // Left out (chosen from the HTMX list): targets of these alliances and players leave every count of the island
+  const excluded = new Map();   // "tag:-CA-" / "player:123" -> label
+  let leftOut = '';
+  function recount() {
+    const tags = new Set(), players = new Set();
+    for (const key of excluded.keys()) {
+      const [kind, value] = [key.slice(0, key.indexOf(':')), key.slice(key.indexOf(':') + 1)];
+      (kind === 'tag' ? tags : players).add(kind === 'tag' ? value.toUpperCase() : value)
+    }
+    leftOut = [...excluded.keys()].join('|');
+    for (const i of islands) {
+      const b = i.base;
+      if (!b || !excluded.size || (!b.tags && !b.owners)) {
+        i.stats = b;
+        continue
+      }
+      const s = {...b};
+      const take = ([t, v, e, n, r, rich, stock]) => {
+        s.t -= t; s.v -= v; s.e -= e; s.n -= n; s.r -= r; s.rich -= rich; s.stock -= stock
+      };
+      for (const [tag, row] of Object.entries(b.tags || {}))
+        if (tags.has(tag.toUpperCase())) take(row);
+      // a player whose alliance is already out was taken with it
+      for (const [owner, [tag, ...row]] of Object.entries(b.owners || {}))
+        if (players.has(owner) && !(tag && tags.has(tag.toUpperCase()))) take(row);
+      i.stats = s
+    }
+  }
+
+  function chips() {
+    el('exclChips').innerHTML = [...excluded].map(([key, label]) => '<span class="excl-chip">' + escapeText(label) +
+      '<button type="button" data-unexcl="' + escapeText(key) + '" aria-label="Voltar a mostrar ' + escapeText(label) +
+      '">×</button></span>').join('')
+  }
+
   function passesSpy(i) {
     if (layer !== 'spy') return true;
     const s = i.stats;
@@ -272,16 +308,19 @@
       if (version !== statsVersion) return;
       threshold = data.rich_threshold;
       const byId = new Map(data.islands.map(([sid, x, y, res, mir, cities, helios, t, v, e, n, r,
-        rich, ring, days, stock = 0]) => [String(sid), {
+        rich, ring, days, stock = 0, tags = 0, owners = 0]) => [String(sid), {
           stock,
           t,
           v,
           e,
           n,
           r,
-          rich
+          rich,
+          tags: tags || null,
+          owners: owners || null
         }]));
-      for (const i of islands) i.stats = byId.get(i.sid);
+      for (const i of islands) i.base = byId.get(i.sid);
+      recount();
       el('coverage').textContent = 'Rica = cidade alvo com leitura válida e estoque ≥ ' + fmt(threshold) +
         ' · Resumo de ' + data.built
     } catch (e) {
@@ -331,6 +370,7 @@
 
   function apply(keep = false) {
     if (!islands.length) return;
+    if (layer === 'spy' && leftOut !== [...excluded.keys()].join('|')) recount();
     if (!keep) page = 1;
     el('rIcon').innerHTML = val('material') ? image(num('material')) : '<i class="bi bi-gem"></i>';
     el('gIcon').innerHTML = val('god') ? mon(num('god')) : '<i class="bi bi-bank"></i>';
@@ -344,7 +384,7 @@
     const n = [...el('extra').querySelectorAll('input,select')].filter(e => e.tagName === 'SELECT' ? e
       .selectedIndex : e.value).length;
     el('nextra').textContent = n ? '(' + n + ')' : '';
-    if (found.length && (!found.includes(chosen) || (matched && found.length === 1 && !keep))) {
+    if (found.length && ((!found.includes(chosen) && !chosen?.own) || (matched && found.length === 1 && !keep))) {
       chosen = found[0];
       cx = chosen.x;
       cy = chosen.y
@@ -648,7 +688,7 @@
     for (let i of islands) {
       let a = x(i.x),
         b = y(i.y),
-        active = selectedSet.has(i),
+        active = selectedSet.has(i) || i.own,  // my islands never fade out with a filter
         sel = active && i === chosen,
         home = ready() && on('route') && (i === origin || i === destination),
         r = Math.min(1.45, iconUnit / 65) * (sel || home ? 1.12 : .98);
@@ -804,14 +844,9 @@
   };
   sea.onclick = e => {
     let g = e.target.closest('[data-id]');
-    if (g && !skip && found.includes(islands[+g.dataset.id])) {
-      if (unit < 25) {
-        cx = islands[+g.dataset.id].x;
-        cy = islands[+g.dataset.id].y;
-        scale = 1.1
-      }
-      choose(+g.dataset.id)
-    }
+    const i = g && islands[+g.dataset.id];
+    // the zoom and the view stay where they are: the click only selects
+    if (i && !skip && (found.includes(i) || i.own)) choose(i.id)
   };
   sea.onkeydown = e => {
     let g = e.target.closest('[data-id]');
@@ -831,8 +866,43 @@
     if (layer !== 'spy' && val('order') === 'rich') el('order').value = 'default';
     apply()
   };
+  el('exclList').addEventListener('click', e => {
+    const b = e.target.closest('[data-excl]');
+    if (!b) return;
+    excluded.set(b.dataset.excl + ':' + b.dataset.value, b.dataset.label);
+    el('exclQ').value = '';
+    el('exclList').innerHTML = '';
+    chips();
+    apply();
+    el('exclQ').focus()
+  });
+  el('excl').addEventListener('click', e => {
+    const b = e.target.closest('[data-unexcl]');
+    if (b) {
+      excluded.delete(b.dataset.unexcl);
+      chips();
+      apply();
+      return
+    }
+    if (e.target.closest('.excl-box')) el('exclQ').focus()
+  });
+  el('exclQ').addEventListener('keydown', e => {
+    if (e.key === 'Backspace' && !e.target.value && excluded.size) {
+      excluded.delete([...excluded.keys()].pop());
+      chips();
+      apply()
+    }
+    if (e.key === 'Escape') el('exclList').innerHTML = '';
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      el('exclList').querySelector('[data-excl]')?.click()
+    }
+  });
+  document.addEventListener('click', e => {
+    if (root.isConnected && !e.target.closest('#excl')) el('exclList').innerHTML = ''
+  });
   root.addEventListener('input', e => {
-    if (e.target.id === 'findIsland' || !e.target.id) return;
+    if (e.target.id === 'findIsland' || e.target.id === 'exclQ' || !e.target.id) return;
     if (e.target.id === 'q') {
       clearTimeout(searchTimer);
       searchId++;

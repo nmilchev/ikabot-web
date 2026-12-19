@@ -83,7 +83,7 @@ def current_campaign_root(game_account=None):
 
 
 def map_summary(dump, root=None, *, history=True) -> dict:
-    key = f"world_map:{int(history)}:{dump.pk}:{dump.updated_at.timestamp()}:{root.pk if root else '-'}"
+    key = f"world_map:3:{int(history)}:{dump.pk}:{dump.updated_at.timestamp()}:{root.pk if root else '-'}"
     summary = cache.get(key)
     if summary is None:
         summary = build_summary(dump, root, history=history)
@@ -135,7 +135,8 @@ def build_summary(dump, root=None, *, history=True) -> dict:
             WorldDumpIsland.objects.filter(dump=dump)
             .values_list("island_id", "x", "y", "resource_type", "miracle_type", "city_count", "helios_built")):
         islands[island_id] = {"id": island_id, "x": x, "y": y, "res": res, "mir": miracle, "cities": cities,
-                              "helios": helios, "t": 0, "v": 0, "e": 0, "n": 0, "r": 0, "rich": 0, "reads": [], "stock": 0}
+                              "helios": helios, "t": 0, "v": 0, "e": 0, "n": 0, "r": 0, "rich": 0, "reads": [], "stock": 0,
+                              "tags": {}, "owners": {}}
     # the campaign's targets: the inactive cities its score limits let through (as the targets endpoint does)
     limits = _inputs(root) if root is not None else {}
     max_total = int(limits.get("max_total_score") or 0)
@@ -148,10 +149,15 @@ def build_summary(dump, root=None, *, history=True) -> dict:
             if (max_total > 0 and total > max_total) or (max_army > 0 and (army or 0) > max_army):
                 too_big.add(owner_id)
     target_island = {}
-    for city_id, island_id, owner_id in (WorldDumpCity.objects.filter(dump=dump, type="city", state="inactive")
-                                         .values_list("game_city_id", "island__island_id", "owner_id")):
+    target_tag = {}
+    target_owner = {}
+    for city_id, island_id, owner_id, tag in (WorldDumpCity.objects.filter(dump=dump, type="city", state="inactive")
+                                              .values_list("game_city_id", "island__island_id", "owner_id", "ally_tag")):
         if island_id in islands and city_id and owner_id not in too_big:
             target_island[city_id] = island_id
+            target_owner[city_id] = (owner_id, tag)
+            if tag:
+                target_tag[city_id] = tag
             islands[island_id]["t"] += 1
 
     # the newest successful stock reading of each target, from any job
@@ -210,18 +216,29 @@ def build_summary(dump, root=None, *, history=True) -> dict:
 
     for city_id, island_id in target_island.items():
         isl = islands[island_id]
-        if city_id in running:
-            isl["r"] += 1
+        # t v e n r rich stock: the same counts per alliance, so the map can leave alliances out
+        add = [1, 0, 0, 0, int(city_id in running), 0, 0]
         if city_id in last:
             expires_at, stock = last[city_id]
             if expires_at is None or expires_at > now:
-                isl["v"] += 1
-                isl["rich"] += stock >= rich_at
-                isl["stock"] += stock
+                add[1], add[5], add[6] = 1, int(stock >= rich_at), stock
             else:
-                isl["e"] += 1
+                add[2] = 1
         else:
-            isl["n"] += 1
+            add[3] = 1
+        for k, n in zip(("v", "e", "n", "r", "rich", "stock"), add[1:]):
+            isl[k] += n
+        tag = target_tag.get(city_id)
+        if tag:
+            row = isl["tags"].setdefault(tag, [0] * 7)
+            for k, n in enumerate(add):
+                row[k] += n
+        owner_id, owner_tag = target_owner.get(city_id) or ("", "")
+        if owner_id:
+            # [alliance, t v e n r rich stock]: a player left out whose alliance is also left out counts once
+            row = isl["owners"].setdefault(owner_id, [owner_tag] + [0] * 7)
+            for k, n in enumerate(add):
+                row[k + 1] += n
         if city_id in first_day:
             isl["reads"].append(first_day[city_id])
 
@@ -241,7 +258,7 @@ def build_summary(dump, root=None, *, history=True) -> dict:
         "built": timezone.localtime(now).strftime("%d/%m %H:%M"),
         "islands": [
             [i["id"], i["x"], i["y"], i["res"], i["mir"], i["cities"], int(i["helios"]), i["t"], i["v"], i["e"], i["n"],
-             i["r"], i["rich"], i["ring"], i["reads"], i["stock"]]
+             i["r"], i["rich"], i["ring"], i["reads"], i["stock"], i["tags"] or 0, i["owners"] or 0]
             for i in islands.values()
         ],
     }

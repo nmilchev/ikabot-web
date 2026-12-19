@@ -8,10 +8,6 @@
 #atlas{max-width:1600px;margin:auto;--blue:#326d9f;--mut:var(--ik-muted);font-size:14px}
 #atlas [hidden]{display:none!important}
 #atlas button{cursor:pointer}
-#atlas .org-head{margin-bottom:6px}
-#atlas .org-head h1{font-size:22px}
-#atlas .org-tabs{margin-bottom:14px}
-#atlas .org-tabs a{padding:10px 15px}
 #atlas .org-tabs span{padding:10px 15px;color:var(--mut);font-size:14px}
 #atlas .barline{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 #atlas .grow{flex:1}
@@ -273,3 +269,15 @@ body:has(#pair.big){overflow:hidden}
 #atlas td.isle-cell { white-space: nowrap; vertical-align: top; }
 #atlas td.people-cell { vertical-align: top; min-width: 12rem; }
 #atlas td.people-cell small.muted { color: var(--ik-muted); }
+/* leave alliances and players out of the spy counts */
+#atlas .excl{position:relative;flex:0 1 300px;min-width:190px}
+#atlas .excl-box{display:flex;flex-wrap:wrap;align-items:center;gap:4px;padding:4px 6px;min-height:38px;cursor:text}
+#atlas .excl-box input{flex:1;min-width:90px;border:0;outline:0;background:transparent;font-size:13px;padding:2px}
+#atlas .excl-chip{display:inline-flex;align-items:center;gap:4px;padding:2px 4px 2px 8px;border-radius:999px;background:#7a2d1f14;border:1px solid #b5533d55;color:#7a2d1f;font-size:12px;font-weight:600;white-space:nowrap}
+#atlas .excl-chip button{border:0;background:none;color:inherit;font-size:14px;line-height:1;padding:0 3px;cursor:pointer}
+#atlas .excl-menu{position:absolute;z-index:30;left:0;right:0;top:calc(100% + 4px);background:var(--ik-paper,#fffdf7);border:1px solid var(--ik-line);border-radius:10px;box-shadow:0 8px 24px #0002;max-height:300px;overflow:auto;padding:4px}
+#atlas .excl-menu button{display:flex;align-items:center;gap:7px;width:100%;text-align:left;border:0;background:none;padding:7px 8px;border-radius:7px;font-size:13px;cursor:pointer}
+#atlas .excl-menu button:hover,#atlas .excl-menu button:focus{background:#c99c4e1f;outline:0}
+#atlas .excl-menu button span{color:var(--mut);font-size:12px}
+#atlas .excl-menu button small{margin-left:auto;color:var(--mut)}
+#atlas .excl-menu p{margin:0;padding:8px;color:var(--mut);font-size:13px}

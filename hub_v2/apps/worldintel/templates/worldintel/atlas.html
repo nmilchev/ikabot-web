@@ -3,25 +3,13 @@
 {% block title %}Inteligência do Mundo{% endblock %}
 {% block breadcrumb_items %} / Inteligência / {% if active_tab == 'map' %}Mapa{% else %}Ilhas{% endif %}{% endblock %}
 {% block content %}
-{% include "orgs/_org_style.html" %}
-<link rel="stylesheet" href="{% static 'worldintel/atlas.css' %}?v=37601">
+<link rel="stylesheet" href="{% static 'worldintel/atlas.css' %}?v=37603">
 <div id="atlas" data-tab="{{ active_tab }}" data-api="{% url 'worldintel:atlas' %}{{ map_query }}"
  data-stats="{% url 'worldintel:map-data' %}{{ map_query }}" data-island="{% url 'worldintel:map-island' %}{{ map_query }}"
  data-player="{% url 'worldintel:player-detail' %}{{ map_query }}" data-icons="{% static 'worldintel/' %}"
  data-resources="{% static 'game/resources/' %}" data-date="{{ selected_dump.captured_at|date:'d/m/Y H:i' }}"
  data-resource="{{ request.GET.resource }}">
-<header class="org-head">
- <span class="org-head-ico"><i class="bi bi-map"></i></span>
- <div class="grow"><h1>Inteligência do Mundo</h1><small>{{ selected_dump.game_account.server_id }} · {{ selected_dump.captured_at|date:"d/m/Y H:i" }}</small></div>
- <a class="btn btn-secondary btn-sm" href="{{ dump_job_create_url }}" hx-get="{{ dump_job_create_url }}" hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false" hx-boost="false" onclick="openModal('jobcreate')"><i class="bi bi-plus-circle"></i> Novo dump</a>
-</header>
-<nav class="org-tabs" aria-label="Inteligência">
- <a href="{% url 'worldintel:players' %}{{ map_query }}"><i class="bi bi-people-fill"></i> Players</a>
- <a id="tlist" href="{% url 'worldintel:islands' %}{{ map_query }}"><i class="bi bi-geo-fill"></i> Ilhas</a>
- <a id="tmap" href="{% url 'worldintel:map' %}{{ map_query }}"><i class="bi bi-map-fill"></i> Mapa</a>
- <a href="{% url 'worldintel:targets' %}{{ map_query }}"><i class="bi bi-crosshair"></i> Alvos</a>
- <a href="{% url 'worldintel:dumps' %}{{ map_query }}"><i class="bi bi-database"></i> Dumps</a>
-</nav>
+{% include "worldintel/partials/intel_head.html" %}
 <form method="get" class="barline scope" hx-boost="false">
  <label>Personagem<select name="ga" class="form-input w-full" onchange="this.form.dump.value='';this.form.submit()">
  <option value="">Todos</option>{% for ga in game_accounts %}<option value="{{ ga.pk }}" {% if ga.pk == selected_game_account.pk %}selected{% endif %}>{{ ga.name }} · {{ ga.server_id }}</option>{% endfor %}
@@ -66,6 +54,11 @@
     <option value="none">Sem alvos</option>
    </select>
   </label>
+  <div class="excl" id="excl">
+   <div class="form-input excl-box"><span id="exclChips"></span><input id="exclQ" name="q" type="search" autocomplete="off" placeholder="Sem alianças ou jogadores" aria-label="Deixar alvos de fora: aliança ou jogador"
+    hx-get="{% url 'worldintel:atlas-exclude' %}{{ map_query }}" hx-trigger="input changed delay:250ms" hx-target="#exclList" hx-swap="innerHTML" hx-push-url="false" hx-sync="this:replace"></div>
+   <div id="exclList"></div>
+  </div>
   <button class="btn btn-secondary btn-sm" onclick="this.closest('#atlas').actions.toggle('spyAdvanced',this)"><i class="bi bi-sliders"></i> Limites</button>
   <a class="inklink" href="{% url 'worldintel:map' %}{{ map_query }}&amp;campaign=1">Campanha e anéis ↗</a>
  </div>
@@ -106,7 +99,7 @@
 <input type="search" id="findIsland" class="form-input w-full" placeholder="Coordenada, ilha, cidade ou jogador" oninput="this.closest('#atlas').actions.searchPoint()" autocomplete="off"><div class="barline"><small class="grow" id="results"></small><button class="inklink" onclick="this.closest('#atlas').actions.useCurrent()">Usar ilha selecionada</button></div><div id="choices"></div></dialog>
 <dialog class="org-panel" id="profile" aria-labelledby="atlasTitle"><div class="barline heading"><span id="reportIcon"></span><h2 class="grow" id="atlasTitle"></h2><button aria-label="Fechar" onclick="this.closest('#atlas').actions.closeDialog(this)"><i class="bi bi-x-lg"></i></button></div><div id="atlasContent"></div></dialog>
 </div>
-<script src="{% static 'worldintel/atlas.js' %}?v=37601"></script>
+<script src="{% static 'worldintel/atlas.js' %}?v=37603"></script>
 {% else %}<div class="org-panel p-4">Nenhum dump completo disponível. Escolha outra conta ou inicie um novo dump.</div></div>
 {% endif %}
 {% endblock %}

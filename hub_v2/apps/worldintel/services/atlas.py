@@ -80,3 +80,22 @@ def find(dump, text):
         islands = islands.filter(Q(name__icontains=text) | Q(miracle_name__icontains=text) | Q(pk__in=owners))
     return list(islands.order_by().values_list("pk", flat=True))
 
+
+
+def exclusion_options(dump, text: str, limit: int = 8) -> dict:
+    """Alliances and players that have targets (inactive cities) in this collection, for the map's "leave out"."""
+    from django.db.models import Count
+
+    from apps.worldintel.models import WorldDumpCity
+
+    text = (text or "").strip()[:40]
+    targets = WorldDumpCity.objects.filter(dump=dump, type="city", state="inactive")
+    if not text:
+        return {"tags": [], "players": []}
+    tags = (targets.exclude(ally_tag="").filter(ally_tag__icontains=text).values("ally_tag")
+            .annotate(n=Count("pk")).order_by("-n", "ally_tag")[:limit])
+    players = (targets.exclude(owner_id="").filter(owner_name__icontains=text)
+               .values("owner_id", "owner_name", "ally_tag").annotate(n=Count("pk"))
+               .order_by("-n", "owner_name")[:limit])
+    return {"tags": [(t["ally_tag"], t["n"]) for t in tags],
+            "players": [(p["owner_id"], p["owner_name"], p["ally_tag"], p["n"]) for p in players]}

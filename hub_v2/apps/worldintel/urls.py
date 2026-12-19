@@ -2,6 +2,7 @@ from django.urls import path
 
 from .views import (
     AtlasDataView,
+    AtlasExcludeOptionsView,
     WorldCityDetailView, WorldDumpDeleteView, WorldDumpListView, WorldIslandListView, WorldMapDataView, WorldMapIslandView,
     WorldMapSearchView, WorldMapView, WorldPlayerDetailView, WorldPlayerListView, PlayerMarkToggleView, WorldTargetRaidView,
     WorldTargetsView,
@@ -20,6 +21,7 @@ urlpatterns = [
     path("map/", WorldMapView.as_view(), name="map"),
     path("map/atlas/", AtlasDataView.as_view(), name="atlas"),
     path("map/data/", WorldMapDataView.as_view(), name="map-data"),
+    path("map/exclude/", AtlasExcludeOptionsView.as_view(), name="atlas-exclude"),
     path("map/island/", WorldMapIslandView.as_view(), name="map-island"),
     path("map/search/", WorldMapSearchView.as_view(), name="map-search"),
     path("players/mark/", PlayerMarkToggleView.as_view(), name="player-mark"),

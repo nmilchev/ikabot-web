@@ -1,14 +1,15 @@
 {% include "orgs/_org_style.html" %}
 {% with q=selected_game_account.pk|default_if_none:"" %}
-<header class="org-head">
+<style>.org-head.intel-head{margin-bottom:6px}.org-head.intel-head h1{font-size:22px}.org-head.intel-head small{font-size:13px}.org-tabs.intel-tabs{margin-bottom:14px}.org-tabs.intel-tabs a{padding:10px 15px;font-size:14px}</style>
+<header class="org-head intel-head">
  <span class="org-head-ico"><i class="bi bi-map"></i></span>
- <div class="grow"><h1>Inteligência do Mundo</h1><small>{% if selected_dump %}{{ selected_dump.game_account.server_id }} · {{ selected_dump.captured_at|date:"d/m/Y H:i" }}{% else %}Sem coleta{% endif %}</small></div>
+ <div style="flex:1;min-width:0"><h1>Inteligência do Mundo</h1><small>{% if selected_dump %}{{ selected_dump.game_account.server_id }} · {{ selected_dump.captured_at|date:"d/m/Y H:i" }}{% else %}Sem coleta{% endif %}</small></div>
  {% if dump_job_create_url %}<a class="btn btn-secondary btn-sm" href="{{ dump_job_create_url }}" hx-get="{{ dump_job_create_url }}" hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false" hx-boost="false" onclick="openModal('jobcreate')"><i class="bi bi-plus-circle"></i> Novo dump</a>{% endif %}
 </header>
-<nav class="org-tabs" aria-label="Inteligência">
+<nav class="org-tabs intel-tabs" aria-label="Inteligência">
  <a href="{% url 'worldintel:players' %}{% if q %}?ga={{ q }}{% endif %}" class="{% if active_tab == 'players' %}on{% endif %}"><i class="bi bi-people-fill"></i> Players</a>
- <a href="{% url 'worldintel:islands' %}{% if q %}?ga={{ q }}{% endif %}"><i class="bi bi-geo-fill"></i> Ilhas</a>
- <a href="{% url 'worldintel:map' %}{% if q %}?ga={{ q }}{% endif %}"><i class="bi bi-map-fill"></i> Mapa</a>
+ <a id="tlist" href="{% url 'worldintel:islands' %}{{ map_query|default:'' }}{% if not map_query and q %}?ga={{ q }}{% endif %}" class="{% if active_tab == 'islands' %}on{% endif %}"><i class="bi bi-geo-fill"></i> Ilhas</a>
+ <a id="tmap" href="{% url 'worldintel:map' %}{{ map_query|default:'' }}{% if not map_query and q %}?ga={{ q }}{% endif %}" class="{% if active_tab == 'map' %}on{% endif %}"><i class="bi bi-map-fill"></i> Mapa</a>
  <a href="{% url 'worldintel:targets' %}{% if q %}?ga={{ q }}{% endif %}" class="{% if active_tab == 'targets' %}on{% endif %}"><i class="bi bi-crosshair"></i> Alvos</a>
  <a href="{% url 'worldintel:dumps' %}{% if q %}?ga={{ q }}{% endif %}" class="{% if active_tab == 'dumps' %}on{% endif %}"><i class="bi bi-database"></i> Dumps</a>
 </nav>
