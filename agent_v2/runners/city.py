@@ -3339,8 +3339,11 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                 continue
             costs = self._normalize_costs(row.get("costs") or {})
             if level == next_level:
-                # the live shortfall wins over the plan's costs (the preview may hide a resource)
-                costs = {key: max(costs[key], stock.get(key, 0) + max(0, _to_int(missing.get(key), 0))) for key in RESOURCE_KEYS}
+                # the live shortfall wins over the plan's costs (the preview may hide a resource), but only for what is
+                # really missing: lifting a resource the city has to "stock" made the next level look short of it
+                # (200 wood asked by cities holding 66k, back and forth - N-363)
+                costs = {key: max(costs[key], stock.get(key, 0) + _to_int(missing.get(key), 0))
+                         if _to_int(missing.get(key), 0) > 0 else costs[key] for key in RESOURCE_KEYS}
             levels.append((f"Lv {level}", costs, max(0, _to_int(row.get("adjusted_seconds"), 0))))
             if len(levels) >= RESERVATION_WINDOW_LEVELS:
                 break
