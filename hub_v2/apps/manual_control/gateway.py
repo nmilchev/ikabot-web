@@ -24,7 +24,7 @@ from django.http import HttpResponse, HttpResponseRedirect
 from django.utils.html import escape
 from django.views.decorators.csrf import csrf_exempt
 
-from . import rpc, services
+from . import outside_images, rpc, services
 from .models import ManualControlSession
 
 logger = logging.getLogger(__name__)
@@ -231,6 +231,10 @@ def _reserved(request, session: ManualControlSession, name: str):
 
     authorized = services.cookie_ok(session, request.COOKIES.get(COOKIE_NAME, ""))
     active = session.status == ManualControlSession.ACTIVE
+    if name == "img" and request.method == "GET":       # a player's picture, fetched through the session's proxy
+        if not (active and authorized):
+            return HttpResponse(status=403)
+        return outside_images.serve(request, session)
     if request.method != "POST" or name not in ("heartbeat", "bye", "end"):
         return _page("Não encontrado", "Endereço desconhecido.", status=404)
     if not active:
@@ -359,6 +363,9 @@ def _game_response(
 
     if body and game_host and any(kind in content_type.lower() for kind in REWRITTEN_TYPES):
         body = _rewrite(body, game_host=game_host, origin=origin)
+        if any(kind in content_type.lower() for kind in ("text/html", "json")):
+            body = outside_images.rewrite(body, session=session,
+                                          keep_hosts={game_host.lower(), origin.split("://", 1)[-1].lower()})
         # only whole pages: the game answers its ajax calls as text/html too
         whole_page = body.lstrip()[:15].lower().startswith((b"<!doctype", b"<html"))
         if status == 200 and "text/html" in content_type.lower() and whole_page:
