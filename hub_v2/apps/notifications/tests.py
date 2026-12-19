@@ -186,7 +186,19 @@ class DestinationTests(Base):
 
     def test_a_kind_without_address_goes_to_its_page(self):
         services.from_game_event("proxy_change", account=self.account, title="Proxies: verificação automática")
-        self.assertEqual(Notification.objects.get(user=self.user, kind="proxy_change").url, "/proxy/")
+        notice = Notification.objects.get(user=self.user, kind="proxy_change")
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(f"/avisos/{notice.pk}/abrir/")["Location"], "/organizacao/proxies/")
+
+    def test_a_page_the_person_cannot_see_is_never_the_destination(self):
+        from apps.access_control.policy import allowed
+
+        n = Notification.objects.create(user=self.user, organization=self.org, category="servico", kind="captcha",
+                                        title="Captcha pendente", url="")
+        self.client.force_login(self.user)
+        location = self.client.get(f"/avisos/{n.pk}/abrir/")["Location"]
+        if not allowed(self.user, "platform.integrations.view", self.org):
+            self.assertEqual(location, f"/avisos/{n.pk}/")
 
     def test_an_old_notice_without_address_still_opens_its_page(self):
         n = Notification.objects.create(user=self.user, organization=self.org, category="jogo", kind="island_monitor",

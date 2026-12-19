@@ -22,6 +22,19 @@ def _org(request):
     return getattr(request, "organization", None)
 
 
+def _can_open(request, target: str) -> bool:
+    """N-364: a notice never leads to a page the person is not allowed to see (platform pages are not for members)."""
+    from urllib.parse import urlsplit
+
+    from apps.access_control.catalog import required_permission
+    from apps.access_control.policy import allowed
+
+    if request.user.is_superuser:
+        return True
+    permission = required_permission(urlsplit(target).path)
+    return permission is None or allowed(request.user, permission, _org(request))
+
+
 def _decorate(rows):
     today = timezone.localdate()
     out = []
@@ -72,11 +85,11 @@ class OpenView(LoginRequiredMixin, View):
             notice.read_at = timezone.now()
             notice.save(update_fields=["read_at"])
         # N-364: the thing it is about, else the page of its kind, else the notice itself in full -- never a dead end
-        target = notice.url or catalog.destination(notice.kind)
-        if not target or not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()},
-                                                             require_https=request.is_secure()):
-            return redirect("notifications:detail", pk=notice.pk)
-        return redirect(target)
+        for target in (notice.url, *catalog.destinations(notice.kind)):
+            if target and url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()},
+                                                          require_https=request.is_secure()) and _can_open(request, target):
+                return redirect(target)
+        return redirect("notifications:detail", pk=notice.pk)
 
 
 class NoticeDetailView(LoginRequiredMixin, View):

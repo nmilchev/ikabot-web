@@ -72,14 +72,20 @@ DESTINATIONS = {
     "attack_alert": "/game/", "raid_alert": "/game/", "barbarian_farm": "/game/", "low_wine": "/game/",
     "build_complete": "/game/construction/", "research_complete": "/game/", "cinema_available": "/game/",
     "daily_summary": "/game/", "combat_report": "/combat/", "island_monitor": "/intel/islands/",
-    "diplomacy_message": "/diplomacy/", "ip_crossing": "/diplomacy/ip-sharing/", "proxy_change": "/proxy/",
+    "diplomacy_message": "/diplomacy/", "ip_crossing": "/diplomacy/ip-sharing/", "proxy_change": ("/proxy/", "/organizacao/proxies/"),
     "captcha": "/captcha/pending/", "update": "/avisos/novidades/", "billing": "/organizacao/plano/",
     "login": "/conta/", "account_change": "/conta/", "job_failed": "/jobs/", "job_done": "/jobs/",
 }
 
 
+def destinations(kind: str) -> tuple:
+    """The pages a kind may open, the first one the person can see wins (the platform page, then the organization's)."""
+    found = DESTINATIONS.get(kind, ())
+    return (found,) if isinstance(found, str) else tuple(found)
+
+
 def destination(kind: str) -> str:
-    return DESTINATIONS.get(kind, "")
+    return next(iter(destinations(kind)), "")
 
 
 def kind_of_event(event_key: str) -> str:

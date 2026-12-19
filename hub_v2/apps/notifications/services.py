@@ -142,7 +142,7 @@ def _address(kind: str, *, job=None, title: str = "", extra: dict | None = None)
         return f"/combat/{extra['report_id']}/"
     if job is not None:
         return f"/jobs/{job.pk}/"
-    return catalog.destination(kind)
+    return catalog.destination(kind)     # checked again when opened: a page the person cannot see is skipped
 
 
 def for_organization(organization, kind: str, title: str, body: str = "", url: str = "", source_key: str = "") -> int:
