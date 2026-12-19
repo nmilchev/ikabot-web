@@ -188,8 +188,9 @@ def _heal_accounts(report: dict) -> list:
             if usable:
                 from .services import park_extras
 
-                keep = next((r.proxy_profile for r in usable if r.proxy_profile.assigned_node_id), usable[0].proxy_profile)
-                park_extras(account, keep)                        # one proxy in use per lobby (Rodrigo, 19/12)
+                from .services import choose_in_use
+
+                park_extras(account, choose_in_use(account, [r.proxy_profile for r in usable]))   # 1 in use (19/12)
                 healthy_accounts.append(account)
             continue
         removed, added = [], []

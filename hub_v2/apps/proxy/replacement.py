@@ -59,6 +59,14 @@ def _queue_stuck(now) -> None:
     # one that came back to life leaves the line
     ProxyReplacement._base_manager.filter(state=ProxyReplacement.QUEUED, reason=ProxyReplacement.STUCK,
                                           proxy__last_test_status=True).update(state=ProxyReplacement.DROPPED, error="voltou a funcionar")
+    # a login failure that passed: the lobby's proxy in use works again -> out of the line; parked and working ->
+    # it is simply one the lobby does not use
+    ProxyReplacement._base_manager.filter(state=ProxyReplacement.QUEUED, reason=ProxyReplacement.LOGIN,
+                                          proxy__last_test_status=True, proxy__account_reservation__isnull=False).update(
+        state=ProxyReplacement.DROPPED, error="voltou a funcionar")
+    ProxyReplacement._base_manager.filter(state=ProxyReplacement.QUEUED, reason=ProxyReplacement.LOGIN,
+                                          proxy__last_test_status=True, proxy__account_reservation__isnull=True,
+                                          proxy__assigned_node__isnull=True).update(reason=ProxyReplacement.EXTRA)
     # an extra the lobby took back (the one in use failed) stays with it
     ProxyReplacement._base_manager.filter(state=ProxyReplacement.QUEUED, reason=ProxyReplacement.EXTRA,
                                           proxy__account_reservation__isnull=False).update(

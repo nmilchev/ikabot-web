@@ -164,6 +164,28 @@ def attach_one(account):
     return None
 
 
+def choose_in_use(account, usable) -> object:
+    """The one proxy the lobby uses: the node's own; else one without a login failure in the replacement line;
+    else its own parked one that works and has none (it comes back, the flagged one is parked); else the first."""
+    from .models import ProxyReplacement
+    from .ownership import parked_of, reserve
+
+    node_one = next((proxy for proxy in usable if proxy.assigned_node_id), None)
+    if node_one is not None:
+        return node_one
+    flagged = set(ProxyReplacement._base_manager.filter(
+        reason=ProxyReplacement.LOGIN, state__in=[ProxyReplacement.QUEUED, ProxyReplacement.REQUESTED],
+        proxy__isnull=False).values_list("proxy_id", flat=True))
+    clean = [proxy for proxy in usable if proxy.pk not in flagged]
+    if clean:
+        return clean[0]
+    for proxy in parked_of(account=account, organization_id=account.organization_id).filter(
+            lent_to__isnull=True, active=True, last_test_status=True).exclude(pk__in=flagged):
+        if reserve(account, proxy):
+            return proxy
+    return usable[0]
+
+
 def park_extras(account, keep) -> list:
     """Rodrigo, 19/12: one proxy in use per lobby, so a failure shows as a failure instead of a quiet switch to the
     second. Every other reservation of the lobby is parked: it stays the lobby's (owner_account, never another
@@ -257,7 +279,7 @@ def reserve_lobby_proxies(*, account, limit: int = MAX_LOBBY_PROXIES_PER_ACCOUNT
     usable = [reservation.proxy_profile for reservation in reservations if works(reservation)]
     if not usable:
         return []
-    keep = next((proxy for proxy in usable if proxy.assigned_node_id), usable[0])   # the node's own, when it has one
+    keep = choose_in_use(account, usable)
     park_extras(account, keep)
     return [keep]
 
