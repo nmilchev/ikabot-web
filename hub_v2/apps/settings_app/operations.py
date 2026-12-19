@@ -26,6 +26,9 @@ class PolicyForm(forms.Form):
     signup_limit = forms.IntegerField(label="Cadastros por IP em uma hora", min_value=1, max_value=100, initial=3)
     login_limit = forms.IntegerField(label="Erros de login até bloquear", min_value=2, max_value=20, initial=3)
     login_lock_minutes = forms.IntegerField(label="Bloqueio após os erros (minutos)", min_value=1, max_value=120, initial=10)
+    login_account_limit = forms.IntegerField(label="Erros por hora, de qualquer lugar, até travar navegadores novos",
+                                             min_value=5, max_value=200, initial=20)
+    device_days = forms.IntegerField(label="Dias que um navegador fica conhecido", min_value=1, max_value=365, initial=90)
     grace_days = forms.IntegerField(label="Dias para cancelar exclusão", min_value=1, max_value=90, initial=14)
     trial_days = forms.IntegerField(label="Avisar antes do fim do teste (dias)", min_value=1, max_value=7, initial=2)
     offline_minutes = forms.IntegerField(label="Agente sem resposta (minutos)", min_value=3, max_value=60, initial=5)

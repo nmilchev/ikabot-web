@@ -69,8 +69,8 @@ class LoginLockTests(TestCase):
     def test_the_lock_ends_after_the_configured_minutes(self):
         for _ in range(3):
             self._try("bad")
-        self.assertEqual(cache._expire_info[cache.make_and_validate_key(f"auth:lock:user:{self.user.pk}")] - time.time() // 1 > 590, True)
-        cache.delete(f"auth:lock:user:{self.user.pk}")           # what the 10 minutes do
+        self.assertEqual(cache._expire_info[cache.make_and_validate_key(f"auth:lock:user:{self.user.pk}:ip:{PUBLIC}")] - time.time() // 1 > 590, True)
+        cache.delete(f"auth:lock:user:{self.user.pk}:ip:{PUBLIC}")           # what the 10 minutes do
         self._try(self.password)
         self.assertIn("_auth_user_id", self.client.session)
 
@@ -79,9 +79,53 @@ class LoginLockTests(TestCase):
             self._try("bad", ip=PRIVATE)
         self.assertNotIn(PRIVATE, mail.outbox[0].body)
 
+    def test_someone_else_failing_does_not_lock_the_owner_out(self):
+        for _ in range(3):
+            self._try("bad", ip=OTHER)
+        self._try(self.password, ip=PUBLIC)
+        self.assertIn("_auth_user_id", self.client.session)
+        self.assertIn(OTHER, mail.outbox[0].body)
+
+    def test_one_mail_per_window_even_from_many_addresses(self):
+        for ip in ("8.8.8.8", "9.9.9.9"):
+            for _ in range(3):
+                self._try("bad", ip=ip)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def _known_browser(self):
+        self._try(self.password)
+        device = self.client.cookies["ikahub_device"].value
+        self.client.post("/logout/")                         # the real logout keeps the browser known
+        self.client.logout()                                 # (the test client's own logout drops every cookie)
+        self.client.cookies["ikahub_device"] = device
+
+    def test_many_errors_from_everywhere_lock_new_browsers_but_not_a_known_one(self):
+        self._known_browser()
+        stranger = self.client_class()
+        for n in range(20):
+            stranger.post("/login/", {"username": self.user.username, "password": "bad"}, HTTP_X_REAL_IP=f"8.8.{n}.1")
+        self.assertContains(stranger.post("/login/", {"username": self.user.username, "password": self.password},
+                                          HTTP_X_REAL_IP="1.1.1.1"), "Acesso bloqueado")
+        self.assertTrue(any("lugares diferentes" in m.body for m in mail.outbox))
+        self._try(self.password, ip="8.8.0.1")                    # even from an address that was locked
+        self.assertIn("_auth_user_id", self.client.session)
+
+    def test_a_known_browser_stops_counting_after_a_password_change(self):
+        self._known_browser()
+        self.user.set_password("another-Pass!-121"); self.user.save()
+        for _ in range(3):
+            self._try("bad")
+        self.assertContains(self._try("another-Pass!-121"), "Acesso bloqueado")
+
+    def test_a_forged_device_cookie_is_ignored(self):
+        self.client.cookies["ikahub_device"] = "forjado"
+        for _ in range(3):
+            self._try("bad")
+        self.assertContains(self._try(self.password), "Acesso bloqueado")
+
     def test_policy_defaults_and_older_saved_rules(self):
         rules = operations.policy()
-        self.assertEqual((rules["login_limit"], rules["login_lock_minutes"]), (3, 10))
+        self.assertEqual((rules["login_limit"], rules["login_lock_minutes"], rules["login_account_limit"], rules["device_days"]), (3, 10, 20, 90))
         from apps.settings_app.models import AppSetting
         AppSetting.objects.update_or_create(pk=operations.KEY, defaults={"value": '{"signup_limit": 3, "login_limit": 5, "grace_days": 14, "trial_days": 2, "offline_minutes": 5}'})
         rules = operations.policy()

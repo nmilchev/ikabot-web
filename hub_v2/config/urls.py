@@ -8,7 +8,7 @@ from django.urls import include, path
 from django.views.defaults import page_not_found, server_error
 
 from apps.users.privacy import manage as privacy_manage
-from apps.users.protection import ProtectedAdminLogin, ProtectedLogin
+from apps.users.protection import ProtectedAdminLogin, ProtectedLoginView
 from apps.settings_app.operations import PolicyView, probe
 
 admin.site.login_form = ProtectedAdminLogin
@@ -39,7 +39,7 @@ urlpatterns = [
     path("conta/dados/", privacy_manage, name="privacy-manage"),
     path("settings/servico/", PolicyView.as_view(), name="service-policy"),
     path("health/<str:component>/", probe, name="service-probe"),
-    path("login/", auth_views.LoginView.as_view(authentication_form=ProtectedLogin, template_name="registration/login.html"), name="login"),
+    path("login/", ProtectedLoginView.as_view(), name="login"),
     path("logout/", HtmxLogoutView.as_view(), name="logout"),
     # N-125: forgot my password, by e-mail
     path("senha/esqueci/", site_password.ResetRequestView.as_view(), name="password-reset"),
