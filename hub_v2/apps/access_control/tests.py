@@ -67,6 +67,32 @@ class AccessControlTests(TestCase):
         Grant.objects.filter(user=self.person_a).update(expires_at=timezone.now() - timedelta(seconds=1))
         self.assertEqual(permissions(self.person_a, self.org), set())
 
+    def test_admin_groups_keep_each_authorized_link_once(self):
+        self.client.force_login(self.root)
+        response = self.client.get("/sistema/organizacoes/")
+        section = next(s for s in response.context["NAV_SECTIONS"] if s["label"] == "Administrativo")
+        urls = [item["url"] for group in section["menu"] for item in group.get("children", [group])]
+        self.assertCountEqual(urls, [item["url"] for item in section["items"]])
+        self.assertEqual(len(urls), len(set(urls)))
+        self.assertContains(response, 'aria-label="Histórico do Telegram"')
+        self.assertContains(response, 'aria-label="Permissões globais"')
+        self.assertContains(response, 'href="/settings/uso/?org=')
+        partial = self.client.get("/sistema/organizacoes/", HTTP_HX_REQUEST="true")
+        self.assertNotContains(partial, 'id="main-sidebar"')
+        self.assertContains(partial, 'id="capacidade"')
+
+    def test_permissions_only_cannot_see_global_users_or_telegram(self):
+        role = self.role(name="Auditor de acessos", scope="platform", perms=["platform.access.view"])
+        self.change(self.person_a, role)
+        self.client.force_login(self.person_a)
+        response = self.client.get("/users/permissoes/")
+        self.assertContains(response, 'aria-label="Permissões globais"')
+        self.assertNotContains(response, 'aria-label="Lista de usuários"')
+        self.assertNotContains(response, 'aria-label="Convites"')
+        self.assertNotContains(response, 'aria-label="Comunicação"')
+        self.assertNotContains(response, 'aria-label="Histórico do Telegram"')
+        self.assertIn(self.client.get("/telegram/audit/").status_code, (403, 404))
+
     def test_route_and_menu_enforcement_for_custom_platform_support(self):
         support = self.role(name="Suporte da API", scope="platform", perms=["platform.api.view"])
         self.change(self.person_a, support)

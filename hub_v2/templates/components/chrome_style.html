@@ -96,4 +96,15 @@
     #main-area .dash-chip > * { min-width: 0; max-width: 100%; }
   }
   @media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
+  .admin-group button.sidebar-item { width:100%; text-align:left; cursor:pointer; }
+  .admin-group button[aria-expanded=true] { color:#f1ca82; background:#ffffff09; }
+  .admin-group .bi-chevron-down { margin-left:auto; font-size:11px; transition:transform .18s; }
+  .admin-group [aria-expanded=true] .bi-chevron-down { transform:rotate(180deg); }
+  .admin-links { display:grid; grid-template-rows:0fr; transition:grid-template-rows .18s; }
+  .admin-links > div { overflow:hidden; margin:0 8px 0 22px; border-left:1px solid #856b41; }
+  .admin-links a.sidebar-item { padding:9px 8px 9px 14px; font-size:13px; }
+  .admin-links a.active { background:#c99c4e2e; color:#ffdb93; box-shadow:inset 3px 0 #c99c4e; }
+  .admin-links:not([inert]) { grid-template-rows:1fr; }
+  .sidebar-collapsed .admin-links { display:none; }
+  @media (prefers-reduced-motion:reduce) { .admin-links, .admin-group .bi-chevron-down { transition:none; } }
 </style>

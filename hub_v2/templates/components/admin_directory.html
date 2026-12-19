@@ -1,0 +1,14 @@
+<div class="flex flex-wrap items-center gap-3 mb-4">
+  <input type="search" class="form-input" style="flex:1;min-width:150px" x-model="search"
+         aria-label="Buscar organização" placeholder="Buscar organização">
+  <select class="form-input" style="width:auto" x-model="state" aria-label="Situação">
+    <option value="">Todas</option>
+    {% if plans %}
+      <option value="active">Plano ativo</option><option value="trial">Em teste</option>
+      <option value="overdue">Em atraso</option><option value="exempt">Isentas</option>
+    {% else %}<option value="active">Ativas</option>{% endif %}
+    <option value="disabled">Desativadas</option>
+  </select>
+  <button type="button" class="btn btn-secondary btn-sm" @click="reset()" x-show="selected || state || search">Limpar filtros</button>
+</div>
+<p role="status" class="text-sm text-muted" :hidden="Array.from($root.querySelectorAll('[data-org-row]')).some(el => matches(el))">Nenhuma organização encontrada.</p>

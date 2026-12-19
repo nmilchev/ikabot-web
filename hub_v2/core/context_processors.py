@@ -3,6 +3,28 @@
 from django.conf import settings
 
 
+# Keep the flat items for permission checks and consumers of NAV_SECTIONS.
+_ADMIN_GROUPS = (
+    ("Usuários", "people", ("/users/", "/users/permissoes/", "/users/convites/")),
+    ("Organizações", "buildings", ("/sistema/organizacoes/", "/settings/uso/")),
+    ("Sistema", "gear", ("/settings/", "/settings/manutencao/", "/api/docs/")),
+    ("Contas e agentes", "hdd-network", ("/accounts/nodes/", "/accounts/", "/profiles/presets/", "/proxy/", "/captcha/")),
+    ("Comunicação", "chat-dots", ("/telegram/", "/telegram/audit/")),
+    ("Atendimento", "headset", ("/suporte/atendimento/", "/settings/incidentes/")),
+    ("Notas e versões", "journal-code", ("/notes/", "/notes/atualizacoes/")),
+)
+
+
+def _admin_menu(items):
+    remaining = {item["url"]: item for item in items}
+    menu = []
+    for label, icon, urls in _ADMIN_GROUPS:
+        children = [remaining.pop(url) for url in urls if url in remaining]
+        if children:
+            menu.append({"name": label, "icon": "bi-" + icon, "children": children})
+    return menu + list(remaining.values())
+
+
 def nav_context(request):
     """Provide sidebar navigation context filtered by user permissions."""
     user = getattr(request, "user", None)
@@ -66,20 +88,20 @@ def nav_context(request):
                 {"name": "Presets", "url": "/profiles/presets/", "icon": "bi-collection"},
                 {"name": "Proxy", "url": "/proxy/", "icon": "bi-shield-lock", "perm": "staff"},
                 {"name": "Telegram", "url": "/telegram/", "icon": "bi-telegram", "perm": "staff"},
-                {"name": "Mensagens", "url": "/telegram/audit/", "icon": "bi-chat-dots", "perm": "staff"},
+                {"name": "Histórico do Telegram", "url": "/telegram/audit/", "icon": "bi-chat-dots", "perm": "staff"},
                 {"name": "Captcha", "url": "/captcha/", "icon": "bi-robot", "perm": "staff"},
                 {"name": "Notas", "url": "/notes/", "icon": "bi-card-checklist", "perm": "staff"},
-                {"name": "Atendimento", "url": "/suporte/atendimento/", "icon": "bi-headset", "perm": "staff"},
+                {"name": "Chamados", "url": "/suporte/atendimento/", "icon": "bi-headset", "perm": "staff"},
                 {"name": "Incidentes e manutenções", "url": "/settings/incidentes/", "icon": "bi-broadcast", "perm": "staff"},
                 {"name": "Atualizações", "url": "/notes/atualizacoes/", "icon": "bi-journal-code", "perm": "staff"},
                 {"name": "Atividades", "url": "/atividades/", "icon": "bi-clock-history", "perm": "access"},
                 {"name": "Configurações", "url": "/settings/", "icon": "bi-gear", "perm": "staff"},
                 {"name": "Manutenção", "url": "/settings/manutencao/", "icon": "bi-tools", "perm": "staff"},
                 {"name": "Uso por organização", "url": "/settings/uso/", "icon": "bi-pie-chart", "perm": "staff"},
-                {"name": "Usuários", "url": "/users/", "icon": "bi-people", "perm": "principal"},
-                {"name": "Permissões e acessos", "url": "/users/permissoes/", "icon": "bi-person-lock", "perm": "access"},
+                {"name": "Lista de usuários", "url": "/users/", "icon": "bi-people", "perm": "principal"},
+                {"name": "Permissões globais", "url": "/users/permissoes/", "icon": "bi-person-lock", "perm": "access"},
                 {"name": "Documentação da API", "url": "/api/docs/", "icon": "bi-braces", "perm": "staff", "full_page": True},
-                {"name": "Organizações", "url": "/sistema/organizacoes/", "icon": "bi-buildings", "perm": "staff"},
+                {"name": "Lista de organizações", "url": "/sistema/organizacoes/", "icon": "bi-buildings", "perm": "staff"},
                 {"name": "Convites", "url": "/users/convites/", "icon": "bi-envelope-paper", "perm": "staff"},
             ],
         },
@@ -113,10 +135,12 @@ def nav_context(request):
                  not required_permission(item["url"]) or
                  allowed(user, required_permission(item["url"]), getattr(request, "organization", None))]
         if items:
-            filtered.append({"label": section["label"], "items": items})
+            menu = _admin_menu(items) if section["label"] == "Administrativo" else items
+            filtered.append({"label": section["label"], "items": items, "menu": menu})
 
     return {
         "NAV_SECTIONS": filtered,
+        "NAV_URLS": {item["url"] for section in filtered for item in section["items"]},
         "user_is_admin": is_admin,
         "user_is_operator": is_operator,
         "user_is_staff": is_staff,

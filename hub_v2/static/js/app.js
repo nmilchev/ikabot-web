@@ -283,7 +283,7 @@ function initSidebarCollapse() {
   const mobile = window.matchMedia("(max-width: 1023.98px)");
   let desktopCollapsed = false, opened = false, returnFocus = null, pendingNavigation = null;
   try { desktopCollapsed = localStorage.getItem("sidebar-collapsed") === "true"; } catch (_) { /* Storage may be unavailable. */ }
-  const focusables = () => [...sidebar.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(el => el.getClientRects().length);
+  const focusables = () => [...sidebar.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])')].filter(el => !el.closest("[inert]") && el.getClientRects().length);
   function controls() {
     const opener = document.getElementById("sidebar-toggle");
     const toggle = document.getElementById("sidebar-toggle-btn");
@@ -499,9 +499,24 @@ document.body.addEventListener("gameAccountToggled", () => {
 
 // ── Sidebar Active State (after HTMX navigation) ──
 
+function expandAdminGroup(button, open) {
+  button.setAttribute("aria-expanded", String(open));
+  document.getElementById(button.getAttribute("aria-controls")).inert = !open;
+}
+
+document.addEventListener("click", event => {
+  const button = event.target.closest(".admin-group button");
+  if (!button) return;
+  const collapsed = document.body.classList.contains("sidebar-collapsed");
+  if (collapsed) toggleSidebar();
+  expandAdminGroup(button, collapsed || button.getAttribute("aria-expanded") !== "true");
+});
+window.addEventListener("popstate", updateSidebarActiveState);
+document.addEventListener("htmx:historyRestore", updateSidebarActiveState);
+
 function updateSidebarActiveState() {
   const path = window.location.pathname;
-  const items = Array.from(document.querySelectorAll(".sidebar-item"));
+  const items = Array.from(document.querySelectorAll("a.sidebar-item"));
 
   // Find the best (longest) matching href
   let bestMatch = null;
@@ -522,8 +537,33 @@ function updateSidebarActiveState() {
   items.forEach(function (item) {
     if (item === bestMatch) {
       item.classList.add("active");
+      if (!item.hasAttribute("aria-current")) {
+        item.setAttribute("aria-current", "page");
+        const group = item.closest(".admin-group");
+        if (group) expandAdminGroup(group.querySelector("button"), true);
+      }
     } else {
       item.classList.remove("active");
+      item.removeAttribute("aria-current");
     }
   });
+}
+
+// Local state belongs to the current page, including after boosted navigation.
+function adminDirectory() {
+  return {
+    search: "", state: "", selected: new URLSearchParams(location.search).get("org"),
+    matches(row) {
+      const d = row.dataset;
+      return (!this.selected || d.id === this.selected) &&
+        (!this.state || this.state === d.state) &&
+        d.name.toLocaleLowerCase("pt-BR").includes(this.search.trim().toLocaleLowerCase("pt-BR"));
+    },
+    reset() {
+      this.selected = this.search = this.state = "";
+      const url = new URL(location.href);
+      url.searchParams.delete("org");
+      history.replaceState(history.state, "", url);
+    }
+  };
 }

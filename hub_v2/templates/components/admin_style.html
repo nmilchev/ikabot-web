@@ -1,0 +1,10 @@
+{% include "orgs/_org_style.html" %}
+<style>
+.admin-workspace [hidden],.admin-workspace [x-cloak]{display:none!important}
+.admin-workspace .org-row{flex-wrap:wrap;gap:12px}
+.admin-workspace .org-row .main{min-width:145px;overflow-wrap:anywhere}
+.admin-workspace .card-header{flex-wrap:wrap;gap:12px}
+.admin-workspace .org-card>div{min-width:0}
+.admin-workspace .org-tabs a{cursor:pointer}
+@media(max-width:700px){.admin-workspace .org-cols{grid-template-columns:minmax(0,1fr)}}
+</style>

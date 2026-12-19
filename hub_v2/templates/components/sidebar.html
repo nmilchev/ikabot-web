@@ -28,15 +28,24 @@
     {% for section in NAV_SECTIONS %}
     <div class="mb-4">
       <p class="sidebar-section-label sidebar-collapsible">{{ section.label }}</p>
-      {% for item in section.items %}
-      <a href="{{ item.url }}"
-         title="{{ item.name }}"
-         aria-label="{{ item.name }}"
-         class="sidebar-item"
-         hx-boost="{% if item.full_page %}false{% else %}true{% endif %}">
-        <i class="bi {{ item.icon }} flex-shrink-0" aria-hidden="true"></i>
-        <span class="sidebar-collapsible">{{ item.name }}</span>
-      </a>
+      {% for item in section.menu|default:section.items %}
+        {% if item.children %}
+          <div class="admin-group">
+            <button type="button" class="sidebar-item" aria-label="{{ item.name }}" title="{{ item.name }}"
+                    aria-expanded="false" aria-controls="admin-links-{{ forloop.counter }}">
+              <i class="bi {{ item.icon }}" aria-hidden="true"></i>
+              <span class="sidebar-collapsible">{{ item.name }}</span>
+              <i class="bi bi-chevron-down sidebar-collapsible" aria-hidden="true"></i>
+            </button>
+            <div class="admin-links" id="admin-links-{{ forloop.counter }}" inert>
+              <div>{% for child in item.children %}
+                {% include 'components/sidebar_link.html' with item=child %}
+              {% endfor %}</div>
+            </div>
+          </div>
+        {% else %}
+          {% include 'components/sidebar_link.html' %}
+        {% endif %}
       {% endfor %}
     </div>
     {% endfor %}

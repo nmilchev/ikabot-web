@@ -1,0 +1,8 @@
+      <a href="{{ item.url }}"
+         title="{{ item.name }}"
+         aria-label="{{ item.name }}"
+         class="sidebar-item"
+         hx-boost="{% if item.full_page %}false{% else %}true{% endif %}">
+        <i class="bi {{ item.icon }} flex-shrink-0" aria-hidden="true"></i>
+        <span class="sidebar-collapsible">{{ item.name }}</span>
+      </a>
