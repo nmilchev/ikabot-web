@@ -391,7 +391,7 @@
   }
 
   function renderRows(items) {
-    const headers = ['Ilha e jogadores', 'Recursos', 'Milagre', 'Vagas'];
+    const headers = ['Ilha', 'Jogadores', 'Recursos', 'Milagre', 'Vagas'];
     if (layer === 'spy') headers.push('Ricas / alvos');
     if (travel && origin) headers.push('Viagem');
     el('cols').innerHTML = '<tr>' + headers.map(t => '<th>' + t + '</th>').join('') + '</tr>';
@@ -402,12 +402,13 @@
         owners.slice(3).join('') + '</details>' : '';
       const link = '<button class="inklink" data-choose="' + i.id + '">' + i.name + ' [' + coord(i) +
         ']</button>';
-      return '<tr class="' + (i === chosen ? 'current' : '') + '"><td>' + link + (i.stamp ?
-          '<div><small>Atualizada ' + i.stamp + '</small></div>' : '') + (people ? owners.slice(0, 3)
-          .join('') + more : 'Carregando…') + '</td><td><span class="inline">' + image(i.kind) + ' ' + i
+      return '<tr class="' + (i === chosen ? 'current' : '') + '"><td class="isle-cell">' + link + (i.stamp ?
+          '<div><small>Atualizada ' + i.stamp + '</small></div>' : '') + '</td><td class="people-cell">' + (people ?
+          (owners.length ? owners.slice(0, 3).join('') + more : '<small class="muted">Sem cidades</small>') :
+          'Carregando…') + '</td><td><span class="inline">' + image(i.kind) + ' ' + i
         .level + ' ' + image(4) + ' ' + i.wood + '</span></td><td>' + mon(i.god) + (gods[i.god] ||
-          'Sem milagre') + ' · ' + i.gl + '</td><td>' + i.free + '</td>' + (layer === 'spy' ? '<td>' + i
-          .stats.rich + ' / ' + i.stats.t + '</td>' : '') + (travel && origin ? '<td>' + duration(
+          'Sem milagre') + ' · ' + i.gl + '</td><td>' + i.free + '</td>' + (layer === 'spy' ? '<td>' + (i
+          .stats ? i.stats.rich + ' / ' + i.stats.t : '–') + '</td>' : '') + (travel && origin ? '<td>' + duration(
           seconds(i)) + '</td>' : '') + '</tr>'
     }).join('')
   }

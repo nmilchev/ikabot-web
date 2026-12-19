@@ -268,3 +268,8 @@ body:has(#pair.big){overflow:hidden}
  #atlas .report-controls .wm-seg{border-radius:13px}
  #atlas .report-controls .wm-seg button{font-size:10px}
 }
+
+/* island and players in their own columns */
+#atlas td.isle-cell { white-space: nowrap; vertical-align: top; }
+#atlas td.people-cell { vertical-align: top; min-width: 12rem; }
+#atlas td.people-cell small.muted { color: var(--ik-muted); }

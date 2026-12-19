@@ -13,46 +13,11 @@
 {% block content %}
 <div class="space-y-4">
 
-  <div class="flex items-center justify-between">
-    <h1 class="text-xl font-bold text-ink">Inteligência do Mundo</h1>
-    <a href="{{ dump_job_create_url }}"
-       hx-get="{{ dump_job_create_url }}"
-       hx-target="#job-modal-body"
-       hx-swap="innerHTML"
-       hx-push-url="false"
-       hx-boost="false"
-       onclick="openModal('jobcreate')"
-       class="btn btn-primary btn-sm">
-      <i class="bi bi-plus-circle"></i> Novo dump
-    </a>
-  </div>
-
-  <div class="flex flex-wrap gap-1">
-    <a href="{% url 'worldintel:players' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
-       class="px-3 py-1.5 rounded text-xs font-semibold text-muted hover:text-ink transition-colors">
-      <i class="bi bi-people-fill"></i> Players
-    </a>
-    <a href="{% url 'worldintel:islands' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
-       class="px-3 py-1.5 rounded text-xs font-semibold text-muted hover:text-ink transition-colors">
-      <i class="bi bi-geo-fill"></i> Ilhas
-    </a>
-    <a href="{% url 'worldintel:map' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
-       class="px-3 py-1.5 rounded text-xs font-semibold text-muted hover:text-ink transition-colors">
-      <i class="bi bi-map-fill"></i> Mapa
-    </a>
-    <a href="{% url 'worldintel:targets' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
-       class="px-3 py-1.5 rounded text-xs font-semibold text-muted hover:text-ink transition-colors">
-      <i class="bi bi-crosshair"></i> Alvos
-    </a>
-    <a href="{% url 'worldintel:dumps' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
-       class="px-3 py-1.5 rounded text-xs font-semibold bg-[var(--ik-sea)] text-white transition-colors">
-      <i class="bi bi-database"></i> Dumps
-    </a>
-  </div>
+  {% include "worldintel/partials/intel_head.html" %}
 
   <form method="get" class="card !p-3 flex items-end gap-3">
     <div>
-      <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Conta</label>
+      <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Personagem</label>
       <select name="ga" class="filter-select" onchange="this.form.submit()">
         <option value="">Todas</option>
         {% for ga in game_accounts %}
