@@ -84,7 +84,7 @@ class ProxyMaintenanceTests(_Base):
         self.assertEqual(report["blocks_cleared"], ["Conta PX"])
         self.assertEqual(report["without_proxy"], [])
 
-    def test_a_listed_proxy_that_fails_keeps_its_reservation_while_another_works(self):
+    def test_a_listed_proxy_that_fails_is_parked_while_another_works(self):
         works = self._proxy(reserve=self.account)
         failing = self._proxy(reserve=self.account)
         spare = self._proxy()
@@ -92,9 +92,10 @@ class ProxyMaintenanceTests(_Base):
 
         report = self._run()
 
-        self.assertEqual({p.pk for p in self._reserved()}, {works.pk, failing.pk})        # stable addresses: nothing swapped
+        self.assertEqual({p.pk for p in self._reserved()}, {works.pk})                    # 1 proxy in use per lobby (19/12)
         failing.refresh_from_db()
-        self.assertIs(failing.last_test_status, False)                                    # ...but it is no longer handed out
+        self.assertIs(failing.last_test_status, False)
+        self.assertEqual(failing.owner_account_id, self.account.pk)                       # parked: still its own
         self.assertEqual(report["accounts_replaced"], [])
         self.assertFalse(AccountProxyReservation.objects.filter(proxy_profile=spare).exists())
 
@@ -108,13 +109,16 @@ class ProxyMaintenanceTests(_Base):
         # none of its own worked, so they are parked (still its own) and one new one comes (N-298: on demand)
         self.assertEqual({p.pk for p in self._reserved()}, {spares[0].pk})
 
-    def test_healthy_reservations_are_left_alone(self):
+    def test_a_lobby_keeps_one_proxy_in_use_and_parks_the_others(self):
         mine = [self._proxy(reserve=self.account) for _ in range(3)]
         self._proxy()
 
         report = self._run()
 
-        self.assertEqual([p.pk for p in self._reserved()], [p.pk for p in mine])
+        self.assertEqual([p.pk for p in self._reserved()], [mine[0].pk])
+        for proxy in mine[1:]:
+            proxy.refresh_from_db()
+            self.assertEqual(proxy.owner_account_id, self.account.pk)
         self.assertEqual((report["tested"], report["passed"], report["accounts_replaced"], report["nodes_replaced"]), (4, 4, [], []))
 
     def test_a_block_put_by_the_game_is_not_lifted(self):

@@ -45,6 +45,21 @@
   .px-pos.empty { color:#9ca3af; }
   .px-pos.empty .n { background:rgba(156,163,175,.15); color:#9ca3af; }
   .px-foot { margin-top:6px; font-size:11px; color:#8a7b66; }
+  .px-grp { font-size:10px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:#8a7b66; margin:6px 0 3px; }
+  .px-row { display:grid; grid-template-columns:10px minmax(0,1fr) auto auto; gap:8px; align-items:center; font-size:12px; padding:3px 0; }
+  .px-row.use { padding:5px 8px; margin:0 -8px; border-radius:8px; background:rgba(22,163,74,.06); }
+  .px-row .d { width:8px; height:8px; border-radius:9999px; background:#9ca3af; }
+  .px-row .d.ok { background:#16a34a; } .px-row .d.bad { background:#dc2626; } .px-row .d.mute { background:#c4b8a4; }
+  .px-sw { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:10px; margin-bottom:10px; }
+  .px-sw-k { border:1px solid var(--ik-line); border-radius:12px; padding:10px 12px; background:#fffdf8; display:flex; flex-direction:column; gap:2px; }
+  .px-sw-k span { font-size:11px; color:#8a7b66; font-weight:600; }
+  .px-sw-k b { font-size:22px; color:#2b2117; line-height:1.1; } .px-sw-k b small { font-size:12px; color:#8a7b66; font-weight:600; }
+  .px-sw-k em { font-style:normal; font-size:11px; color:#8a7b66; }
+  .px-swap { display:inline-flex; align-items:center; gap:4px; height:22px; padding:0 9px; border-radius:9999px; font-size:11px; font-weight:600;
+    border:1px solid rgba(124,58,237,.35); color:#6d28d9; background:rgba(124,58,237,.06); white-space:nowrap; cursor:pointer; }
+  .px-swap:hover { background:rgba(124,58,237,.14); }
+  .px-swap.sm { width:22px; padding:0; justify-content:center; }
+  .px-swap[disabled] { opacity:.4; cursor:not-allowed; }
   .px-chips { display:flex; gap:6px; flex-wrap:wrap; align-items:center; margin:2px 0 12px; }
   .px-chip { height:28px; padding:0 12px; border-radius:9999px; font-size:12px; font-weight:600; border:1px solid var(--ik-line); background:#fffdf8; color:#5b4a36; display:inline-flex; align-items:center; gap:6px; }
   .px-chip.on { background:var(--ik-sea, #4f86b9); color:#fff; border-color:transparent; }
@@ -150,27 +165,63 @@
 {% endfor %}
 {% if more_alerts %}<p class="text-xs text-muted" style="margin:-4px 0 12px;">e mais {{ more_alerts }} — filtro "Mais de 1 lobby".</p>{% endif %}
 
+{% with q=webshare_quota line=swap_line %}
+<div class="px-card">
+  <h3><i class="bi bi-arrow-left-right"></i> Troca de proxies <small>endereço novo pelo plano; o trocado sai do lobby e o novo fica livre</small></h3>
+  <div class="px-sw">
+    <div class="px-sw-k"><span>Trocas livres</span><b>{% if q.total %}{{ q.available }}<small> de {{ q.total }}</small>{% else %}—{% endif %}</b>
+      <em>{% if q.until %}renova {{ q.until|date:"d/m" }}{% else %}ainda não lido{% endif %}</em></div>
+    <div class="px-sw-k"><span>Automático agora</span><b>{{ line.room }}</b><em>{{ line.margin }} guardadas p/ troca manual</em></div>
+    <div class="px-sw-k"><span>Na fila</span><b>{{ line.items|length }}</b><em>{% if line.items and not line.room %}esperando o saldo{% elif line.items %}saem na próxima verificação{% else %}nada esperando{% endif %}</em></div>
+  </div>
+  {% if line.items %}
+  <div style="overflow-x:auto;">
+  <table class="px-t px-q">
+    <thead><tr><th style="width:34px">#</th><th>Proxy</th><th>Lobby</th><th>Motivo</th><th>Desde</th><th>Situação</th><th></th></tr></thead>
+    <tbody>
+    {% for i in line.items %}
+    <tr><td class="px-lab">{% if i.position %}{{ i.position }}º{% else %}—{% endif %}</td>
+      <td><span class="px-lab">{{ i.proxy_label }}</span> <span class="px-ip">{{ i.address_shown }}</span></td>
+      <td>{% if i.account %}<span class="px-pill lobby">{{ i.account.label }}</span>{% else %}<span class="text-muted">—</span>{% endif %}</td>
+      <td><span class="px-pill {% if i.reason == 'extra' %}mute{% else %}bad{% endif %}">{{ i.reason_text }}</span></td>
+      <td class="text-muted">{{ i.created_at|date:"d/m H:i" }}</td>
+      <td><span class="px-pill {% if i.wait == 'pedida' %}ok{% elif i.wait == 'espera saldo' %}warn{% else %}ok{% endif %}">{{ i.wait }}</span></td>
+      <td style="text-align:right;">{% if i.proxy_id and i.wait != 'pedida' %}{% include "proxy/partials/replace_button.html" with pk=i.proxy_id label=i.proxy_label owner=i.account.label %}{% endif %}</td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+  {% endif %}
+</div>
+{% endwith %}
+
 {% if lobby_cards %}
 <div class="px-card">
-  <h3><i class="bi bi-diagram-3"></i> Por lobby <small>1 por lobby; o 2º e o 3º só quando o anterior falha</small></h3>
+  <h3><i class="bi bi-diagram-3"></i> Por lobby <small>1 proxy em uso por lobby</small></h3>
   <div class="px-slots">
     {% for card in lobby_cards %}
     <div class="px-slot">
       <div class="h"><span>{{ card.account.label }}{% if card.org %} <span class="px-pill org">{{ card.org }}</span>{% endif %}</span>
         <small>{% if card.node %}{{ card.node }} · {% endif %}{{ card.games }} conta{{ card.games|pluralize }}</small></div>
-      {% for s in card.slots %}
-        {% if s.empty %}
-        <div class="px-pos empty"><span class="n">{{ s.position }}º</span><span>{{ s.hint }}</span><span></span></div>
-        {% else %}
-        <div class="px-pos"><span class="n">{{ s.position }}º</span>
-          <span><span class="px-lab">{{ s.label }}</span> <span class="px-ip">{{ s.address }}</span>{% if s.multi %} <span class="px-pill bad">+1 lobby</span>{% endif %}</span>
-          <span class="px-pill {% if s.use == 'em uso' %}ok{% elif s.use == 'reserva' %}mute{% else %}bad{% endif %}">{{ s.use }}</span></div>
-        {% endif %}
+      <div class="px-grp">Em uso</div>
+      {% for u in card.in_use %}
+      <div class="px-row use"><span class="d ok"></span>
+        <span><span class="px-lab">{{ u.label }}</span> <span class="px-ip">{{ u.address }}</span>{% if u.multi %} <span class="px-pill bad">+1 lobby</span>{% endif %}</span>
+        <span class="px-pill ok">{% if u.node %}nó {{ u.node }}{% elif u.latency %}{{ u.latency }} ms{% else %}ok{% endif %}</span></div>
+      {% empty %}
+      <div class="px-row use"><span class="d bad"></span><span style="color:#b91c1c;">nenhum funcionando</span><span class="px-pill mute">pega um na próxima entrada</span></div>
       {% endfor %}
-      {% if card.parked or card.left %}<div class="px-foot">
-        {% if card.parked %}parados: {{ card.parked|join:", " }}{% endif %}
-        {% if card.left %}{% if card.parked %} · {% endif %}<span style="color:#b91c1c;">{% for l in card.left %}{{ l.label }} → hoje de {{ l.now }}{% if not forloop.last %}, {% endif %}{% endfor %}</span>{% endif %}
-      </div>{% endif %}
+      {% if card.kept %}
+      <div class="px-grp">Guardados do lobby</div>
+      {% for k in card.kept %}
+      <div class="px-row"><span class="d {% if k.ok %}mute{% else %}bad{% endif %}"></span>
+        <span><span class="px-lab">{{ k.label }}</span> <span class="px-ip">{{ k.address }}</span></span>
+        {% if k.queued %}<span class="px-pill {% if k.queued.wait == 'pedida' %}ok{% else %}warn{% endif %}">{% if k.queued.position %}troca · {{ k.queued.position }}º da fila{% else %}troca pedida{% endif %}</span>
+        {% else %}<span class="px-pill mute">{{ k.state }}</span>{% endif %}
+        {% if not k.queued or k.queued.wait != 'pedida' %}{% include "proxy/partials/replace_button.html" with pk=k.pk label=k.label owner=card.account.label small=1 %}{% endif %}</div>
+      {% endfor %}
+      {% endif %}
+      {% if card.left %}<div class="px-foot"><span style="color:#b91c1c;">{% for l in card.left %}{{ l.label }} → hoje de {{ l.now }}{% if not forloop.last %}, {% endif %}{% endfor %}</span></div>{% endif %}
     </div>
     {% endfor %}
   </div>

@@ -59,6 +59,10 @@ def _queue_stuck(now) -> None:
     # one that came back to life leaves the line
     ProxyReplacement._base_manager.filter(state=ProxyReplacement.QUEUED, reason=ProxyReplacement.STUCK,
                                           proxy__last_test_status=True).update(state=ProxyReplacement.DROPPED, error="voltou a funcionar")
+    # an extra the lobby took back (the one in use failed) stays with it
+    ProxyReplacement._base_manager.filter(state=ProxyReplacement.QUEUED, reason=ProxyReplacement.EXTRA,
+                                          proxy__account_reservation__isnull=False).update(
+        state=ProxyReplacement.DROPPED, error="voltou a ser usado pelo lobby")
 
 
 def _ready(item, now) -> bool:
@@ -68,6 +72,10 @@ def _ready(item, now) -> bool:
         return False
     if item.reason == ProxyReplacement.STUCK:
         return now - item.created_at >= STUCK_AFTER
+    if item.reason == ProxyReplacement.EXTRA:        # one the lobby no longer uses (1 per lobby): while it stays unused
+        from .models import AccountProxyReservation
+
+        return not AccountProxyReservation._base_manager.filter(proxy_profile=proxy).exists()
     # a lobby's own failing proxy: only while that lobby has another one that works
     from .models import AccountProxyReservation
 
@@ -140,6 +148,7 @@ def run(report: dict, now=None) -> None:
     report["webshare_quota"] = {
         "total": plan.get("proxy_replacements_total"), "used": plan.get("proxy_replacements_used"),
         "available": plan.get("proxy_replacements_available"), "until": end.isoformat() if end else "",
+        "from": start.isoformat() if start else "",
     }
     if ProxyReplacement._base_manager.filter(state=ProxyReplacement.REQUESTED).exists():
         section["held"] = "pedido anterior em andamento"
@@ -151,7 +160,7 @@ def run(report: dict, now=None) -> None:
         return
     used_by_hub = ProxyReplacement._base_manager.filter(
         state__in=[ProxyReplacement.REQUESTED, ProxyReplacement.COMPLETED],
-        reason__in=[ProxyReplacement.LOGIN, ProxyReplacement.STUCK], requested_at__gte=start or now - timedelta(days=30),
+        reason__in=HUB_REASONS, requested_at__gte=start or now - timedelta(days=30),
     ).count()
     room = _allowance(plan, used_by_hub)
     due = [item for item in ProxyReplacement._base_manager.filter(state=ProxyReplacement.QUEUED).select_related("proxy")
@@ -180,6 +189,82 @@ def run(report: dict, now=None) -> None:
 
             sync_webshare()
             break
+
+
+HUB_REASONS = ["login", "stuck", "extra"]
+
+
+def replace_now(proxy, now=None) -> tuple[bool, str]:
+    """Rodrigo's button: one of the replacements kept for him, right now, for a proxy nobody uses.
+    The hub's own allowance is untouched (it always leaves MANUAL_MARGIN, and this spends from it)."""
+    from django.conf import settings
+
+    from apps.settings_app.views import _get_encrypted_setting
+    from core.webshare import WebshareClient
+
+    from .models import AccountProxyReservation
+
+    _, ProxyReplacement = _models()
+    now = now or timezone.now()
+    label = f"P{proxy.pk}"
+    if not proxy.active or not proxy.webshare_id:
+        return False, f"{label} não está na lista do plano."
+    if proxy.assigned_node_id or AccountProxyReservation._base_manager.filter(proxy_profile=proxy).exists():
+        return False, f"{label} está em uso; só troca o que está guardado."
+    if ProxyReplacement._base_manager.filter(state=ProxyReplacement.REQUESTED).exists():
+        return False, "Já tem uma troca em andamento; tente de novo em alguns minutos."
+    api_key = _get_encrypted_setting("webshare_api_key", "") or getattr(settings, "WEBSHARE_API_KEY", "")
+    if not api_key:
+        return False, "Chave do plano de proxies não configurada."
+    client = WebshareClient(api_key=api_key)
+    try:
+        plan = client.subscription_plan()
+    except Exception as exc:  # noqa: BLE001
+        return False, f"Não consegui ler o saldo de trocas ({type(exc).__name__})."
+    if int(plan.get("proxy_replacements_available") or 0) <= 0:
+        return False, "Sem trocas livres no período."
+    try:
+        answer = client.replace_proxies([proxy.address], country=COUNTRY, plan_id=plan.get("id"))
+    except Exception as exc:  # noqa: BLE001
+        return False, f"O plano recusou a troca: {exc}"[:160]
+    item = _open(proxy)
+    if item is None:
+        item = ProxyReplacement._base_manager.create(proxy=proxy, proxy_label=label, address=proxy.address,
+                                                     reason=ProxyReplacement.MANUAL, account_id=proxy.owner_account_id)
+    ProxyReplacement._base_manager.filter(pk=item.pk).update(
+        reason=ProxyReplacement.MANUAL, state=ProxyReplacement.REQUESTED, webshare_id=answer.get("id"), requested_at=now)
+    import time
+
+    for _ in range(FOLLOW_TRIES):                # usually done in seconds: bring the new address in now
+        time.sleep(FOLLOW_SECONDS)
+        if _follow(client, {}):
+            from .services import sync_webshare
+
+            sync_webshare()
+            return True, f"{label} trocado: o endereço novo já está livre na lista."
+    return True, f"Troca de {label} pedida; o endereço novo entra na próxima verificação."
+
+
+def line_up(quota: dict, now=None) -> dict:
+    """For the proxies page: the line in the order it is asked, and how many the hub may ask now."""
+    _, ProxyReplacement = _models()
+    now = now or timezone.now()
+    start = _parse(quota.get("from")) if quota else None
+    used_by_hub = ProxyReplacement._base_manager.filter(
+        state__in=[ProxyReplacement.REQUESTED, ProxyReplacement.COMPLETED], reason__in=HUB_REASONS,
+        requested_at__gte=start or now - timedelta(days=30)).count()
+    room = _allowance({"proxy_replacements_available": quota.get("available")}, used_by_hub) if quota else 0
+    items = list(ProxyReplacement._base_manager.filter(state__in=[ProxyReplacement.QUEUED, ProxyReplacement.REQUESTED])
+                 .select_related("account", "proxy").order_by("created_at"))
+    waiting = 0
+    for item in items:
+        if item.state == ProxyReplacement.REQUESTED:
+            item.position, item.wait = None, "pedida"
+            continue
+        waiting += 1
+        item.position = waiting
+        item.wait = "na próxima verificação" if waiting <= room else "espera saldo"
+    return {"items": items, "room": room, "margin": MANUAL_MARGIN, "by_proxy": {i.proxy_id: i for i in items if i.proxy_id}}
 
 
 def month_summary(now=None) -> dict:

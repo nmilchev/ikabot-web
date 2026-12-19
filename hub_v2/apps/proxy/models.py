@@ -181,8 +181,9 @@ class ProxyReplacement(TimestampModel):
     completed / failed: its answer. The proxy itself stays its owner's: the new address comes as a new proxy."""
     QUEUED, REQUESTED, COMPLETED, FAILED, DROPPED = "queued", "requested", "completed", "failed", "dropped"
     STATES = [(QUEUED, "Na fila"), (REQUESTED, "Pedida"), (COMPLETED, "Concluída"), (FAILED, "Falhou"), (DROPPED, "Desistida")]
-    LOGIN, STUCK, MANUAL = "login", "stuck", "manual"
-    REASONS = [(LOGIN, "Falhou no login do lobby"), (STUCK, "Parado com dono e falhando"), (MANUAL, "Pedida à mão")]
+    LOGIN, STUCK, MANUAL, EXTRA = "login", "stuck", "manual", "extra"
+    REASONS = [(LOGIN, "Falhou no login do lobby"), (STUCK, "Parado com dono e falhando"), (MANUAL, "Pedida à mão"),
+               (EXTRA, "Sobrando no lobby")]
 
     proxy = models.ForeignKey(ProxyProfile, on_delete=models.SET_NULL, null=True, blank=True, related_name="replacements")
     proxy_label = models.CharField(max_length=16)

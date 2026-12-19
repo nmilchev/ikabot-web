@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 import requests
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Q
 from django.utils import timezone
 
 from core.encryption import encrypt
@@ -163,6 +164,44 @@ def attach_one(account):
     return None
 
 
+def park_extras(account, keep) -> list:
+    """Rodrigo, 19/12: one proxy in use per lobby, so a failure shows as a failure instead of a quiet switch to the
+    second. Every other reservation of the lobby is parked: it stays the lobby's (owner_account, never another
+    lobby's - N-298) and comes back first when the one in use fails. A proxy pointed at a node is never touched;
+    a lent one goes back to the platform (and back to this lobby if it is lent again)."""
+    from .models import AccountProxyReservation
+    from .platform import give_back
+
+    from .models import ProxyReplacement
+    from .replacement import queue
+
+    parked = []
+    for reservation in AccountProxyReservation._base_manager.filter(account=account).select_related("proxy_profile"):
+        proxy = reservation.proxy_profile
+        if proxy.pk == keep.pk or proxy.assigned_node_id:
+            continue
+        reservation.delete()
+        if proxy.lent_to_id:
+            give_back(proxy)
+        parked.append(proxy.pk)
+        try:                                    # it goes in line for Webshare: a new address, free for anyone
+            queue(proxy, reason=ProxyReplacement.EXTRA, account=account)
+        except Exception:  # noqa: BLE001 - parked regardless
+            logger.warning("Replacement not queued for extra proxy %s", proxy.pk, exc_info=True)
+    # the lobby's older parked ones go in line too: none of them stays held for nothing
+    from .models import ProxyProfile
+
+    for proxy in ProxyProfile._base_manager.filter(owner_account=account, active=True, account_reservation__isnull=True,
+                                                   assigned_node__isnull=True, lent_to__isnull=True).exclude(pk=keep.pk):
+        try:
+            queue(proxy, reason=ProxyReplacement.EXTRA, account=account)
+        except Exception:  # noqa: BLE001
+            logger.warning("Replacement not queued for parked proxy %s", proxy.pk, exc_info=True)
+    if parked:
+        logger.warning("Proxy: account %s keeps one proxy in use, parked %s", account.pk, parked)
+    return parked
+
+
 def reserve_lobby_proxies(*, account, limit: int = MAX_LOBBY_PROXIES_PER_ACCOUNT, failed=None) -> list:
     """Return up to ``limit`` stable proxies reserved for one lobby account.
 
@@ -190,13 +229,22 @@ def reserve_lobby_proxies(*, account, limit: int = MAX_LOBBY_PROXIES_PER_ACCOUNT
             .select_related("proxy_profile")
             .order_by("created_at", "proxy_profile__address")
         )
-        if not any(works(r) for r in reservations) and len(reservations) < MAX_LOBBY_PROXIES_PER_ACCOUNT:
+        if not any(works(r) for r in reservations):
+            # at most 3 per lobby, in use and parked together: its own parked ones always come back, a new one only
+            # under the cap (so a run of failures never eats the pool)
+            from .models import ProxyProfile
+
+            held = ProxyProfile._base_manager.filter(Q(owner_account=account) | Q(account_reservation__account=account),
+                                                     active=True).distinct().count()
             picked = False
             for proxy in pick_for_account(account, 1):
+                if proxy.owner_account_id != account.pk and held >= MAX_LOBBY_PROXIES_PER_ACCOUNT:
+                    continue
                 if reserve(account, proxy):
                     reservations.append(AccountProxyReservation._base_manager.get(proxy_profile=proxy))
                     picked = True
-            lend_one = not picked and account.platform_proxies and not account.platform_proxies_ends_at
+            lend_one = (not picked and held < MAX_LOBBY_PROXIES_PER_ACCOUNT
+                        and account.platform_proxies and not account.platform_proxies_ends_at)
     if lend_one:
         from .platform import lend
 
@@ -206,7 +254,12 @@ def reserve_lobby_proxies(*, account, limit: int = MAX_LOBBY_PROXIES_PER_ACCOUNT
         logger.warning("Proxy on demand: account %s reported %d failing proxy(s), now has %d", account.pk, len(failing), len(reservations))
 
     reservations.sort(key=lambda item: (item.created_at, item.proxy_profile.address))
-    return [reservation.proxy_profile for reservation in reservations if works(reservation)][:limit]
+    usable = [reservation.proxy_profile for reservation in reservations if works(reservation)]
+    if not usable:
+        return []
+    keep = next((proxy for proxy in usable if proxy.assigned_node_id), usable[0])   # the node's own, when it has one
+    park_extras(account, keep)
+    return [keep]
 
 
 def _platform_organization_id():

@@ -53,7 +53,9 @@ class OwnershipTests(TestCase):
         self.assertEqual((fast.owner_account_id, fast.owned_since is not None), (self.rho.pk, True))
         ProxyProfile._base_manager.filter(pk=fast.pk).update(last_test_status=False)
         self.assertEqual(reserve_lobby_proxies(account=self.rho), [slow])            # the first failed: the 2nd comes
-        self.assertEqual(self.mine(self.rho), [fast, slow])                          # the failing one is still its own
+        self.assertEqual(self.mine(self.rho), [slow])                                # 1 in use; the failing one is parked
+        fast.refresh_from_db()
+        self.assertEqual(fast.owner_account_id, self.rho.pk)                         # ...and still its own
         self.assertEqual(reserve_lobby_proxies(account=self.aplic), [spare])
 
     def test_the_agent_endpoint_hands_one_proxy_on_demand(self):
@@ -347,12 +349,12 @@ class OnDemandProxiesTests(TestCase):
         self.assertEqual(len(self._ask()), 1)
         self.assertEqual(len(self._reserved()), 1)
 
-    def test_a_failure_the_hub_confirms_attaches_the_next_one_and_the_first_stays(self):
+    def test_a_failure_the_hub_confirms_brings_the_next_one_and_parks_the_first(self):
         first = self._ask()[0]
         now = self._ask(failed=[first.proxy_url])
         self.assertEqual(len(now), 1)
         self.assertNotEqual(now[0].pk, first.pk)
-        self.assertEqual(set(self._reserved()), {first.pk, now[0].pk})          # attached, never handed to another
+        self.assertEqual(set(self._reserved()), {now[0].pk})                    # 1 in use; the first is parked, never another's
         first.refresh_from_db()
         self.assertEqual(first.owner_account_id, self.account.pk)
 
@@ -362,7 +364,7 @@ class OnDemandProxiesTests(TestCase):
         self.assertEqual(len(self._reserved()), 1)
         second = self._ask(failed=[first.proxy_url], test_ok=True)
         self.assertNotEqual(second[0].pk, first.pk)
-        self.assertEqual(len(self._reserved()), 2)
+        self.assertEqual(self._reserved(), [second[0].pk])                     # the first is parked
 
     def test_never_more_than_three_and_never_another_lobbys_proxy(self):
         from apps.proxy.models import AccountProxyReservation
@@ -371,8 +373,12 @@ class OnDemandProxiesTests(TestCase):
         for _ in range(5):
             current = self._ask()
             self._ask(failed=[p.proxy_url for p in current])
+        from apps.proxy.models import ProxyProfile
+
         reserved = self._reserved()
-        self.assertEqual(len(reserved), 3)
+        self.assertLessEqual(len(reserved), 1)
+        held = ProxyProfile._base_manager.filter(owner_account=self.account, active=True).values_list("pk", flat=True)
+        self.assertLessEqual(len(set(held) | set(reserved)), 3)               # in use + parked, never past 3
         self.assertNotIn(self.pool[0].pk, reserved)
 
     def test_a_report_about_a_proxy_that_is_not_the_lobbys_is_ignored(self):

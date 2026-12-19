@@ -67,6 +67,25 @@ class ProxyReleaseView(LoginRequiredMixin, View):
         return resp
 
 
+class ProxyReplaceNowView(LoginRequiredMixin, View):
+    """POST /proxy/<pk>/replace/ — a parked proxy replaced now, from the replacements kept for manual use."""
+
+    def post(self, request, pk):
+        from apps.audit.services import record
+
+        from .replacement import replace_now
+
+        proxy = get_object_or_404(ProxyProfile, pk=pk)
+        ok, message = replace_now(proxy)
+        if ok:
+            record("proxyprofile.updated", target=proxy, target_label=f"P{proxy.pk} trocado à mão")
+        resp = HttpResponse(status=204)
+        resp["HX-Trigger"] = json.dumps({"toast": {"type": "success" if ok else "error", "message": message}, "proxyTableRefresh": True})
+        if ok:
+            resp["HX-Refresh"] = "true"
+        return resp
+
+
 # ── CRUD ─────────────────────────────────────────────────────────────────────
 
 class ProxyCreateView(LoginRequiredMixin, CreateView):

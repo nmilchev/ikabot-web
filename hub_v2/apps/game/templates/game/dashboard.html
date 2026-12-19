@@ -141,6 +141,13 @@
   .game-card .gc-hold-tile .v .bi { color: #a86f17; }
   .game-card .gc-hold-note { grid-column: 1 / -1; font-size: 11px; color: var(--ik-muted); margin: 0; }
   .game-card .gc-hold.rest { background: #3f5f7d; }
+  /* a card with its own colour: the rest band starts in that exact colour and turns into the side stripe,
+     with a rounded inner corner, so band and stripe read as one piece */
+  .game-card.gc-accented .gc-hold.rest { margin-left: calc(-1.5rem - 4px); border-top-left-radius: .75rem;
+    background: linear-gradient(90deg, var(--gc-accent) 0, var(--gc-accent) 30%, color-mix(in srgb, var(--gc-accent) 72%, #111827) 100%); }
+  .game-card.gc-accented .gc-hold.rest .gc-hold-bar { text-shadow: 0 1px 2px rgba(0,0,0,.3); }
+  .game-card.gc-accented .gc-hold.rest::after { content: ""; position: absolute; left: 4px; top: 100%; width: 12px; height: 12px; pointer-events: none;
+    background: radial-gradient(circle at 100% 100%, transparent 11.5px, var(--gc-accent) 12px); }
   .game-card .gc-hold-bar .wake { margin-left: auto; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.35); border-radius: 9999px; padding: .1rem .6rem; font-size: 11px; font-weight: 600; color: inherit; }
   .game-card .gc-hold-bar .wake:hover { background: rgba(255,255,255,.28); }
 </style>

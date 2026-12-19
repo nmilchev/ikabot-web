@@ -127,7 +127,7 @@ def board_context(*, tab="all", org="", lobby="", full=False, now=None) -> dict:
         if not proxy.active:
             kind, situation = "gone", "fora da lista"
         elif slot:
-            kind, situation = "used", f"{slot['position']}º · {slot['use']}"
+            kind, situation = "used", slot['use']
         elif proxy.assigned_node_id:
             kind, situation = "used", f"de nó · {proxy.assigned_node.name}"
         elif proxy.owned_since:
@@ -205,7 +205,18 @@ def board_context(*, tab="all", org="", lobby="", full=False, now=None) -> dict:
             counts[name] += 1
     shown = scoped if tab == "all" else [row for row in scoped if tab in row["tags"]]
 
-    # by lobby
+    # by lobby: the one in use, and the lobby's own that nobody uses (with their place in the replacement line)
+    from .replacement import line_up
+
+    result = last_result()
+    quota = result.get("webshare_quota") or {}
+    line = line_up(quota, now)
+
+    def kept_item(proxy, state):
+        queued = line["by_proxy"].get(proxy.pk)
+        return {"pk": proxy.pk, "label": f"P{proxy.pk}", "address": show(proxy.address), "state": state,
+                "ok": proxy.last_test_status is True, "queued": queued}
+
     lobby_cards = []
     for account in sorted(accounts.values(), key=lambda a: (a.organization_id != platform_id, a.label.lower())):
         held = by_account.get(account.pk, [])
@@ -219,22 +230,18 @@ def board_context(*, tab="all", org="", lobby="", full=False, now=None) -> dict:
             continue
         if org and not any(r["org_key"] == org for r in rows if r["holder_id"] == account.pk or account.pk in r["users"]):
             continue
-        slots = []
-        for position in range(1, 4):
-            if position <= len(held):
-                proxy = held[position - 1]
-                slots.append({"position": position, "label": f"P{proxy.pk}", "address": show(proxy.address),
-                              "use": slot_of[proxy.pk]["use"], "multi": len(next(r for r in rows if r["proxy"].pk == proxy.pk)["users"]) > 1})
-            else:
-                if position == len(held) + 1:
-                    hint = f"só se o {position - 1}º falhar" if held else "na próxima entrada no jogo"
-                else:
-                    hint = "—"
-                slots.append({"position": position, "empty": True, "hint": hint})
+        using = [p for p in held if slot_of[p.pk]["use"] == "em uso"]
+        in_use = [{"label": f"P{p.pk}", "address": show(p.address), "latency": p.last_test_latency_ms,
+                   "node": p.assigned_node.name if p.assigned_node_id else "",
+                   "multi": len(next(r for r in rows if r["proxy"].pk == p.pk)["users"]) > 1} for p in using]
+        kept = [kept_item(p, "falhando" if slot_of[p.pk]["use"] == "falha" else "a guardar") for p in held if p not in using]
+        kept += [kept_item(r["proxy"], "guardado") for r in parked]
+        kept.sort(key=lambda k: (k["queued"] is None, getattr(k["queued"], "position", 0) or 0))
         lobby_cards.append({
+            "in_use": in_use, "kept": kept,
             "account": account, "org": "" if account.organization_id == platform_id else org_name(account.organization_id),
             "node": account.node.name if account.node_id else "", "games": games.get(account.pk, 0),
-            "slots": slots, "parked": [r["label"] for r in parked],
+            "parked": [r["label"] for r in parked],
             "left": [{"label": r["label"], "now": account_label(r["holder_id"])} for r in left],
         })
 
@@ -258,7 +265,10 @@ def board_context(*, tab="all", org="", lobby="", full=False, now=None) -> dict:
         })
 
     total_stock = stock["free"] + stock["used"] + stock["parked"]
-    result = last_result()
+    reasons = {"login": "falhou no login", "stuck": "guardado e falhando", "extra": "sobrando no lobby", "manual": "à mão"}
+    for item in line["items"]:
+        item.reason_text = reasons.get(item.reason, item.reason)
+        item.address_shown = show(item.address)
     return {
         "rows": shown, "tabs": [(key, label, counts.get(key, 0)) for key, label in TABS], "tab": tab,
         "org": org, "lobby": lobby, "full": full,
@@ -273,6 +283,7 @@ def board_context(*, tab="all", org="", lobby="", full=False, now=None) -> dict:
             "replaced": len(result.get("nodes_replaced") or []) + len(result.get("accounts_replaced") or []),
             "without": result.get("without_proxy") or [],
         },
-        "webshare_quota": _quota(result.get("webshare_quota") or {}),
+        "webshare_quota": _quota(quota),
+        "swap_line": line,
         "replacements_held": (result.get("replacements") or {}).get("held", ""),
     }
