@@ -231,4 +231,37 @@ class ReleaseNotesView(LoginRequiredMixin, View):
             steps[-1][side].append(entry)
         current = {side: next((e.published_version for e in rows if (e.component == "agent") == (side == "agent")), "")
                    for side in ("hub", "agent")}
-        return render(request, "notifications/releases.html", {"steps": steps, "current": current})
+        mine = _my_agents([e for e in rows if e.component == "agent"], current["agent"])
+        return render(request, "notifications/releases.html", {"steps": steps, "current": current, "mine": mine})
+
+
+def _version(value) -> tuple:
+    try:
+        return tuple(int(part) for part in str(value or "").strip().lstrip("v").split("."))
+    except ValueError:
+        return ()
+
+
+def _my_agents(agent_entries, latest) -> list:
+    """Where the user's accounts are: each agent (node) with its version and accounts; the agent card of that
+    version (or the last one before it) is marked "Suas contas estão aqui"."""
+    from apps.accounts.models import GameAccount
+    from apps.jobs.services.eligibility import enabled_game_accounts
+
+    by_node = {}
+    for ga in GameAccount.objects.filter(enabled_game_accounts()).select_related("account__node").order_by("name"):
+        node = ga.account.node if ga.account_id else None
+        if node is None:
+            continue
+        item = by_node.setdefault(node.pk, {"node": node.name, "version": node.agent_version or "", "accounts": []})
+        item["accounts"].append(ga.name)
+    mine = sorted(by_node.values(), key=lambda i: (_version(i["version"]), i["node"]), reverse=True)
+    versioned = sorted((e for e in agent_entries if _version(e.published_version)), key=lambda e: _version(e.published_version), reverse=True)
+    for item in mine:
+        item["behind"] = bool(latest and _version(item["version"]) and _version(item["version"]) < _version(latest))
+        card = next((e for e in versioned if _version(e.published_version) <= _version(item["version"])), None)
+        if card is not None:
+            here = getattr(card, "here", None) or []
+            here.append(item)
+            card.here = here
+    return mine

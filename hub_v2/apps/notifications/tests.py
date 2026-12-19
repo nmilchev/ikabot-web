@@ -253,3 +253,38 @@ class ReleaseTests(Base):
         self.assertIn("Para todos", page)
         self.assertIn("v0.6.35", page)
         self.assertNotIn("interno com detalhe", page)
+
+
+class WhereMyAccountsAreTests(Base):
+    """Novidades marks the agent version each of the user's agents runs (Rodrigo, 19/12)."""
+
+    def _publish(self):
+        for version in ("0.6.35", "0.6.36", "0.6.37"):
+            services.announce_release(title=f"Agente {version}", body="x", version=version, component="agent")
+
+    def test_the_card_of_the_running_version_is_marked_with_the_agent_and_accounts(self):
+        self._publish()
+        Node.objects.filter(pk=self.account.node_id).update(agent_version="0.6.36")
+        self.client.force_login(self.user)
+        page = self.client.get("/avisos/novidades/").content.decode()
+        self.assertEqual(page.count("Suas contas estão aqui"), 1)
+        self.assertIn("node-235", page)
+        self.assertIn("Greed", page)
+        self.assertIn("atualização pendente", page)                       # 0.6.37 is out, this agent is on 0.6.36
+
+    def test_a_version_without_a_note_marks_the_last_one_before_it(self):
+        from .views import _my_agents
+        from apps.notes.models import ChangeLogEntry
+
+        self._publish()
+        Node.objects.filter(pk=self.account.node_id).update(agent_version="0.6.38")
+        entries = list(ChangeLogEntry.objects.filter(visibility="published", component="agent"))
+        mine = _my_agents(entries, "0.6.37")
+        marked = [e.published_version for e in entries if getattr(e, "here", None)]
+        self.assertEqual((marked, mine[0]["behind"]), (["0.6.37"], False))
+
+    def test_someone_of_another_organization_sees_no_mark(self):
+        self._publish()
+        Node.objects.filter(pk=self.account.node_id).update(agent_version="0.6.37")
+        self.client.force_login(self.stranger)
+        self.assertNotIn("Suas contas estão aqui", self.client.get("/avisos/novidades/").content.decode())
