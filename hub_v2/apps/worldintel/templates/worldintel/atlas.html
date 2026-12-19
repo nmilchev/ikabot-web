@@ -3,7 +3,7 @@
 {% block title %}Inteligência do Mundo{% endblock %}
 {% block breadcrumb_items %} / Inteligência / {% if active_tab == 'map' %}Mapa{% else %}Ilhas{% endif %}{% endblock %}
 {% block content %}
-<link rel="stylesheet" href="{% static 'worldintel/atlas.css' %}?v=37603">
+<link rel="stylesheet" href="{% static 'worldintel/atlas.css' %}?v=37605">
 <div id="atlas" data-tab="{{ active_tab }}" data-api="{% url 'worldintel:atlas' %}{{ map_query }}"
  data-stats="{% url 'worldintel:map-data' %}{{ map_query }}" data-island="{% url 'worldintel:map-island' %}{{ map_query }}"
  data-player="{% url 'worldintel:player-detail' %}{{ map_query }}" data-icons="{% static 'worldintel/' %}"
@@ -60,7 +60,7 @@
    <div id="exclList"></div>
   </div>
   <button class="btn btn-secondary btn-sm" onclick="this.closest('#atlas').actions.toggle('spyAdvanced',this)"><i class="bi bi-sliders"></i> Limites</button>
-  <a class="inklink" href="{% url 'worldintel:map' %}{{ map_query }}&amp;campaign=1">Campanha e anéis ↗</a>
+  <button class="btn btn-secondary btn-sm" id="campBtn" aria-pressed="false" onclick="this.closest('#atlas').actions.toggleCampaign()"><i class="bi bi-bullseye"></i> Campanha</button>
  </div>
  <div class="advanced" id="spyAdvanced" hidden>
   <label>Alvos ≥<input class="form-input w-full" id="minTargets" type="number" min="0" placeholder="Todos"></label>
@@ -78,6 +78,8 @@
  </div>
  <div class="barline legend" id="legend"></div>
  <div class="barline mapfoot"><div class="wm-zoom"><button title="Aproximar" onclick="this.closest('#atlas').actions.zoom(1.22)">+</button><button title="Afastar" onclick="this.closest('#atlas').actions.zoom(0.82)">−</button><button title="Centralizar" onclick="this.closest('#atlas').actions.center()"><i class="bi bi-crosshair"></i></button><button title="Tela cheia" onclick="this.closest('#atlas').actions.expandMap()"><i class="bi bi-fullscreen"></i></button></div><div class="grow" id="from"></div><small><button class="inklink" onclick="this.closest('#atlas').actions.reload()">↻ Atualizar</button></small></div>
+ <div class="barline camp-time" id="timeline" hidden><button class="camp-play" id="play" title="Reproduzir a campanha dia a dia" onclick="this.closest('#atlas').actions.play()"><i class="bi bi-play-fill"></i></button><div class="grow"><div class="barline"><b id="dayName">Agora</b><small class="grow" id="dayInfo"></small></div><input type="range" class="w-full" id="dayRange" min="0" max="0" value="0" aria-label="Dia da campanha"></div></div>
+ <section class="camp-chart" id="rereads" hidden></section>
 </div>
 <div id="list" class="wm-main" hidden>
 <div class="barline maptop"><button class="inklink" id="listSpy" hidden onclick="this.closest('#atlas').actions.swap()">Filtros de espionagem</button><b class="grow" id="listname">Ilhas</b><button id="prev" class="btn btn-secondary btn-sm" onclick="this.closest('#atlas').actions.prevPage()" aria-label="Anterior">‹</button><button id="next" class="btn btn-secondary btn-sm" onclick="this.closest('#atlas').actions.nextPage()" aria-label="Próxima">›</button><select id="order" class="form-input" aria-label="Ordenar"><option value="default">Coordenadas</option><option value="time">Menor viagem</option><option value="level">Maior recurso</option><option value="free">Mais vagas</option><option value="rich" hidden>Mais cidades ricas</option><option value="new">Mais recentes</option></select></div>
@@ -85,6 +87,7 @@
 <div id="empty" class="notice" hidden>Nenhuma ilha corresponde à busca. <button class="inklink" onclick="this.closest('#atlas').actions.clearFilters()">Limpar filtros</button></div>
 </div>
 <aside class="org-panel side" id="side" hidden>
+<div id="campaign" class="camp-card" hidden></div>
 <div id="detail"></div>
 <button class="btn btn-secondary btn-sm w-full" id="inspect" onclick="this.closest('#atlas').actions.inspectIsland()"><i class="bi bi-binoculars"></i> Cidades e espionagem</button>
 <div class="rule"><button id="tripToggle" class="barline w-full inklink" onclick="this.closest('#atlas').actions.toggleTrip()" aria-expanded="false"><i class="bi bi-compass"></i><b class="grow" style="text-align:left">Calcular viagem</b><i id="arrow" class="bi bi-chevron-down"></i></button></div>
@@ -99,7 +102,7 @@
 <input type="search" id="findIsland" class="form-input w-full" placeholder="Coordenada, ilha, cidade ou jogador" oninput="this.closest('#atlas').actions.searchPoint()" autocomplete="off"><div class="barline"><small class="grow" id="results"></small><button class="inklink" onclick="this.closest('#atlas').actions.useCurrent()">Usar ilha selecionada</button></div><div id="choices"></div></dialog>
 <dialog class="org-panel" id="profile" aria-labelledby="atlasTitle"><div class="barline heading"><span id="reportIcon"></span><h2 class="grow" id="atlasTitle"></h2><button aria-label="Fechar" onclick="this.closest('#atlas').actions.closeDialog(this)"><i class="bi bi-x-lg"></i></button></div><div id="atlasContent"></div></dialog>
 </div>
-<script src="{% static 'worldintel/atlas.js' %}?v=37603"></script>
+<script src="{% static 'worldintel/atlas.js' %}?v=37605"></script>
 {% else %}<div class="org-panel p-4">Nenhum dump completo disponível. Escolha outra conta ou inicie um novo dump.</div></div>
 {% endif %}
 {% endblock %}

@@ -60,8 +60,9 @@ def _success(result_status) -> bool:
     return "sucesso" in text or "success" in text
 
 
-def current_campaign_root(game_account=None):
-    """The root of the newest world spy campaign (of that account, when one is chosen)."""
+def current_campaign_root(game_account=None, *, server_id=None, organization_id=None):
+    """The root of the newest world spy campaign: of that account when one is chosen, else of the
+    organization's accounts in that world."""
     from apps.jobs.models import Job
 
     from django.db.models import Max
@@ -69,6 +70,11 @@ def current_campaign_root(game_account=None):
     qs = Job.objects.filter(action_code=WORLD_SPY)
     if game_account is not None:
         qs = qs.filter(game_account=game_account)
+    else:
+        if server_id:
+            qs = qs.filter(game_account__server_id=server_id)
+        if organization_id:
+            qs = qs.filter(account__organization_id=organization_id)
     # Not "ORDER BY created_at DESC LIMIT 1": with no campaign the database walks the whole jobs table backwards
     # through the created_at index (minutes, past the request timeout). The newest date comes from the
     # action/account indexes, then that one row.

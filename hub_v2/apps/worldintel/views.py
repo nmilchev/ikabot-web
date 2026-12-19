@@ -577,8 +577,17 @@ class WorldMapDataView(WorldMapView):
         dump = self._selected_dump()
         if dump is None:
             return JsonResponse({"islands": []})
-        root = current_campaign_root(self._selected_game_account() or dump.game_account)
-        return JsonResponse(map_summary(dump, root, history=request.GET.get("summary") != "1"))
+        selected = self._selected_game_account()
+        if selected:
+            root = current_campaign_root(selected)
+        else:
+            # "Todos": the organization's newest campaign in this world, whoever runs it
+            root = current_campaign_root(server_id=dump.game_account.server_id if dump.game_account_id else None,
+                                         organization_id=dump.account.organization_id)
+        summary = map_summary(dump, root, history=request.GET.get("summary") != "1")
+        if root is not None and root.game_account_id:
+            summary = {**summary, "runner": root.game_account.name if root.game_account else ""}
+        return JsonResponse(summary)
 
 
 class WorldMapIslandView(WorldIntelBaseView):

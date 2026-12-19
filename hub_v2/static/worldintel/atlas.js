@@ -125,6 +125,14 @@
         cy = chosen.y
       }
       if (layer === 'spy') await spyData();
+      if (camp) {
+        camp = null;
+        if (campOn) {
+          await loadCampaign();
+          campUI();
+          if (camp) setDay(day)
+        }
+      }
       await search();
     } catch (e) {
       error('Não foi possível atualizar o mapa. Recarregue a página para tentar novamente.')
@@ -203,6 +211,7 @@
     el('swap').innerHTML = tab === 'map' ? '<i class="bi bi-list-ul"></i> Ver em lista' :
       '<i class="bi bi-map"></i> Ver no mapa';
     if (islands.length) {
+      campUI();
       apply();
       if (t === 'map') {
         cx = chosen.x;
@@ -328,6 +337,158 @@
       el('coverage').textContent = 'Falha ao carregar espionagem. Selecione a aba novamente.'
     }
   }
+
+  // ── Campaign: rings around the cities the campaign spies from, day by day, and readings per day ──
+  let campOn = false, camp = null, day = 0, lastDay = 0, playing = null;
+  const reasons = [['new', 'Novas', '#4f86b9'], ['old_rule', 'Venceu em 48 h', '#b7a58a'], ['rich', 'Rico vencido',
+    '#c99c4e'], ['poor', 'Pobre vencido', '#8bb07a'], ['failed', 'Anterior falhou', '#bb5143'], ['early',
+    'Antes de vencer', '#7d5ba6']];
+  const past = () => campOn && camp && day < lastDay;
+  const readBy = (i, d) => (i.reads || []).filter(x => x <= d).length;
+
+  async function loadCampaign() {
+    el('campaign').hidden = false;
+    el('campaign').innerHTML = '<small>Carregando a campanha…</small>';
+    try {
+      const data = await api({}, cfg.stats);
+      const bySid = new Map(data.islands.map(r => [String(r[0]), r]));
+      for (const i of islands) {
+        const r = bySid.get(i.sid);
+        i.ring = r ? r[13] : null;
+        i.reads = r ? r[14] : [];
+      }
+      camp = data;
+      lastDay = data.days.length;
+      day = lastDay;
+      el('dayRange').max = lastDay;
+      el('dayRange').value = lastDay
+    } catch (e) {
+      camp = null;
+      el('campaign').innerHTML = '<small>Falha ao carregar a campanha. Tente de novo.</small>'
+    }
+  }
+
+  function frontier() {
+    if (!camp || !camp.houses.length) return null;
+    const tot = {}, read = {};
+    for (const i of islands) {
+      const t = i.base?.t || 0;
+      if (i.ring == null || !t) continue;
+      tot[i.ring] = (tot[i.ring] || 0) + t;
+      read[i.ring] = (read[i.ring] || 0) + readBy(i, day)
+    }
+    const keys = Object.keys(tot).map(Number).sort((a, b) => a - b);
+    if (!keys.length) return null;
+    return {ring: keys.find(k => read[k] / tot[k] < .9) ?? keys[keys.length - 1], tot, read, keys}
+  }
+
+  function campaignCard() {
+    const box = el('campaign');
+    if (!camp) return;
+    if (!camp.campaign) {
+      box.innerHTML = '<h3><i class="bi bi-bullseye"></i> Campanha</h3><small>Nenhuma campanha de espionagem do mundo neste servidor.</small>';
+      return
+    }
+    const sum = {t: 0, v: 0, e: 0, n: 0, r: 0, rich: 0};
+    for (const i of islands) if (i.base) for (const k in sum) sum[k] += i.base[k] || 0;
+    const tile = (n, label, color) => '<div><b>' + fmt(n) + '</b><small><i style="background:' + color + '"></i>' + label +
+      '</small></div>';
+    const fr = frontier(), w = camp.ring_width;
+    box.innerHTML = '<div class="barline"><h3 class="grow"><i class="bi bi-bullseye"></i> Campanha</h3><small>desde ' +
+      camp.campaign.started + (camp.runner ? ' · ' + escapeText(camp.runner) : '') + '</small></div>' +
+      '<div class="camp-tiles">' + tile(sum.t, 'Alvos', '#2b6690') + tile(sum.v, 'Válidos', '#74e4aa') + tile(sum.e,
+        'Vencidos', '#ff9478') + tile(sum.n, 'Nunca lidos', '#8fd7ff') + tile(sum.r, 'Espionando', '#ab9bf9') +
+      tile(sum.rich, 'Ricos', '#ffd45a') + '</div>' + (fr ? '<div class="barline"><b class="grow">Anéis</b><small>' +
+        (day < lastDay ? 'em ' + camp.days[day] : 'hoje') + '</small></div>' + fr.keys.map(k => {
+          const pct = Math.round(100 * fr.read[k] / fr.tot[k]);
+          return '<div class="camp-ring' + (k === fr.ring ? ' front' : '') + '"><span>' + k * w + '–' + (k + 1) * w +
+            '</span><div class="bar" title="' + fmt(fr.read[k]) + ' de ' + fmt(fr.tot[k]) + ' alvos"><span style="width:' +
+            pct + '%"></span></div><span style="text-align:right">' + pct + '%</span></div>'
+        }).join('') : '')
+  }
+
+  function chart() {
+    const box = el('rereads');
+    if (!camp || !camp.rereads.length) {
+      box.hidden = true;
+      return
+    }
+    box.hidden = false;
+    const n = camp.rereads.length, H = 134, W = Math.max(300, box.clientWidth - 28), bw = W / n;
+    const total = d => reasons.reduce((a, [k]) => a + d[k], 0);
+    const max = Math.max(1, ...camp.rereads.map(total));
+    let bars = '';
+    camp.rereads.forEach((d, j) => {
+      let y = H;
+      if (j === day) bars += '<rect x="' + j * bw + '" y="0" width="' + bw + '" height="' + H + '" fill="#4f86b91f"/>';
+      for (const [k, , color] of reasons) {
+        const h = d[k] / max * (H - 4);
+        if (!h) continue;
+        y -= h;
+        bars += '<rect x="' + (j * bw + bw * .15) + '" y="' + y + '" width="' + bw * .7 + '" height="' + h + '" fill="' + color +
+          '"/>'
+      }
+      if (n <= 31 || j % Math.ceil(n / 15) === 0) bars += '<text x="' + (j * bw + bw / 2) + '" y="' + (H + 12) +
+        '" font-size="9" text-anchor="middle" fill="' + (j === day ? '#2d2a24' : '#6f6b63') + '"' + (j === day ?
+          ' font-weight="700"' : '') + '>' + camp.days[j].slice(0, 2) + '</text>';
+      bars += '<rect class="day" data-day="' + j + '" x="' + j * bw + '" y="0" width="' + bw + '" height="' + (H + 14) +
+        '" fill="transparent"><title>' + camp.days[j] + ' · ' + fmt(total(d)) + ' leituras</title></rect>'
+    });
+    box.innerHTML = '<div class="barline legend"><b class="grow">Leituras de estoque por dia</b>' + reasons.map(([k,
+      label, color]) => '<span class="key"><i style="background:' + color + '"></i>' + label + ' <b>' + fmt(camp.rereads
+      .reduce((a, d) => a + d[k], 0)) + '</b></span>').join('') + '</div><svg viewBox="0 0 ' + W + ' ' + (H + 16) +
+      '" preserveAspectRatio="none">' + bars + '</svg>'
+  }
+
+  function setDay(d) {
+    day = Math.max(0, Math.min(lastDay, d));
+    el('dayRange').value = day;
+    if (day >= lastDay) {
+      el('dayName').textContent = 'Agora';
+      el('dayInfo').textContent = 'situação atual dos alvos'
+    } else {
+      const read = islands.reduce((a, i) => a + readBy(i, day), 0);
+      el('dayName').textContent = camp.days[day] + ' · dia ' + (day + 1) + ' de ' + camp.days.length;
+      el('dayInfo').textContent = fmt(read) + ' alvos lidos · +' + fmt(camp.rereads[day]?.new || 0) + ' no dia'
+    }
+    campaignCard();
+    chart();
+    draw()
+  }
+
+  function campUI() {
+    const show = campOn && layer === 'spy';
+    el('campBtn').classList.toggle('on', campOn);
+    el('campBtn').setAttribute('aria-pressed', campOn);
+    el('campaign').hidden = !show;
+    el('timeline').hidden = !(show && camp?.campaign && tab === 'map');
+    el('rereads').hidden = !(show && camp?.rereads?.length);
+    if (!show && playing) play()
+  }
+
+  async function toggleCampaign() {
+    campOn = !campOn;
+    if (campOn && !camp) await loadCampaign();
+    campUI();
+    if (campOn && camp) setDay(day);
+    else draw()
+  }
+
+  function play() {
+    if (playing) {
+      clearInterval(playing);
+      playing = null;
+      el('play').innerHTML = '<i class="bi bi-play-fill"></i>';
+      return
+    }
+    if (!camp?.campaign) return;
+    if (day >= lastDay) setDay(0);
+    el('play').innerHTML = '<i class="bi bi-pause-fill"></i>';
+    playing = setInterval(() => {
+      if (!root.isConnected || day >= lastDay) return play();
+      setDay(day + 1)
+    }, 700)
+  }
   const vacancy = i => i.free >= 4 ? '#76e4bb' : i.free ? '#ffda87' : '#8395a2';
   const spyKeys = [
     ['#ffd45a', 'Rica'],
@@ -339,6 +500,14 @@
   ];
 
   function spyColor(i) {
+    if (past()) {
+      const t = i.base?.t || 0;
+      if (!t) return '#9aaab5';
+      const share = readBy(i, day) / t;
+      if (!share) return '#efe2c4';
+      return 'rgb(' + Math.round(150 - 60 * share) + ',' + Math.round(120 + 90 * share) + ',' + Math.round(110 - 30 *
+        share) + ')'
+    }
     const s = i.stats;
     return spyKeys[!s ? 5 : s.rich ? 0 : s.r ? 1 : s.e ? 2 : s.n ? 3 : s.v ? 4 : 5][0]
   }
@@ -659,6 +828,12 @@
       s += '<path d="' + d + '" stroke="#153752" stroke-width="5" opacity=".7"/><path d="' + d +
         '" stroke="#ffe293" stroke-dasharray="6 5" stroke-width="2.5"/>';
     }
+    const ringFront = campOn && camp && layer === 'spy' ? frontier() : null;
+    if (ringFront) {
+      const rad = (ringFront.ring + 1) * camp.ring_width * unit;
+      for (const [hx, hy] of camp.houses) s += '<circle pointer-events="none" cx="' + x(hx) + '" cy="' + y(hy) + '" r="' + rad +
+        '" fill="#ffecbe" fill-opacity=".07" stroke="#ffe2a0" stroke-opacity=".6" stroke-width="1.5" stroke-dasharray="6 5"/>'
+    }
     let paths = ['M-19 2L-15-7 -9-9 -7-14 4-13 9-7 16-8 20-3 17 6 8 8 2 14 -8 11 -16 12Z',
       'M-18-3L-9-11 -3-10 3-15 12-11 13-6 20 2 15 10 7 9 4 13 -11 9 -19 5Z',
       'M-20 2L-16-5 -5-8 -1-14 6-11 13-12 18-4 13 2 19 7 8 12 0 9 -8 13 -16 9Z'
@@ -709,7 +884,7 @@
       if (compact) {
         const c = layer === 'spy' ? spyColor(i) : overview || layer === 'free' ? vacancy(i) : palette[i
           .kind];
-        const value = layer === 'spy' ? i.stats?.t || '–' : i.free;
+        const value = layer === 'spy' ? (past() ? i.base?.t || '–' : i.stats?.t || '–') : i.free;
         s += '<g data-id="' + i.id + '" class="isle" transform="translate(' + a + ' ' + b + ')" opacity="' +
           (active || home ? 1 : .15) + '"><title>' + tip + '</title>' + halo + '<rect x="' + (-half) +
           '" y="' + (-half) + '" width="' + dotSize + '" height="' + dotSize + '" rx="' + Math.min(5, half *
@@ -733,7 +908,7 @@
         txt = {
           free: i.free + ' vagas',
           god: (gods[i.god] || 'Sem milagre').slice(0, 3) + ' ' + i.gl,
-          spy: i.stats?.t ? i.stats.v + '/' + i.stats.t : '–'
+          spy: past() ? (i.base?.t ? readBy(i, day) + '/' + i.base.t : '–') : i.stats?.t ? i.stats.v + '/' + i.stats.t : '–'
         } [layer];
       s += '<g class="isle" transform="translate(' + a + ' ' + b + ') scale(' + iconScale + ')" opacity="' + (active || home ? 1 :
         .22) + '" ' + (active ? 'tabindex="0" role="button" aria-label="' + i.name + ' ' + coord(i) +
@@ -746,7 +921,7 @@
         land +
         '" fill="url(#terrain)" stroke="#edd69b" stroke-width="2"/><path d="M-15 4l3-6 4 6m14-8 4-5 3 5M-8 8l2-3 3 4" fill="#34663e"/><circle cx="14" cy="5" r="2" fill="#d3b167"/></g>';
       if (layer === 'spy') {
-        const color = spyColor(i);
+        const color = past() && (i.reads || []).includes(day) ? '#ffffff' : spyColor(i);
         const size = Math.min(40, iconUnit * .57);
         const y = Math.min(28, iconUnit * .30);
         s += '<path d="'+land+'" transform="scale('+r+')" stroke="'+color+'" stroke-width="3.5" fill="none"/>';
@@ -801,6 +976,12 @@
           i) + '</text></g>'
       }
       s += '</g>'
+    }
+    if (campOn && camp && layer === 'spy') for (const [hx, hy, n] of camp.houses) {
+      const r = Math.max(7, Math.min(12, unit * .2));
+      labels += '<g pointer-events="none" transform="translate(' + x(hx) + ' ' + y(hy) + ')"><title>Espiões saem daqui (' + n +
+        ')</title><circle r="' + r + '" fill="#17324a" stroke="white" stroke-width="2"/><text y="4" text-anchor="middle" font-size="' +
+        Math.max(9, r) + '" font-weight="700" fill="white">' + n + '</text></g>'
     }
     sea.innerHTML = s + labels;
     legend(compact, overview, palette);
@@ -864,6 +1045,7 @@
     el('order').querySelector('[value=rich]').hidden = layer !== 'spy';
     if (layer === 'spy') await spyData();
     if (layer !== 'spy' && val('order') === 'rich') el('order').value = 'default';
+    campUI();
     apply()
   };
   el('exclList').addEventListener('click', e => {
@@ -901,8 +1083,13 @@
   document.addEventListener('click', e => {
     if (root.isConnected && !e.target.closest('#excl')) el('exclList').innerHTML = ''
   });
+  el('dayRange').addEventListener('input', e => setDay(+e.target.value));
+  el('rereads').addEventListener('click', e => {
+    const bar = e.target.closest('[data-day]');
+    if (bar) setDay(+bar.dataset.day)
+  });
   root.addEventListener('input', e => {
-    if (e.target.id === 'findIsland' || e.target.id === 'exclQ' || !e.target.id) return;
+    if (['findIsland', 'exclQ', 'dayRange'].includes(e.target.id) || !e.target.id) return;
     if (e.target.id === 'q') {
       clearTimeout(searchTimer);
       searchId++;
@@ -949,7 +1136,9 @@
       limit += 40;
       renderChoices()
     },
-    inspectIsland
+    inspectIsland,
+    toggleCampaign,
+    play
   };
   if (cfg.resource) el('material').value = ({
     1: 1,

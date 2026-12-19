@@ -114,6 +114,21 @@ class WorldMapTests(TestCase):
         far = WorldDumpIsland.objects.get(dump=self.dump, island_id="2").pk
         self.assertEqual((result["mine"], result["allies"]), ([far], [far]))
 
+    def test_all_characters_use_the_organizations_newest_campaign(self):
+        from .services.world_map import current_campaign_root
+
+        other = GameAccount.objects.create(account=self.account, lobby_account_id=2, server_id="s78-br",
+                                           server_language="br", server_number=78, name="Carcereiro")
+        dump_owner = GameAccount.objects.create(account=self.account, lobby_account_id=3, server_id="s78-br",
+                                                server_language="br", server_number=78, name="Coletor")
+        newer = Job.objects.create(account=self.account, game_account=other, node=self.node, action_code=16,
+                                   status="scheduled", inputs_json="{}", timeout_sec=60)
+
+        self.assertIsNone(current_campaign_root(dump_owner))               # the collecting character has none
+        found = current_campaign_root(server_id="s78-br", organization_id=self.account.organization_id)
+        self.assertEqual(found.pk, newer.pk)
+        self.assertIsNone(current_campaign_root(server_id="s99-br", organization_id=self.account.organization_id))
+
     def test_leave_out_suggestions(self):
         from django.contrib.auth import get_user_model
         from django.urls import reverse
