@@ -66,6 +66,9 @@ ARRIVAL_TOLERANCE_SECONDS = 10 * 60
 UNKNOWN_SHIP_SECONDS = 60 * 60          # a merchant route nothing is known about
 NEVER_IN_TIME_SECONDS = 10 ** 9         # a freighter route nothing is known about
 DONOR_RESERVE_DEFAULT = 5_000
+# a donor that can only spare a little and does not finish the need waits until it gathers at least this much: a donor
+# sitting at its reserve used to ship its production every cycle (49 marble every 20 min - IronBEER, 19/12)
+TRANSPORT_MIN_PARTIAL_DEFAULT = 500
 INTERNAL_MARKET_MIN_BATCH = 5_000
 
 RESOURCE_PT = {
@@ -2893,6 +2896,20 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                     "resource_wait_reason": "partial_support_pending",
                 }, False
 
+            small = {key: amount for key, amount in (getattr(self, "_small_surplus_skipped", None) or {}).items() if amount > 0}
+            if small:
+                self.log(
+                    jid,
+                    "info",
+                    (
+                        f"{pending['city_name']}: as outras cidades só têm sobra pequena "
+                        f"({', '.join(f'{k}={v}' for k, v in small.items())}); "
+                        "esperando juntar uma carga que valha o navio"
+                    ),
+                )
+                self._last_missing_skip_reason = None
+                return TRANSPORT_RECHECK_SECONDS, False, {"resource_wait_reason": "donor_small_surplus"}, False
+
             donor_wait = self._estimate_donor_wait_seconds(
                 cities=cities,
                 target_city_id=target_city_id,
@@ -3330,6 +3347,7 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
     ) -> bool:
         """What the level that can't start lacks, and the level after it, each with when it is needed (N-317)."""
         reserved_by_city = reserved_by_city or {}
+        self._small_surplus_skipped = {}
         stock = _city_stock(target_city)
         next_level = int(pending["next_level"])
         levels: list[tuple[str, dict[str, int], int]] = []
@@ -3339,8 +3357,11 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                 continue
             costs = self._normalize_costs(row.get("costs") or {})
             if level == next_level:
-                # the live shortfall wins over the plan's costs (the preview may hide a resource)
-                costs = {key: max(costs[key], stock.get(key, 0) + max(0, _to_int(missing.get(key), 0))) for key in RESOURCE_KEYS}
+                # the live shortfall wins over the plan's costs (the preview may hide a resource), but only for what is
+                # really missing: lifting a resource the city has to "stock" made the next level look short of it
+                # (200 wood asked by cities holding 66k, back and forth - N-363)
+                costs = {key: max(costs[key], stock.get(key, 0) + _to_int(missing.get(key), 0))
+                         if _to_int(missing.get(key), 0) > 0 else costs[key] for key in RESOURCE_KEYS}
             levels.append((f"Lv {level}", costs, max(0, _to_int(row.get("adjusted_seconds"), 0))))
             if len(levels) >= RESERVATION_WINDOW_LEVELS:
                 break
@@ -3549,6 +3570,11 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         remaining_need = dict(transport_need)
         used_donor_ids: set[str] = set()
         contributions: list[tuple[dict[str, Any], dict[str, int]]] = []
+        setting = getattr(self, "get_system_setting_int", None)
+        min_partial = max(0, setting("construction_min_partial_shipment", TRANSPORT_MIN_PARTIAL_DEFAULT)
+                          if setting else TRANSPORT_MIN_PARTIAL_DEFAULT)
+        small: dict[str, int] = {}
+        self._small_surplus_skipped = small
 
         primary_donor = self._pick_donor_city(
             cities=cities,
@@ -3556,9 +3582,11 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
             needed=remaining_need,
             reserved_by_city=reserved_by_city,
         )
+        tried: set[str] = set()
         if primary_donor is not None:
+            tried.add(str(primary_donor.get("id") or ""))
             taken = self._take_donor_contribution(
-                primary_donor, remaining_need, reserved_by_city, transport_round_to,
+                primary_donor, remaining_need, reserved_by_city, transport_round_to, min_partial, small,
             )
             if taken:
                 contributions.append((primary_donor, taken))
@@ -3570,7 +3598,7 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
             fallback_candidates = sorted(
                 (
                     city for city in cities
-                    if str(city.get("id") or "") not in used_donor_ids
+                    if str(city.get("id") or "") not in used_donor_ids | tried
                     and str(city.get("id") or "") != target_id
                 ),
                 key=lambda city: self._score_donor_candidate(city, remaining_need, reserved_by_city),
@@ -3582,7 +3610,7 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
                 if not any(amount > 0 for amount in remaining_need.values()):
                     break
                 taken = self._take_donor_contribution(
-                    candidate, remaining_need, reserved_by_city, transport_round_to,
+                    candidate, remaining_need, reserved_by_city, transport_round_to, min_partial, small,
                 )
                 if not taken:
                     continue
@@ -3655,8 +3683,13 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         remaining_need: dict[str, int],
         reserved_by_city: dict[str, dict[str, dict[str, int]]],
         round_to: int,
+        min_partial: int = 0,
+        small: dict[str, int] | None = None,
     ) -> dict[str, int]:
         """How much of ``remaining_need`` this donor can spare, per resource.
+
+        A share that does not finish the need and is below ``min_partial`` is not sent (it goes to ``small``): the
+        donor keeps gathering instead of shipping a few dozen units every cycle.
 
         N-46: the amount is rounded UP to the nearest ``round_to`` (0 disables)
         so shipments don't look like an exact-need bot transfer — but never past
@@ -3674,6 +3707,10 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
             if available <= 0:
                 continue
             amount = min(need, available)
+            if amount < need and amount < min_partial:
+                if small is not None:
+                    small[key] = small.get(key, 0) + int(amount)
+                continue
             if round_to > 0:
                 rounded = ((amount + round_to - 1) // round_to) * round_to
                 amount = min(rounded, available)

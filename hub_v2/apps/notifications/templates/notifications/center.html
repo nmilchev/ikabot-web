@@ -53,6 +53,7 @@
     </a>
     {% endfor %}
     <a href="?state=archived{% if category %}&cat={{ category }}{% endif %}" class="{% if state == 'archived' %}on{% endif %}" style="margin-top: .6rem;"><i class="bi bi-archive"></i> Arquivados</a>
+    <a href="{% url 'notifications:releases' %}"><i class="bi bi-stars" style="color: #5f8c4e;"></i> Novidades</a>
   </nav>
 
   <div class="min-w-0 nc-list">

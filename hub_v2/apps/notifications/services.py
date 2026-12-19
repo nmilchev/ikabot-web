@@ -122,20 +122,27 @@ def from_game_event(event_key: str, *, game_account=None, account=None, title: s
     first = next((line.strip() for line in str(body or "").splitlines() if line.strip()), "")
     city = str(extra.get("city_name") or "")
     detail = " · ".join(part for part in (who, city, first) if part)
-    if job is not None:
-        url = f"/jobs/{job.pk}/"
-    elif kind in ("attack_alert", "raid_alert"):
-        url = "/game/"
-    elif kind == "diplomacy_message":
-        url = "/diplomacy/"
-    elif kind == "ip_crossing":
-        url = "/diplomacy/ip-sharing/"
-    else:
-        url = ""
+    url = _address(kind, job=job, title=title, extra=extra)
     target = getattr(game_account, "pk", None) or getattr(account, "pk", None) or "-"
     group = "" if kind == "diplomacy_message" else f"{kind}:{target}:{getattr(job, 'action_code', '')}"
     return deliver(members(organization), kind=kind, title=title, body=detail, url=url, organization=organization,
                    group_key=group)
+
+
+def _address(kind: str, *, job=None, title: str = "", extra: dict | None = None) -> str:
+    """N-364: what a game notice opens -- the thing itself when it is known, else the page of its kind."""
+    import re
+
+    extra = extra or {}
+    if kind == "island_monitor":
+        found = re.search(r"(\d{1,3})\s*:\s*(\d{1,3})", str(extra.get("coords") or title or ""))
+        if found:
+            return f"/intel/islands/?q={found[1]}:{found[2]}"
+    if kind == "combat_report" and extra.get("report_id"):
+        return f"/combat/{extra['report_id']}/"
+    if job is not None:
+        return f"/jobs/{job.pk}/"
+    return catalog.destination(kind)     # checked again when opened: a page the person cannot see is skipped
 
 
 def for_organization(organization, kind: str, title: str, body: str = "", url: str = "", source_key: str = "") -> int:
@@ -226,3 +233,22 @@ def visible(user, organization):
 
 def unread_count(user, organization) -> int:
     return visible(user, organization).filter(read_at__isnull=True, archived_at__isnull=True).count()
+
+
+# ── new versions ─────────────────────────────────────────────────────────────────────────────────────────────
+
+def announce_release(*, title: str, body: str, version: str, component: str = "hub", note=None):
+    """N-366: a new version, told to everybody: the published entry on the Novidades page and the "Novas versões"
+    notice (each person's preference decides the bell and the e-mail). Written for the people who use the system:
+    nothing internal (addresses, accounts, machines)."""
+    from django.contrib.auth import get_user_model
+
+    from apps.notes.services import record_change
+
+    entry = record_change(title=title, body=body, component=component, version=version, visibility="published",
+                          published_version=version, note=note)
+    first = next((line.strip() for line in body.splitlines() if line.strip()), "")
+    users = list(get_user_model().objects.filter(is_active=True))
+    sent = deliver(users, kind="update", title=f"Nova versão {version}: {title}", body=first,
+                   url=f"/avisos/novidades/#r{entry.pk}", organization=None, source_key=f"release:{entry.pk}")
+    return entry, sent

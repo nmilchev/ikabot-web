@@ -1,0 +1,9 @@
+<article class="rn-card" id="r{{ entry.pk }}">
+  <div class="rn-top">
+    <div class="rn-title">{{ entry.title }}</div>
+    {% if entry.published_version %}<span class="rn-ver">v{{ entry.published_version }}</span>{% endif %}
+  </div>
+  <ul class="rn-items">
+    {% for line in entry.body.splitlines %}{% if line.strip %}<li><i class="bi bi-check2-circle"></i><span>{{ line }}</span></li>{% endif %}{% endfor %}
+  </ul>
+</article>

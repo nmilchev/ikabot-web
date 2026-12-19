@@ -1,0 +1,14 @@
+{% comment %}A reserve edited in place, as units or as a percentage (of the warehouse / of the gold); needs url, name, val, pct, step, hint.{% endcomment %}
+<span x-data="{ editing: false, val: {{ val|default:0 }}, pct: {% if pct %}true{% else %}false{% endif %} }">
+  <span x-show="!editing" @click="editing = true" class="mk-edit num" :title="pct ? '% {{ hint }} · clique para editar' : 'Clique para editar'"><span x-text="val == 0 ? '—' : (pct ? val + '%' : Number(val).toLocaleString('pt-BR'))"></span></span>
+  <form x-show="editing" x-cloak hx-post="{{ url }}" hx-swap="none" hx-push-url="false" @htmx:after-request="editing = false" style="display:inline-flex;gap:4px;align-items:center">
+    {% csrf_token %}
+    <input type="hidden" name="unit" :value="pct ? 'pct' : 'abs'">
+    <input type="number" name="{{ name }}" :value="val" @change="val = $event.target.value" min="0" :max="pct ? 100 : null" :step="pct ? 1 : {{ step }}" class="mk-sel" style="width:88px;height:28px;text-align:right" @keydown.escape="editing = false" x-ref="inp" x-init="$watch('editing', v => v && $nextTick(() => $refs.inp.focus()))">
+    <span style="display:inline-flex;border:1px solid var(--ik-line);border-radius:8px;overflow:hidden;font-size:11px">
+      <button type="button" @click="pct = false" :style="!pct ? 'background:var(--ik-ink);color:#fff' : ''" style="padding:3px 6px">un</button>
+      <button type="button" @click="pct = true; if (val > 100) val = 100" :style="pct ? 'background:var(--ik-ink);color:#fff' : ''" style="padding:3px 6px">%</button>
+    </span>
+    <button type="submit" class="btn btn-primary btn-sm" style="padding:2px 7px">✓</button>
+  </form>
+</span>

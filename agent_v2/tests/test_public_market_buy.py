@@ -4,6 +4,7 @@ when the account is closed, the gold is at its reserve or no offer of an unregis
 import importlib.util
 import sys
 import types
+import time
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -98,6 +99,11 @@ class _Game:
                 self.last_purchase = None
 
             def execute(self, *, seller_city_id, amount, max_unit_price=0, **_kwargs):
+                if getattr(game, "points", None) is not None:
+                    if game.points <= 0:
+                        raise RuntimeError("Server errors for action transportOperations&function="
+                                           "buyGoodsAtAnotherBranchOffice: ['A cidade não tem mais pontos de ação disponíveis!']")
+                    game.points -= 1
                 offer = next(o for o in game.offers if o["city_id"] == seller_city_id)
                 game.bought.append((seller_city_id, amount, offer["unit_price"]))
                 game.gold -= amount * offer["unit_price"]
@@ -291,6 +297,41 @@ def _back_from(seller, wood=None, cargo=True):
     if cargo:
         move["resources"] = [{"cssClass": "resource_icon wood", "amount": str(wood)}] if wood else []
     return move
+
+
+class ActionPointsTests(unittest.TestCase):
+    """N-365: no action point left in the buying city is a wait, never a failed purchase."""
+
+    def test_no_point_waits_with_the_same_purchase_and_nothing_fails(self):
+        game, hub = _Game([_offer(50, 8, 9000)]), _Hub()
+        game.points = 0
+        result = _run(game, hub, _job())
+        self.assertTrue(result.success)
+        self.assertEqual((game.bought, hub.finished), ([], []))
+        self.assertEqual(result.reschedule_seconds, 600)
+        self.assertEqual(result.reschedule_inputs["action_points_retry_count"], 1)
+
+    def test_what_was_bought_before_the_points_ran_out_is_followed(self):
+        game, hub = _Game([_offer(50, 8, 2000), _offer(52, 9, 9000)]), _Hub()
+        game.points = 1
+        result = _run(game, hub, _job())
+        self.assertEqual(game.bought, [(50, 2000, 8)])
+        self.assertEqual([t["seller_city_id"] for t in result.reschedule_inputs["trips"]], [50])
+        self.assertEqual(hub.finished, [])
+
+    def test_while_waiting_for_points_the_trips_are_followed_without_buying(self):
+        game, hub = _Game([_offer(52, 9, 9000)]), _Hub()
+        result = _run(game, hub, _job(trips=[_trip()], action_points_retry_count=2, action_points_until=int(time.time()) + 900))
+        self.assertEqual(game.bought, [])
+        self.assertTrue(result.success)
+        self.assertLessEqual(result.reschedule_seconds, 900)
+
+    def test_after_many_hours_without_points_the_purchase_stops(self):
+        game, hub = _Game([_offer(50, 8, 9000)]), _Hub()
+        game.points = 0
+        result = _run(game, hub, _job(action_points_retry_count=12))
+        self.assertEqual(hub.finished[0][0], "failed")
+        self.assertIn("sem pontos de ação", hub.finished[0][1])
 
 
 class SellerRefundTests(unittest.TestCase):

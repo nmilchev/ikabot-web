@@ -748,6 +748,62 @@ class ConstructionRunnerExecutionTests(unittest.TestCase):
         # up (still well within the donor's real surplus of 2000 after the reserve).
         self.assertEqual(spawned[0]["inputs"]["crystal"], 100)
 
+    def test_transport_cover_asks_only_what_is_missing_not_what_the_city_holds(self):
+        """N-363: a city with 66k wood short only of crystal must not ask the next level's wood (it already has it)."""
+        runner = ConstructionPlanRunner.__new__(ConstructionPlanRunner)
+        spawned = []
+        runner.log = lambda *a: None
+        runner.hub = pytypes.SimpleNamespace(spawn_job=lambda source_job_id, action_code, inputs: spawned.append(inputs))
+        target = {"id": "97659", "name": "Ditado Popular", "wood": 66556, "wine": 42191, "marble": 34765,
+                  "crystal": 10, "sulfur": 2294, "warehouse_capacity": 150000, "buildings": []}
+        donor = {"id": "97661", "name": "Draft Pub", "wood": 66000, "wine": 40000, "marble": 44000,
+                 "crystal": 9000, "sulfur": 1000, "warehouse_capacity": 150000, "buildings": []}
+        pending = {"city_name": "Ditado Popular", "building_name": "Templo", "next_level": 1, "level_rows": [
+            {"level": 1, "costs": {"wood": 122, "wine": 0, "marble": 0, "glas": 78, "sulfur": 0}},
+            {"level": 2, "costs": {"wood": 200, "wine": 0, "marble": 100, "glas": 150, "sulfur": 0}}]}
+        runner._spawn_transport_cover(job_id="j", cities=[target, donor], target_city=target, pending=pending,
+                                      missing={"wood": 0, "wine": 0, "marble": 0, "glas": 68, "sulfur": 0},
+                                      support_by_city={})
+        self.assertTrue(spawned)
+        for inputs in spawned:
+            self.assertFalse(inputs.get("wood"), inputs)
+            self.assertFalse(inputs.get("marble"), inputs)
+        self.assertGreaterEqual(sum(i.get("crystal", 0) for i in spawned), 68)
+
+    def _small_donor_case(self, donor_marble, missing_marble):
+        runner = ConstructionPlanRunner.__new__(ConstructionPlanRunner)
+        spawned = []
+        runner.log = lambda *a: None
+        runner.get_system_setting_int = lambda _key, default: default
+        runner.hub = pytypes.SimpleNamespace(spawn_job=lambda source_job_id, action_code, inputs: spawned.append(inputs))
+        target = {"id": "96398", "name": "Ebeer", "wood": 60000, "wine": 20000, "marble": 100,
+                  "crystal": 5000, "sulfur": 5000, "warehouse_capacity": 150000, "buildings": []}
+        donor = {"id": "95688", "name": "Doadora", "wood": 60000, "wine": 20000, "marble": donor_marble,
+                 "crystal": 5000, "sulfur": 5000, "warehouse_capacity": 150000, "buildings": []}
+        pending = {"city_name": "Ebeer", "building_name": "Oficina", "next_level": 5, "level_rows": [
+            {"level": 5, "costs": {"wood": 0, "wine": 0, "marble": 100 + missing_marble, "glas": 0, "sulfur": 0}}]}
+        created = runner._spawn_transport_cover(job_id="j", cities=[target, donor], target_city=target, pending=pending,
+                                                missing={"wood": 0, "wine": 0, "marble": missing_marble, "glas": 0, "sulfur": 0},
+                                                support_by_city={})
+        return created, spawned, runner
+
+    def test_a_donor_at_its_reserve_does_not_ship_its_production_every_cycle(self):
+        """IronBEER 19/12: 49 marble every 20 min towards a 1.5k shortfall."""
+        created, spawned, runner = self._small_donor_case(donor_marble=5049, missing_marble=1555)
+        self.assertFalse(created)
+        self.assertFalse(spawned)
+        self.assertEqual(runner._small_surplus_skipped, {"marble": 49})
+
+    def test_a_donor_with_a_real_load_still_ships_part_of_the_need(self):
+        created, spawned, _runner = self._small_donor_case(donor_marble=5600, missing_marble=1555)
+        self.assertTrue(created)
+        self.assertEqual(sum(i.get("marble", 0) for i in spawned), 600)
+
+    def test_a_small_shipment_that_finishes_the_need_still_goes(self):
+        created, spawned, _runner = self._small_donor_case(donor_marble=5100, missing_marble=40)
+        self.assertTrue(created)
+        self.assertGreaterEqual(sum(i.get("marble", 0) for i in spawned), 40)
+
     def test_execute_promotes_next_step_when_live_missing_has_no_eta(self):
         snapshot = {
             "updated_at": datetime.now(timezone.utc).isoformat(),

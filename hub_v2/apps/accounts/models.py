@@ -398,6 +398,9 @@ class GameAccount(UUIDTimestampModel):
         default=0,
         help_text="Minimum gold balance the buyer keeps before creating a buy order (0 = no limit).",
     )
+    # the two reserves above may be a percentage: of each city's warehouse (stock) and of the gold the account has
+    market_min_stock_pct = models.BooleanField(default=False)
+    market_min_gold_pct = models.BooleanField(default=False)
     # N-350: the general market -- the construction plans of an open account buy what they lack from other players
     open_for_public_market = models.BooleanField(
         default=False,
@@ -500,6 +503,22 @@ class GameAccount(UUIDTimestampModel):
         """Full server hostname for backward compat."""
         return f"{self.server_id}.ikariam.gameforge.com"
 
+    def min_stock_for(self, warehouse_capacity) -> int:
+        """What a city of this account keeps before selling: units, or a share of that city's warehouse."""
+        value = int(self.market_min_stock or 0)
+        if not self.market_min_stock_pct:
+            return value
+        capacity = int(warehouse_capacity or 0)
+        if capacity <= 0:
+            return 5000            # warehouse not read yet: the old default, never "sell everything"
+        return capacity * min(100, value) // 100
+
+    def min_gold_for(self, current_gold) -> int:
+        """The gold this account keeps when buying: an amount, or a share of the gold it has."""
+        value = int(self.market_min_gold or 0)
+        if not self.market_min_gold_pct:
+            return value
+        return max(0, int(current_gold or 0)) * min(100, value) // 100
 
 class AgentProvisionRequest(UUIDTimestampModel):
     """N-131: the platform's supervisor creates or removes the container of a platform agent.

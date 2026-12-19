@@ -26,8 +26,8 @@
             {% if ga.surplus_swap_enabled %}<span class="mk-sub" style="display:flex;gap:6px;align-items:center;white-space:nowrap">acima de {% include "market/home/edit.html" with url=su name="surplus_swap_pct" val=ga.surplus_swap_pct step=5 %}% · mín. {% include "market/home/edit.html" with url=su name="surplus_swap_min_price" val=ga.surplus_swap_min_price step=1 %}/un</span>{% endif %}
           </td>
           <td class="r">{% url 'accounts:game-account-public-market-price' ga.pk as u %}{% include "market/home/edit.html" with url=u name="public_market_max_price" val=ga.public_market_max_price step=1 %}</td>
-          <td class="r">{% url 'accounts:game-account-market-stock' ga.pk as u %}{% include "market/home/edit.html" with url=u name="market_min_stock" val=ga.market_min_stock step=1000 %}</td>
-          <td class="r">{% url 'accounts:game-account-market-gold' ga.pk as u %}{% include "market/home/edit.html" with url=u name="market_min_gold" val=ga.market_min_gold step=100000 %}</td>
+          <td class="r">{% url 'accounts:game-account-market-stock' ga.pk as u %}{% include "market/home/edit_reserve.html" with url=u name="market_min_stock" val=ga.market_min_stock pct=ga.market_min_stock_pct step=1000 hint="do armazém de cada cidade" %}</td>
+          <td class="r">{% url 'accounts:game-account-market-gold' ga.pk as u %}{% include "market/home/edit_reserve.html" with url=u name="market_min_gold" val=ga.market_min_gold pct=ga.market_min_gold_pct step=100000 hint="do ouro da conta" %}</td>
           <td class="r">
             {% if row.has_snapshot %}
             <b class="num" style="color:{% if row.available %}#4b7a3c{% else %}var(--ik-bad){% endif %}">{{ row.available|intcomma }}</b>

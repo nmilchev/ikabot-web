@@ -22,6 +22,19 @@ def _org(request):
     return getattr(request, "organization", None)
 
 
+def _can_open(request, target: str) -> bool:
+    """N-364: a notice never leads to a page the person is not allowed to see (platform pages are not for members)."""
+    from urllib.parse import urlsplit
+
+    from apps.access_control.catalog import required_permission
+    from apps.access_control.policy import allowed
+
+    if request.user.is_superuser:
+        return True
+    permission = required_permission(urlsplit(target).path)
+    return permission is None or allowed(request.user, permission, _org(request))
+
+
 def _decorate(rows):
     today = timezone.localdate()
     out = []
@@ -71,10 +84,23 @@ class OpenView(LoginRequiredMixin, View):
         if notice.read_at is None:
             notice.read_at = timezone.now()
             notice.save(update_fields=["read_at"])
-        target = notice.url or "/avisos/"
-        if not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
-            target = "/avisos/"
-        return redirect(target)
+        # N-364: the thing it is about, else the page of its kind, else the notice itself in full -- never a dead end
+        for target in (notice.url, *catalog.destinations(notice.kind)):
+            if target and url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()},
+                                                          require_https=request.is_secure()) and _can_open(request, target):
+                return redirect(target)
+        return redirect("notifications:detail", pk=notice.pk)
+
+
+class NoticeDetailView(LoginRequiredMixin, View):
+    """N-364: a notice that has nowhere else to go, shown whole."""
+
+    def get(self, request, pk):
+        notice = get_object_or_404(Notification, pk=pk, user=request.user)
+        if notice.read_at is None:
+            notice.read_at = timezone.now()
+            notice.save(update_fields=["read_at"])
+        return render(request, "notifications/detail.html", {"row": _decorate([notice])[0]})
 
 
 def _filtered(request):
@@ -187,3 +213,22 @@ def _telegram_config(organization):
     from apps.telegram.models import TelegramBotConfig
 
     return TelegramBotConfig._base_manager.filter(organization=organization).order_by("pk").first()
+
+
+class ReleaseNotesView(LoginRequiredMixin, View):
+    """N-366: what each new version brought, as written for the people who use the system."""
+
+    def get(self, request):
+        from apps.notes.models import ChangeLogEntry
+
+        rows = list(ChangeLogEntry.objects.filter(visibility="published").order_by("-created_at")[:80])
+        # one step of the timeline per deploy: what went out within half an hour, the system on the left, the agent on the right
+        steps = []
+        for entry in rows:
+            side = "agent" if entry.component == "agent" else "hub"
+            if not steps or (steps[-1]["when"] - entry.created_at).total_seconds() > 1800:
+                steps.append({"when": entry.created_at, "hub": [], "agent": []})
+            steps[-1][side].append(entry)
+        current = {side: next((e.published_version for e in rows if (e.component == "agent") == (side == "agent")), "")
+                   for side in ("hub", "agent")}
+        return render(request, "notifications/releases.html", {"steps": steps, "current": current})

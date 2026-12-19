@@ -383,7 +383,8 @@ def account_rows(params) -> dict:
         stock = []
         for idx, _label, _icon in RESOURCES:
             total = sum(max((_int(c.get(k)) for k in STOCK_KEYS[idx]), default=0) for c in cities)
-            above = sum(max(0, max((_int(c.get(k)) for k in STOCK_KEYS[idx]), default=0) - _int(ga.market_min_stock)) for c in cities)
+            above = sum(max(0, max((_int(c.get(k)) for k in STOCK_KEYS[idx]), default=0)
+                            - ga.min_stock_for(c.get("warehouse_capacity"))) for c in cities)
             promised = selling.get((ga.pk, idx), 0)
             free = max(0, above - promised)
             stock.append({"idx": idx, "free": free, "total": total, "promised": promised,

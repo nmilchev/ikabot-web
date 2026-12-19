@@ -26,6 +26,7 @@
 </div>
 <div class="ik-bell-foot">
   <a href="{% url 'notifications:center' %}">Abrir central <i class="bi bi-arrow-right"></i></a>
+  <a href="{% url 'notifications:releases' %}" class="muted"><i class="bi bi-stars"></i> Novidades</a>
   <a href="{% url 'notifications:preferences' %}" class="muted"><i class="bi bi-gear"></i> Preferências</a>
 </div>
 <span id="ik-bell-count" hx-swap-oob="innerHTML">{% include "notifications/partials/bell_count.html" with new=unread %}</span>

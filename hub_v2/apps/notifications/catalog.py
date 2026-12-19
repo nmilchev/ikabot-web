@@ -66,6 +66,28 @@ KINDS = {
 GAME_EVENT_FALLBACK = "game_other"
 
 
+# N-364: where a notice of each kind leads when it carries no address of its own (a job, an island, a combat):
+# a notice always opens something, also the ones kept before this existed
+DESTINATIONS = {
+    "attack_alert": "/game/", "raid_alert": "/game/", "barbarian_farm": "/game/", "low_wine": "/game/",
+    "build_complete": "/game/construction/", "research_complete": "/game/", "cinema_available": "/game/",
+    "daily_summary": "/game/", "combat_report": "/combat/", "island_monitor": "/intel/islands/",
+    "diplomacy_message": "/diplomacy/", "ip_crossing": "/diplomacy/ip-sharing/", "proxy_change": ("/proxy/", "/organizacao/proxies/"),
+    "captcha": "/captcha/pending/", "update": "/avisos/novidades/", "billing": "/organizacao/plano/",
+    "login": "/conta/", "account_change": "/conta/", "job_failed": "/jobs/", "job_done": "/jobs/",
+}
+
+
+def destinations(kind: str) -> tuple:
+    """The pages a kind may open, the first one the person can see wins (the platform page, then the organization's)."""
+    found = DESTINATIONS.get(kind, ())
+    return (found,) if isinstance(found, str) else tuple(found)
+
+
+def destination(kind: str) -> str:
+    return next(iter(destinations(kind)), "")
+
+
 def kind_of_event(event_key: str) -> str:
     return event_key if event_key in KINDS else GAME_EVENT_FALLBACK
 

@@ -1,0 +1,109 @@
+{% extends base_template|default:"base.html" %}
+
+{% block title %}Novidades{% endblock %}
+
+{% block breadcrumb_items %}
+  <span class="mx-1">/</span>
+  <a href="{% url 'notifications:center' %}" class="hover:text-ink">Avisos</a>
+  <span class="mx-1">/</span>
+  <span class="text-ink">Novidades</span>
+{% endblock %}
+
+{% block content %}
+<style>
+  .rn { display: grid; gap: 20px; }
+  .rn-cover { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 18px 22px; border: 1px solid var(--ik-line); border-radius: 22px;
+              background: radial-gradient(700px 240px at 0 0, rgba(95,140,78,.16), transparent 60%),
+                          radial-gradient(600px 220px at 100% 100%, rgba(79,134,185,.10), transparent 60%), linear-gradient(#fffcf5, #f7f1e5);
+              box-shadow: 0 6px 18px rgba(60,45,20,.08); }
+  .rn-cover-ico { width: 54px; height: 54px; border-radius: 16px; display: flex; align-items: center; justify-content: center; font-size: 1.6rem;
+                  color: #fff; background: linear-gradient(135deg, #6f9c5c, #4d7a3e); box-shadow: 0 6px 14px rgba(77,122,62,.28); flex-shrink: 0; }
+  .rn-cover h1 { font: 700 1.5rem Rajdhani, sans-serif; color: var(--ik-ink); line-height: 1.1; }
+  .rn-cover p { font-size: .84rem; color: var(--ik-muted); margin-top: 2px; }
+  .rn-now { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+  .rn-now span { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; background: #fff;
+                 border: 1px solid var(--ik-line); font-size: .78rem; color: var(--ik-muted); }
+  .rn-now b { font: 700 .82rem Rajdhani, sans-serif; color: var(--rn-c); }
+
+  .rn-sys { --rn-c: #3e84a8; --rn-soft: rgba(62,132,168,.14); }
+  .rn-agent { --rn-c: #5f8c4e; --rn-soft: rgba(95,140,78,.16); }
+
+  .rn-heads, .rn-step { display: grid; grid-template-columns: 1fr 64px 1fr; align-items: start; }
+  .rn-head { display: flex; align-items: center; gap: 10px; }
+  .rn-head.r { justify-content: flex-start; grid-column: 3; }
+  .rn-head.l { justify-content: flex-end; text-align: right; grid-column: 1; }
+  .rn-head h2 { font: 700 1.15rem Rajdhani, sans-serif; color: var(--ik-ink); line-height: 1; }
+  .rn-head small { font-size: .74rem; color: var(--ik-muted); }
+  .rn-time { position: relative; display: grid; gap: 18px; }
+  .rn-time::before { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; transform: translateX(-50%);
+                     background: linear-gradient(var(--ik-line), var(--ik-line) 85%, transparent); }
+  .rn-side { display: grid; gap: 12px; }
+  .rn-mid { position: relative; display: flex; flex-direction: column; align-items: center; gap: 6px; padding-top: 14px; z-index: 1; }
+  .rn-dot { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 3px solid #c99c4e; box-shadow: 0 0 0 4px rgba(201,156,78,.15); }
+  .rn-date { font: 700 .7rem Rajdhani, sans-serif; color: #8a7a5c; background: var(--ik-paper); border: 1px solid var(--ik-line);
+             border-radius: 999px; padding: 1px 7px; white-space: nowrap; }
+
+  .rn-ico { width: 38px; height: 38px; border-radius: 11px; display: flex; align-items: center; justify-content: center; font-size: 1.1rem;
+            background: #fff; color: var(--rn-c); box-shadow: inset 0 0 0 1px var(--rn-soft); flex-shrink: 0; }
+  .rn-card { position: relative; background: var(--ik-paper); border: 1px solid var(--ik-line); border-radius: 16px;
+             box-shadow: 0 6px 18px rgba(60,45,20,.07); scroll-margin-top: 1rem; }
+  .rn-card::after { content: ""; position: absolute; top: 20px; width: 18px; height: 2px; background: var(--rn-soft); }
+  .rn-l .rn-card::after { right: -19px; }
+  .rn-r .rn-card::after { left: -19px; }
+  .rn-card:target { animation: rn-glow 2.4s ease-out 1; }
+  @keyframes rn-glow { 0% { box-shadow: 0 0 0 4px var(--rn-soft), 0 6px 18px rgba(60,45,20,.07); } 100% { box-shadow: 0 6px 18px rgba(60,45,20,.07); } }
+  .rn-top { padding: 12px 14px 9px; border-bottom: 1px solid rgba(0,0,0,.05); border-radius: 16px 16px 0 0;
+            background: linear-gradient(90deg, var(--rn-soft), transparent 75%); }
+  .rn-l .rn-top { background: linear-gradient(270deg, var(--rn-soft), transparent 75%); }
+  .rn-title { font: 700 1.02rem Rajdhani, sans-serif; color: var(--ik-ink); line-height: 1.2; }
+  .rn-ver { display: inline-block; margin-top: 3px; font: 700 .72rem Rajdhani, sans-serif; letter-spacing: .03em; color: var(--rn-c);
+            background: var(--rn-soft); border-radius: 999px; padding: 1px 8px; }
+  .rn-items { list-style: none; margin: 0; padding: 10px 14px 12px; display: grid; gap: 7px; }
+  .rn-items li { display: flex; gap: 8px; font-size: .85rem; line-height: 1.5; color: var(--ik-ink); }
+  .rn-items li i { color: var(--rn-c); margin-top: 2px; flex-shrink: 0; }
+  .rn-empty { padding: 26px; text-align: center; color: var(--ik-muted); font-size: .86rem; }
+
+  @media (max-width: 900px) {
+    .rn-heads { display: none; }
+    .rn-step { grid-template-columns: 1fr; gap: 10px; }
+    .rn-time::before, .rn-card::after { display: none; }
+    .rn-mid { order: -1; flex-direction: row; padding-top: 0; }
+  }
+</style>
+
+<div class="rn">
+  <section class="rn-cover">
+    <span class="rn-cover-ico"><i class="bi bi-stars"></i></span>
+    <div>
+      <h1>Novidades</h1>
+      <p>O que cada versão trouxe para você.</p>
+    </div>
+    <div class="rn-now">
+      {% if current.hub %}<span class="rn-sys"><i class="bi bi-window-stack" style="color: var(--rn-c);"></i> Sistema <b>v{{ current.hub }}</b></span>{% endif %}
+      {% if current.agent %}<span class="rn-agent"><i class="bi bi-cpu" style="color: var(--rn-c);"></i> Agente <b>v{{ current.agent }}</b></span>{% endif %}
+    </div>
+  </section>
+
+  {% if steps %}
+  <div class="rn-heads">
+    <div class="rn-head l rn-sys"><div><h2>Sistema</h2><small>o painel que você usa</small></div><span class="rn-ico"><i class="bi bi-window-stack"></i></span></div>
+    <div class="rn-head r rn-agent"><span class="rn-ico"><i class="bi bi-cpu"></i></span><div><h2>Agente</h2><small>o que roda nas suas contas</small></div></div>
+  </div>
+  <div class="rn-time">
+    {% for step in steps %}
+    <div class="rn-step">
+      <div class="rn-side rn-l rn-sys">
+        {% for entry in step.hub %}{% include "notifications/partials/release_card.html" %}{% endfor %}
+      </div>
+      <div class="rn-mid"><span class="rn-dot"></span><span class="rn-date">{{ step.when|date:"d/m" }}</span></div>
+      <div class="rn-side rn-r rn-agent">
+        {% for entry in step.agent %}{% include "notifications/partials/release_card.html" %}{% endfor %}
+      </div>
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="rn-card rn-empty"><i class="bi bi-stars"></i> Nenhuma novidade publicada ainda.</div>
+  {% endif %}
+</div>
+{% endblock %}

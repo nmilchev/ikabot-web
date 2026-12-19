@@ -170,3 +170,86 @@ class PageTests(Base):
         data = NotificationPreference.objects.get(user=self.user).data
         self.assertEqual(data["attack_alert"], {"bell": False, "email": True})
         self.assertNotIn("login", data)
+
+
+class DestinationTests(Base):
+    """N-364: every notice opens something."""
+
+    def test_island_and_combat_open_the_thing_itself(self):
+        NotificationPreference.objects.create(user=self.user, data={"island_monitor": {"bell": True},
+                                                                    "combat_report": {"bell": True}})
+        services.from_game_event("island_monitor", game_account=self.ga, title="Mudança na ilha [84:92]", body="x")
+        services.from_game_event("combat_report", game_account=self.ga, title="Combate — final", report_id="abc")
+        urls = dict(Notification.objects.filter(user=self.user).values_list("kind", "url"))
+        self.assertEqual(urls["island_monitor"], "/intel/islands/?q=84:92")
+        self.assertEqual(urls["combat_report"], "/combat/abc/")
+
+    def test_a_kind_without_address_goes_to_its_page(self):
+        services.from_game_event("proxy_change", account=self.account, title="Proxies: verificação automática")
+        notice = Notification.objects.get(user=self.user, kind="proxy_change")
+        self.client.force_login(self.user)
+        self.assertEqual(self.client.get(f"/avisos/{notice.pk}/abrir/")["Location"], "/organizacao/proxies/")
+
+    def test_a_page_the_person_cannot_see_is_never_the_destination(self):
+        from apps.access_control.policy import allowed
+
+        n = Notification.objects.create(user=self.user, organization=self.org, category="servico", kind="captcha",
+                                        title="Captcha pendente", url="")
+        self.client.force_login(self.user)
+        location = self.client.get(f"/avisos/{n.pk}/abrir/")["Location"]
+        if not allowed(self.user, "platform.integrations.view", self.org):
+            self.assertEqual(location, f"/avisos/{n.pk}/")
+
+    def test_an_old_notice_without_address_still_opens_its_page(self):
+        n = Notification.objects.create(user=self.user, organization=self.org, category="jogo", kind="island_monitor",
+                                        title="Mudança na ilha", url="")
+        self.client.force_login(self.user)
+        response = self.client.get(f"/avisos/{n.pk}/abrir/")
+        self.assertEqual(response["Location"], "/intel/islands/")
+        n.refresh_from_db()
+        self.assertIsNotNone(n.read_at)
+
+    def test_a_notice_with_nowhere_to_go_opens_itself(self):
+        n = Notification.objects.create(user=self.user, organization=self.org, category="jogo", kind="game_other",
+                                        title="Algo aconteceu", body="O texto inteiro do aviso.", url="")
+        self.client.force_login(self.user)
+        response = self.client.get(f"/avisos/{n.pk}/abrir/")
+        self.assertEqual(response["Location"], f"/avisos/{n.pk}/")
+        page = self.client.get(response["Location"]).content.decode()
+        self.assertIn("O texto inteiro do aviso.", page)
+        self.client.force_login(self.other)
+        self.assertEqual(self.client.get(f"/avisos/{n.pk}/").status_code, 404)    # only its owner sees it
+
+    def test_back_always_fetches_the_page_again(self):
+        self.client.force_login(self.user)
+        page = self.client.get("/avisos/").content.decode()
+        self.assertIn('"historyCacheSize": 0', page)
+
+
+class ReleaseTests(Base):
+    """N-366: a new version reaches everybody, also people of other organizations."""
+
+    def test_the_release_is_published_and_told_to_everybody(self):
+        from apps.notes.models import ChangeLogEntry
+
+        entry, sent = services.announce_release(title="Avisos sempre levam ao lugar certo",
+                                                body="Cada aviso abre o que ele conta.\nDetalhe.", version="0.28.47")
+        self.assertEqual((entry.visibility, entry.published_version), ("published", "0.28.47"))
+        owners = set(Notification.objects.filter(kind="update").values_list("user__username", flat=True))
+        self.assertTrue({"n235", "n235b", "n235c"} <= owners)
+        notice = Notification.objects.get(user=self.stranger, kind="update")
+        self.assertEqual(notice.url, f"/avisos/novidades/#r{entry.pk}")
+        self.assertEqual(notice.body, "Cada aviso abre o que ele conta.")
+        services.announce_release(title="Outra", body="b", version="0.28.48")
+        self.assertEqual(ChangeLogEntry.objects.filter(visibility="published").count(), 2)
+
+    def test_the_novidades_page_shows_only_what_was_published(self):
+        from apps.notes.services import record_change
+
+        record_change(title="interno com detalhe", body="x", visibility="dev")
+        services.announce_release(title="Para todos", body="texto claro", version="0.6.35", component="agent")
+        self.client.force_login(self.stranger)
+        page = self.client.get("/avisos/novidades/").content.decode()
+        self.assertIn("Para todos", page)
+        self.assertIn("v0.6.35", page)
+        self.assertNotIn("interno com detalhe", page)
