@@ -97,6 +97,21 @@ class AgentUpdateTests(TestCase):
         update.refresh_from_db()
         self.assertEqual(update.status, "running")
 
+    def test_a_late_supervisor_answer_after_the_agent_closed_the_update_is_fine(self):
+        update = AgentUpdateRequest.objects.create(
+            node=self.node, target_version="0.1.56",
+            target_image="blackoneal/ikabot-web-agent@sha256:" + "a" * 64, status="succeeded",
+        )
+        client = APIClient()
+        client.credentials(HTTP_X_IKABOT_HOST_TOKEN=self.host.new_enrollment_token, HTTP_X_IKABOT_HOST_ID=str(self.host.pk))
+        response = client.post(
+            reverse("agent-accounts:supervisor-update-status", kwargs={"update_id": update.pk}),
+            {"status": "succeeded", "message": "ok"}, format="json",
+        )
+        self.assertEqual(response.status_code, 200)
+        update.refresh_from_db()
+        self.assertEqual(update.status, "succeeded")
+
     def test_supervisor_status_rejects_cross_host_scope(self):
         other_host = DockerHost.objects.create(name="other-host", machine_id="engine-other")
         update = AgentUpdateRequest.objects.create(

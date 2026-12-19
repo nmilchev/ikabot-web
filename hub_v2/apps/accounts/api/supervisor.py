@@ -120,6 +120,9 @@ class SupervisorUpdateStatusView(APIView):
             update = AgentUpdateRequest._base_manager.get(pk=update_id, node__docker_host=host)
         except AgentUpdateRequest.DoesNotExist:
             return Response({"error": "Update request not found."}, status=status.HTTP_404_NOT_FOUND)
+        if update.status in {"succeeded", "failed"} and next_status in {"succeeded", "failed"}:
+            # the agent already closed it by reporting the new version (rollout.settle): the late answer is fine
+            return Response({"ok": True, "status": update.status})
         allowed = {"queued": {"running", "failed"}, "running": {"running", "succeeded", "failed"}}
         if next_status not in allowed.get(update.status, set()):
             return Response({"error": "Invalid status transition."}, status=status.HTTP_409_CONFLICT)
