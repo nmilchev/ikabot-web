@@ -6,46 +6,61 @@
 {% endblock %}
 {% block content %}
 {# N-187: the server's upkeep. The hub CSS is precompiled: existing classes and inline style only #}
-<div class="mb-4 flex items-center justify-between gap-3 flex-wrap">
-  <h1 class="text-2xl font-bold text-ink">Manutenção</h1>
-  {% if busy %}<span class="text-sm" style="color: var(--ik-sea);"><i class="bi bi-arrow-repeat"></i> Rodando no servidor</span>{% endif %}
-</div>
+{% include "components/admin_style.html" %}
+<div class="admin-workspace">
+<div class="org-head">
+  <span class="org-head-ico"><i class="bi bi-tools"></i></span>
+  <h1 style="flex:1">Manutenção</h1>  {% if busy %}<span class="text-sm" style="color: var(--ik-sea);"><i class="bi bi-arrow-repeat"></i> Rodando no servidor</span>{% endif %}
+{% if '/settings/uso/' in NAV_URLS %}<a class="btn btn-secondary btn-sm" href="{% url 'settings_app:usage' %}">Uso por organização <i class="bi bi-arrow-up-right"></i></a>{% endif %}</div>
 {% for message in messages %}
 <div class="card mb-3 px-4 py-2 text-sm" style="border-left: 4px solid {% if message.tags == 'error' %}#b04a3a{% else %}#5f8c4e{% endif %};">{{ message }}</div>
 {% endfor %}
 
+<div class="org-cards">
+{% include "components/admin_stat.html" with icon="hdd" label="Disco livre" value=disk.free|filesizeformat|default:"—" note="Volume de backup" tone="gold" only %}
+{% include "components/admin_stat.html" with icon="database" label="Banco" value=database.size|filesizeformat note="Dados e índices" tone="" only %}
+{% include "components/admin_stat.html" with icon="archive" label="Cópias locais" value=backups|length note=backups_size|filesizeformat tone="ok" only %}
+{% include "components/admin_stat.html" with icon="clock" label="Última cópia" value=backups.0.at|date:"d/m H:i"|default:"—" note="Arquivo disponível" tone="" only %}
+</div>    {% if not backup_dir_ok %}<div class="text-sm mt-2" style="color:#b04a3a;">Pasta de backups não montada no hub</div>{% endif %}
+<div x-data="{ tab: 0 }">
+<nav class="org-tabs" aria-label="Seções da página">
+  <a href="#resumo" @click.prevent="tab=0" :class="{on:tab===0}" :aria-current="tab===0?'page':null"><i class="bi bi-grid"></i>Resumo</a>
+  <a href="#backups" @click.prevent="tab=1" :class="{on:tab===1}" :aria-current="tab===1?'page':null"><i class="bi bi-archive"></i>Backups e agenda</a>
+  <a href="#otimizacao" @click.prevent="tab=2" :class="{on:tab===2}" :aria-current="tab===2?'page':null"><i class="bi bi-tools"></i>Otimização</a>
+  <a href="#execucoes" @click.prevent="tab=3" :class="{on:tab===3}" :aria-current="tab===3?'page':null"><i class="bi bi-clock-history"></i>Execuções</a>
+</nav>
+<div id="resumo" :hidden="tab!==0" x-cloak>
+{% if last_backup.status == 'skipped' or last_backup.status == 'failed' %}
+<section role="alert" class="org-panel mb-4" style="border-left:4px solid #b3402f">
+  <h3><i class="bi bi-exclamation-triangle"></i>Último backup · {{ last_backup.label }}</h3>
+  <p class="text-sm">{{ last_backup.detail }}</p>
+  <button class="btn btn-secondary btn-sm mt-3" @click="tab=1">Revisar backup</button>
+</section>{% endif %}
+<div class="org-cols">
+  <section class="org-panel"><h3><i class="bi bi-database"></i>Banco de dados</h3>
+    <div class="org-row"><div class="main"><b>Otimização</b><span>{{ database.free|filesizeformat }} reutilizáveis nas tabelas</span></div>
+      <button class="btn btn-secondary btn-sm" @click="tab=2">Ver tabelas</button></div>
+    {% if '/settings/' in NAV_URLS %}<div class="org-row"><div class="main"><b>Retenção de jobs</b><span>Regras e prévia da limpeza</span></div><a href="/settings/#retencao" class="btn btn-secondary btn-sm">Ver regras</a></div>{% endif %}
+  </section>
+  <section class="org-panel"><h3><i class="bi bi-calendar3"></i>Rotinas</h3>
+    <div class="org-row"><div class="main"><b>Backup diário</b><span>{% if config.backup_enabled %}Às {{ config.backup_hour|stringformat:"02d" }}h · manter {{ config.backup_keep }}{% else %}Desligado{% endif %}</span></div>
+      <button class="btn btn-secondary btn-sm" @click="tab=1">Agenda</button></div>
+    <div class="org-row"><div class="main"><b>Disco da instalação</b><span>{% if disk %}{{ disk.pct }}% usado · {{ disk.free|filesizeformat }} livres de {{ disk.total|filesizeformat }}{% else %}Sem medição{% endif %}</span></div>
+    {% if disk_alert %}<span class="org-chip bad">Espaço baixo</span>{% endif %}</div>
+  </section>
+</div>
 <section class="card p-4 mb-5" style="border-left:4px solid var(--ik-gold);">
   <h2 class="font-semibold mb-2"><i class="bi bi-buildings"></i> Toda a instalação</h2>
   <p class="text-sm">Esta página administra todas as organizações. O backup inclui o banco completo; a retenção trata dados de todas as contas elegíveis; a otimização reconstrói tabelas compartilhadas. Seu usuário identifica quem pediu a operação.</p>
   <p class="text-sm text-muted mt-2">Disco e tabelas são recursos compartilhados. O espaço livre dentro das tabelas pode ser reutilizado pelo banco; uma redução no disco depende da reconstrução e do espaço disponível.</p>
-  <a href="{% url 'settings_app:usage' %}" class="btn btn-secondary btn-sm mt-3">Ver uso por organização</a>
-</section>
+</section>{% include "settings_app/_maintenance_runs.html" with heading="Últimas execuções" history=history|slice:":3" %}
 
-<div class="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-  <section class="card p-5">
-    <div class="text-sm text-muted mb-1"><i class="bi bi-hdd"></i> Disco</div>
-    {% if disk %}
-    <div class="text-2xl font-bold" style="{% if disk_alert %}color:#b04a3a;{% endif %}">{{ disk.pct }}%</div>
-    <div style="height:6px;border-radius:3px;background:var(--ik-line);margin:.5rem 0;">
-      <div style="height:6px;border-radius:3px;width:{{ disk.pct }}%;background:{% if disk_alert %}#b04a3a{% else %}var(--ik-sea){% endif %};"></div>
-    </div>
-    <div class="text-sm"><b>{{ disk.free|filesizeformat }}</b> livres de {{ disk.total|filesizeformat }}</div>
-    {% else %}<div class="text-sm text-muted">—</div>{% endif %}
-  </section>
-  <section class="card p-5">
-    <div class="text-sm text-muted mb-1"><i class="bi bi-database"></i> Banco</div>
-    <div class="text-2xl font-bold">{{ database.size|filesizeformat }}</div>
-    <div class="text-sm mt-2"><b>{{ database.free|filesizeformat }}</b> livres dentro das tabelas</div>
-  </section>
-  <section class="card p-5">
-    <div class="text-sm text-muted mb-1"><i class="bi bi-archive"></i> Backups</div>
-    <div class="text-2xl font-bold">{{ backups|length }}</div>
-    <div class="text-sm mt-2">{{ backups_size|filesizeformat }}{% if backups %} · último {{ backups.0.at|date:"d/m H:i" }}{% endif %}</div>
-    {% if not backup_dir_ok %}<div class="text-sm mt-2" style="color:#b04a3a;">Pasta de backups não montada no hub</div>{% endif %}
-  </section>
 </div>
-
-<div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+<div id="backups" :hidden="tab!==1" x-cloak>
+  <section class="org-panel mb-4">
+    <h3><i class="bi bi-database-check"></i>Teste mensal de restauração</h3>
+    <p class="text-sm">{{ restore_report|default:"Sem ensaio registrado. Verifique o perfil Docker restore-check." }}</p>
+  </section>
   <section class="card">
     <div class="card-header flex items-center justify-between">
       <h2 class="font-semibold"><i class="bi bi-archive"></i> Backup</h2>
@@ -61,7 +76,7 @@
         <tbody>
         {% for b in backups %}
           <tr><td>{{ b.at|date:"d/m/Y H:i" }}</td><td>{{ b.size|filesizeformat }}</td>
-            <td class="text-right"><a class="link-sea" hx-boost="false" href="{% url 'settings_app:maintenance-backup' b.name %}"><i class="bi bi-download"></i></a></td></tr>
+            <td class="text-right"><a aria-label="Baixar backup de {{ b.at|date:'d/m/Y H:i' }}" class="link-sea" hx-boost="false" href="{% url 'settings_app:maintenance-backup' b.name %}"><i class="bi bi-download"></i></a></td></tr>
         {% empty %}<tr><td colspan="3" class="text-muted">Nenhum</td></tr>{% endfor %}
         </tbody>
       </table></div>
@@ -78,7 +93,28 @@
       {% endif %}
     </div>
   </section>
+<section class="card mb-6">
+  <div class="card-header"><h2 class="font-semibold"><i class="bi bi-calendar-check"></i> Agenda</h2></div>
+  <p class="px-5 pt-4 text-sm text-muted">As agendas de backup e otimização também abrangem toda a instalação. Ligar a agenda autoriza as próximas execuções nesse alcance.</p>
+  <form method="post" class="p-5" hx-boost="false">
+    {% csrf_token %}<input type="hidden" name="action" value="save">
+    <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-4">
+      <label class="text-sm flex items-center gap-2">{{ form.backup_enabled }} {{ form.backup_enabled.label }}</label>
+      <label class="text-sm">{{ form.backup_hour.label }}{{ form.backup_hour }}</label>
+      <label class="text-sm">{{ form.backup_keep.label }}{{ form.backup_keep }}</label>
+      <label class="text-sm">{{ form.backup_weeks.label }}{{ form.backup_weeks }}<small>Guarda também a última cópia de cada semana anterior com backup.</small></label>
+      <label class="text-sm">{{ form.disk_alert_pct.label }}{{ form.disk_alert_pct }}</label>
+      <label class="text-sm flex items-center gap-2">{{ form.optimize_enabled }} {{ form.optimize_enabled.label }}</label>
+      <label class="text-sm">{{ form.optimize_weekday.label }}{{ form.optimize_weekday }}</label>
+      <label class="text-sm">{{ form.optimize_hour.label }}{{ form.optimize_hour }}</label>
+      <label class="text-sm">{{ form.optimize_min_free_mb.label }}{{ form.optimize_min_free_mb }}</label>
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
+  </form>
+</section>
 
+</div>
+<div id="otimizacao" :hidden="tab!==2" x-cloak>
   <section class="card">
     <div class="card-header flex items-center justify-between">
       <h2 class="font-semibold"><i class="bi bi-lightning-charge"></i> Otimização</h2>
@@ -100,41 +136,12 @@
       </table></div>
     </div>
   </section>
+
 </div>
+<div id="execucoes" :hidden="tab!==3" x-cloak>
+{% include "settings_app/_maintenance_runs.html" with heading="Execuções" %}
 
-<section class="card mb-6">
-  <div class="card-header"><h2 class="font-semibold"><i class="bi bi-calendar-check"></i> Agenda</h2></div>
-  <p class="px-5 pt-4 text-sm text-muted">As agendas de backup e otimização também abrangem toda a instalação. Ligar a agenda autoriza as próximas execuções nesse alcance.</p>
-  <form method="post" class="p-5" hx-boost="false">
-    {% csrf_token %}<input type="hidden" name="action" value="save">
-    <div class="grid grid-cols-1 lg:grid-cols-4 gap-4 mb-4">
-      <label class="text-sm flex items-center gap-2">{{ form.backup_enabled }} {{ form.backup_enabled.label }}</label>
-      <label class="text-sm">{{ form.backup_hour.label }}{{ form.backup_hour }}</label>
-      <label class="text-sm">{{ form.backup_keep.label }}{{ form.backup_keep }}</label>
-      <label class="text-sm">{{ form.disk_alert_pct.label }}{{ form.disk_alert_pct }}</label>
-      <label class="text-sm flex items-center gap-2">{{ form.optimize_enabled }} {{ form.optimize_enabled.label }}</label>
-      <label class="text-sm">{{ form.optimize_weekday.label }}{{ form.optimize_weekday }}</label>
-      <label class="text-sm">{{ form.optimize_hour.label }}{{ form.optimize_hour }}</label>
-      <label class="text-sm">{{ form.optimize_min_free_mb.label }}{{ form.optimize_min_free_mb }}</label>
-    </div>
-    <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
-    <a href="/settings/#retencao" class="btn btn-secondary btn-sm"><i class="bi bi-database"></i> Retenção</a>
-  </form>
-</section>
-
-<section class="card">
-  <div class="card-header"><h2 class="font-semibold"><i class="bi bi-clock-history"></i> Execuções</h2></div>
-  <div class="p-4">
-    <div class="ik-table-scroll"><table class="data-table w-full text-sm">
-      <thead><tr><th>Quando</th><th>O quê</th><th>Origem</th><th>Resultado</th><th></th></tr></thead>
-      <tbody>
-      {% for r in history %}
-        <tr><td>{{ r.when|default:"—" }}</td><td>{% if r.kind == 'backup' %}Backup{% else %}Otimização{% endif %}</td>
-          <td>{% if r.reason == 'agenda' %}agenda{% else %}manual{% endif %}</td>
-          <td><span style="display:inline-block;padding:.05rem .5rem;border-radius:999px;font-size:.7rem;font-weight:700;color:#fff;background:{% if r.status == 'ok' %}#5f8c4e{% elif r.status == 'failed' %}#b04a3a{% elif r.status == 'running' %}var(--ik-sea){% else %}#7a7264{% endif %};">{{ r.label }}</span></td><td>{{ r.detail }}</td></tr>
-      {% empty %}<tr><td colspan="5" class="text-muted">Nenhuma</td></tr>{% endfor %}
-      </tbody>
-    </table></div>
-  </div>
-</section>
+</div>
+</div>
+</div>
 {% endblock %}

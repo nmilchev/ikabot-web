@@ -32,11 +32,16 @@ class AccountView(LoginRequiredMixin, TemplateView):
         user = self.request.user
         profile = profile_for(user)
         tab = self.request.GET.get("tab", "profile")
-        if tab not in ("profile", "security", "preferences"):
+        if tab not in ("profile", "security", "preferences", "privacy"):
             tab = "profile"
         ctx.update({"account_profile": profile, "account_tab": tab, "email_verified": profile.email_is_verified(),
                     "email_ready": settings.EMAIL_READY, "organization": getattr(self.request, "organization", None),
                     "pending_email": EmailChallenge.objects.filter(user=user, used_at__isnull=True, expires_at__gt=timezone.now()).first()})
+        from .models import AccountProtection
+        from apps.settings_app.operations import policy
+        protection = AccountProtection.objects.filter(user=user).first()
+        ctx.update(otp_on=bool(protection and protection.encrypted_secret),
+                   erase_after=protection.erase_after if protection else None, grace_days=policy()["grace_days"])
         ctx["role_label"] = dict(Membership.ROLE_CHOICES).get(role_of(user, ctx["organization"]), "")
         ctx.setdefault("profile_form", ProfileForm(initial={"first_name": user.first_name, "last_name": user.last_name, "display_name": profile.display_name}))
         ctx.setdefault("email_form", EmailChangeForm(user))

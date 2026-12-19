@@ -23,6 +23,16 @@ RETENTION_DAYS = getattr(settings, "AUDIT_RETENTION_DAYS", 365)
 
 # action -> (category, what the screen says)
 ACTIONS = {
+    "privacy.export_requested": ("acesso", "Solicitou exportação de dados"),
+    "privacy.export_ready": ("acesso", "Gerou arquivo de dados"),
+    "privacy.requested": ("acesso", "Agendou exclusão da conta"),
+    "privacy.canceled": ("acesso", "Cancelou exclusão da conta"),
+    "privacy.blocked": ("acesso", "Exclusão impedida por responsabilidade administrativa"),
+    "privacy.erased": ("acesso", "Conta excluída após o prazo"),
+    "user.otp_enabled": ("acesso", "Ativou o segundo fator"),
+    "user.otp_disabled": ("acesso", "Desativou o segundo fator"),
+    "service.policy": ("config", "Alterou limites do serviço"),
+    "service.mail_test": ("config", "Testou o envio de e-mail"),
     "support.created": ("suporte", "Abriu chamado de suporte"),
     "support.replied": ("suporte", "Respondeu chamado de suporte"),
     "support.changed": ("suporte", "Atualizou chamado de suporte"),

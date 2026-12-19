@@ -12,6 +12,7 @@
   <p class="text-sm text-muted mt-1">Integrações externas e segurança do sistema</p>
 </div>
 
+{% include "settings_app/partials/service.html" %}
 {# N-116: saúde do sistema, carregada depois da página (os testes levam alguns segundos) #}
 <div class="card mb-6" id="saude" hx-get="{% url 'settings_app:health' %}" hx-trigger="load" hx-target="this" hx-swap="innerHTML" hx-push-url="false">
   <div class="card-header !px-5 !py-3">

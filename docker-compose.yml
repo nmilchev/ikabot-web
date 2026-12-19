@@ -136,6 +136,9 @@ services:
       EMAIL_HOST_USER: ${EMAIL_HOST_USER:-}
       EMAIL_HOST_PASSWORD: ${EMAIL_HOST_PASSWORD:-}
       EMAIL_FROM: ${EMAIL_FROM:-}
+      SERVICE_CYCLE: ${SERVICE_CYCLE:-true}
+      SERVICE_GATEWAY_HEALTH_URL: ${SERVICE_GATEWAY_HEALTH_URL:-http://gateway:8001/__ikabot/health}
+      SERVICE_TELEGRAM_CHAT_ID: ${SERVICE_TELEGRAM_CHAT_ID:-}
       SIGNUP_OPEN: ${SIGNUP_OPEN:-false}
       # agente da plataforma (N-131): o Host Docker cujo supervisor cria os agentes dos clientes
       PLATFORM_AGENT_HOST_ID: ${PLATFORM_AGENT_HOST_ID:-}
@@ -151,6 +154,7 @@ services:
     # N-187: os backups da página Manutenção (fora do alcance da web; BACKUP_DIR no .env muda a pasta da máquina)
     volumes:
       - ${BACKUP_DIR:-./backups}:/backups
+      - restore_report:/var/restore-report:ro
       # N-274: imagens enviadas pelos usuários (fundos dos cartões do Painel do Jogo); MEDIA_DIR no .env muda a pasta
       - ${MEDIA_DIR:-./media}:/app/media
     command: ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "4", "--worker-class", "gthread", "--threads", "8", "--access-logfile", "-", "--timeout", "120", "--max-requests", "1000", "--max-requests-jitter", "200", "--keep-alive", "0"]
@@ -377,7 +381,21 @@ services:
     profiles:
       - stats
 
+  restore-check:
+    image: mariadb:11
+    profiles: [restore-check]
+    restart: unless-stopped
+    network_mode: none
+    entrypoint: ["/bin/bash", "/restore-check.sh"]
+    mem_limit: 768m
+    cpus: 0.75
+    volumes:
+      - ./hub_v2/ops/restore-check.sh:/restore-check.sh:ro
+      - ${BACKUP_DIR:-./backups}:/backups:ro
+      - restore_report:/report
+
 volumes:
+  restore_report:
   mariadb_data:
   redis_data:
   npm_data:

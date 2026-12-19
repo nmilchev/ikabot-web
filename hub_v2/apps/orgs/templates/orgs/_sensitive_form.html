@@ -1,0 +1,19 @@
+<form method="post" action="{% url 'privacy-manage' %}" hx-boost="false" class="grid gap-3">
+  {% csrf_token %}
+  {% if operation == 'organization' %}<input type="hidden" name="organization" value="{{ organization.pk }}">{% endif %}
+  <input type="hidden" name="action" value="{{ operation }}">
+  <label class="text-sm">Senha atual
+    <input class="form-input w-full" type="password" autocomplete="current-password" name="password" required>
+  </label>
+  {% if otp_on or operation == 'organization' or operation == 'enable' %}
+    <label class="text-sm">Código do autenticador{% if operation == 'organization' %} (se ativado){% elif operation != 'enable' %} ou de recuperação{% endif %}
+      <input class="form-input w-full" name="otp" autocomplete="one-time-code" maxlength="32" {% if operation != 'organization' %}required{% endif %}>
+    </label>
+  {% endif %}
+  {% if operation == 'erase' %}
+    <label class="text-sm">Digite EXCLUIR para confirmar
+      <input class="form-input w-full" name="confirm" pattern="EXCLUIR" required autocomplete="off">
+    </label>
+  {% endif %}
+  <div><button type="submit" class="btn {% if operation == 'erase' %}btn-secondary{% else %}btn-primary{% endif %} btn-sm">{{ label }}</button></div>
+</form>

@@ -35,7 +35,7 @@ RUNS_KEY = "maintenance_runs"
 BACKUP_DIR = os.environ.get("BACKUP_DIR", "/backups")
 BACKUP_RE = re.compile(r"^ikabot_hub_(\d{8})_(\d{4})\.sql\.gz$")
 DEFAULT_CONFIG = {
-    "backup_enabled": False, "backup_hour": 4, "backup_keep": 3,
+    "backup_enabled": False, "backup_hour": 4, "backup_keep": 3, "backup_weeks": 0,
     "optimize_enabled": False, "optimize_weekday": 6, "optimize_hour": 5, "optimize_min_free_mb": 200,
     "disk_alert_pct": 85,
 }
@@ -74,6 +74,7 @@ def save_config(values: dict) -> dict:
     config["backup_hour"] = max(0, min(23, config["backup_hour"]))
     config["optimize_hour"] = max(0, min(23, config["optimize_hour"]))
     config["optimize_weekday"] = max(0, min(6, config["optimize_weekday"]))
+    config["backup_weeks"] = max(0, min(12, config["backup_weeks"]))
     config["backup_keep"] = max(1, min(30, config["backup_keep"]))
     config["optimize_min_free_mb"] = max(10, config["optimize_min_free_mb"])
     config["disk_alert_pct"] = max(50, min(99, config["disk_alert_pct"]))
@@ -245,6 +246,19 @@ def execute(kind: str, run_id: str) -> dict:
     return run
 
 
+def expired_copies(copies, recent, weeks):
+    """Newest first. Preserve the newest sample of each prior ISO week as well."""
+    keep = {row["name"] for row in copies[:recent]}
+    if weeks and copies:
+        seen = {copies[0]["at"].isocalendar()[:2]}
+        for row in copies:
+            week = row["at"].isocalendar()[:2]
+            if week not in seen and len(seen) <= weeks:
+                seen.add(week)
+                keep.add(row["name"])
+    return [row for row in copies if row["name"] not in keep]
+
+
 def _backup() -> tuple[str, int, str]:
     config = get_config()
     db = settings.DATABASES["default"]
@@ -280,7 +294,7 @@ def _backup() -> tuple[str, int, str]:
             os.remove(partial)
     size = os.path.getsize(final)
     removed = []
-    for old in backups()[config["backup_keep"]:]:
+    for old in expired_copies(backups(), config["backup_keep"], config["backup_weeks"]):
         os.remove(os.path.join(BACKUP_DIR, old["name"]))
         removed.append(old["name"])
     detail = f"{name}: {size // 1024 ** 2} MB em {round((time.time() - started) / 60, 1)} min"

@@ -246,8 +246,6 @@ def stats_send(request):
 
 # --- Open sign-up (N-125) ----------------------------------------------------------------------
 
-SIGNUPS_PER_HOUR = 3
-
 
 class SignupView(View):
     """POST /<lang>/cadastro|signup/enviar/ — an inactive account and the confirmation e-mail."""
@@ -296,16 +294,13 @@ class SignupView(View):
             errors.append(t["error_terms"])
         ip = client_ip(request)
         key = f"site:signup:{ip or 'none'}"
-        if not errors and cache.get(key, 0) >= SIGNUPS_PER_HOUR:
+        from apps.settings_app.operations import policy
+        from apps.users.protection import limit
+        if not errors and limit(key, policy()["signup_limit"], 3600):
             errors.append(t["error_rate"])
         if errors:
             ctx = _context(request, lang, "signup", t=t, errors=errors, form=form)
             return render(request, "website/signup.html", ctx, status=400)
-        cache.add(key, 0, timeout=3600)
-        try:
-            cache.incr(key)
-        except ValueError:
-            cache.set(key, 1, timeout=3600)
         from django.db import IntegrityError
         try:
             user = register(email=form["email"][:254], username=form["username"], password=password,

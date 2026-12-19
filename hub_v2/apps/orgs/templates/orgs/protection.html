@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Segundo fator{% endblock %}
+{% block content %}
+{% include "orgs/_org_style.html" %}
+<section class="org-panel" style="max-width:580px;margin:auto">
+  {% if codes %}
+    <h3><i class="bi bi-shield-check"></i>Verificação ativada</h3>
+    <p class="text-sm">Guarde estes códigos agora. Cada um substitui o autenticador uma vez. Eles não serão exibidos novamente.</p>
+    <div class="grid grid-cols-2 gap-3 mt-4 mb-4">{% for code in codes %}<code>{{ code }}</code>{% endfor %}</div>
+  {% else %}
+    <h3><i class="bi bi-shield-lock"></i>Configurar o autenticador</h3>
+    <p class="text-sm">No aplicativo, adicione uma chave manual com base em tempo (TOTP), seis dígitos e intervalo de 30 segundos. Identifique como IkaHub · {{ user.username }}.</p>
+    <div class="card p-4 mt-3 mb-4"><code style="overflow-wrap:anywhere">{{ secret }}</code></div>
+    <p class="text-sm text-muted mb-4">A chave é privada. Confirme em até dez minutos.</p>
+    {% if invalid %}<p role="alert">Código incorreto. Confira o relógio do dispositivo.</p>{% endif %}
+    {% include 'orgs/_sensitive_form.html' with operation="enable" label="Confirmar e ativar" %}
+  {% endif %}
+  <a href="/conta/?tab=security" hx-boost="false" class="btn btn-secondary mt-4">Voltar à segurança</a>
+</section>
+{% endblock %}

@@ -102,6 +102,7 @@ def create_webhook(*, url: str, token: str, email: str) -> str:
         "name": "IkaHub", "url": url, "email": email, "enabled": True, "interrupted": False,
         "apiVersion": 3, "authToken": token, "sendType": "SEQUENTIALLY",
         "events": [
+            "PAYMENT_CREDIT_CARD_CAPTURE_REFUSED", "PAYMENT_REPROVED_BY_RISK_ANALYSIS",
             "PAYMENT_CREATED", "PAYMENT_CONFIRMED", "PAYMENT_RECEIVED", "PAYMENT_OVERDUE", "PAYMENT_REFUNDED",
             "PAYMENT_DELETED", "SUBSCRIPTION_CREATED", "SUBSCRIPTION_UPDATED", "SUBSCRIPTION_INACTIVATED",
             "SUBSCRIPTION_DELETED",

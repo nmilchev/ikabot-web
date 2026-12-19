@@ -1,0 +1,21 @@
+<div class="account-grid">
+  <section class="account-panel">
+    <h2><i class="bi bi-file-earmark-zip"></i>Baixar meus dados</h2>
+    <p class="account-muted mb-4">Baixe seu perfil, preferências, vínculos, termos, sessões e histórico de notificações em arquivos JSON. Guarde o ZIP em local privado.</p>
+    {% include 'orgs/_sensitive_form.html' with operation="personal" label="Baixar meus dados" %}
+  </section>
+  <section class="account-panel">
+    <h2><i class="bi bi-person-dash"></i>Encerrar minha conta</h2>
+    {% if erase_after %}
+      <p class="account-notice mb-4">Exclusão agendada para {{ erase_after|date:"d/m/Y H:i" }}. Cancele antes desse horário para manter sua conta.</p>
+      {% include 'orgs/_sensitive_form.html' with operation="cancel" label="Cancelar exclusão" %}
+    {% else %}
+      <p class="account-muted mb-4">Você terá {{ grace_days }} dias para cancelar aqui. Depois, seu login, perfil e vínculos serão apagados. Dados da organização, registros de auditoria, controles de teste e cópias em retenção permanecem.</p>
+      <details>
+        <summary class="cursor-pointer mb-3 font-semibold">Solicitar exclusão</summary>
+        <p class="text-sm mb-3">Se for o único dono ativo, transfira a responsabilidade primeiro.</p>
+        {% include 'orgs/_sensitive_form.html' with operation="erase" label="Agendar exclusão" %}
+      </details>
+    {% endif %}
+  </section>
+</div>

@@ -126,6 +126,8 @@ class SettingsPageView(LoginRequiredMixin, TemplateView):
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
 
+        from .operations import diagnostics
+        ctx.update(diagnostics())
         ws_key = _get_encrypted_setting("webshare_api_key", "")
         ctx["webshare_form"] = WebshareSettingsForm()
         ctx["webshare_configured"] = bool(ws_key)

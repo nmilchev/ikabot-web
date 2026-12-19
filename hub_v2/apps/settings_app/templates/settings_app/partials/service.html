@@ -1,0 +1,29 @@
+<details class="card p-5 mb-5" id="servico" x-data x-init="if(location.hash === '#servico') $el.open=true">
+  <summary class="font-semibold cursor-pointer"><i class="bi bi-shield-check"></i> Cadastro, acesso e operação</summary>
+  <form class="mt-4" method="post" action="{% url 'service-policy' %}" hx-boost="false">
+    {% csrf_token %}
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      {% for field in service_form %}<label class="text-sm">{{ field.label }}{{ field }}</label>{% endfor %}
+    </div>
+    <p class="text-sm text-muted mt-3 mb-3">O limite de cadastro vale para formulários públicos válidos. O teste é controlado por e-mail e pelo cliente Asaas quando identificado.</p>
+    <button class="btn btn-primary btn-sm">Salvar regras</button>
+  </form>
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4 mt-4">
+    <section class="card p-4">
+      <h3 class="font-semibold"><i class="bi bi-envelope"></i> Mensagens transacionais</h3>
+      <p class="text-sm mt-3 mb-3">SMTP {% if smtp_ready %}configurado{% else %}pendente{% endif %} · {{ mail_pending }} sem envio · {{ mail_failed }} com tentativas esgotadas</p>
+      <form method="post" action="{% url 'service-policy' %}" hx-boost="false">{% csrf_token %}
+        <button class="btn btn-secondary btn-sm" name="action" value="mail">Enviar teste para meu e-mail</button>
+      </form>
+    </section>
+    <section class="card p-4">
+      <h3 class="font-semibold"><i class="bi bi-activity"></i> Monitoramento</h3>
+      <p class="text-sm text-muted mt-2">Rotina {% if worker_ready %}ativa{% else %}sem sinal{% endif %} · Telegram {% if alerts_ready %}com destino{% else %}sem destino{% endif %}</p>
+      {% for name, result in monitor_results.items %}
+        <p class="text-sm mt-2">{{ name }} · {% if result.ok %}Disponível{% else %}Falha{% endif %} · {{ result.at|date:"d/m H:i" }}</p>
+      {% empty %}<p class="text-sm">Aguardando a primeira verificação.</p>{% endfor %}
+      {% if not gateway_probe %}<p class="text-sm">Gateway sem URL configurada.</p>{% endif %}
+      <p class="text-sm mt-2">Restauração mensal · {{ restore_report|default:"sem teste registrado" }}</p>
+    </section>
+  </div>
+</details>

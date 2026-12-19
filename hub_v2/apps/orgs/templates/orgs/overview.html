@@ -71,4 +71,11 @@
     </div>
   </div>
 </div>
+{% if is_owner %}
+<details class="org-panel mt-4">
+  <summary class="font-semibold cursor-pointer"><i class="bi bi-file-earmark-zip"></i> Exportar dados de {{ organization.name }}</summary>
+  <p class="text-sm text-muted mt-3 mb-3">Arquivo ZIP com cadastros de lobbies, personagens, cidades, nós, catálogo de presets, perfis e histórico de jobs. Sem senhas, tokens ou parâmetros privados.</p>
+  {% include 'orgs/_sensitive_form.html' with operation="organization" label="Baixar ZIP da organização" %}
+</details>
+{% endif %}
 {% endblock %}

@@ -104,6 +104,8 @@ GLOBAL_MODELS = {
     # drafts/history are restricted by platform.incidents capabilities, never tenant data.
     "service_status.Incident", "service_status.Update",
     # Personal account data is authorized by user identity, never by organization or staff status.
+    # Personal credentials by user id, deduplication by hash, platform outbox by owner and org.
+    "users.AccountProtection", "users.TrialIdentity", "users.ServiceMail",
     "users.UserProfile", "users.UserSession", "users.EmailChallenge",
     "game.CardImage",                  # N-274: a user's own card images, always filtered by that user
     "notifications.Notification", "notifications.NotificationPreference",   # N-235: a person's own notices, by that user

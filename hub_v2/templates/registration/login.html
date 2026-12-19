@@ -31,7 +31,7 @@
       {% if form.errors %}
       <div class="mb-4 p-3 rounded-lg text-sm" style="background: #fde8e5; border: 1px solid #e8b4af; color: #8c3028;">
         <i class="bi bi-exclamation-circle"></i>
-        Usuário/e-mail ou senha inválidos.
+        {% if form.non_field_errors %}{{ form.non_field_errors.0 }}{% else %}Confira os dados informados.{% endif %}
       </div>
       {% endif %}
 
@@ -51,6 +51,9 @@
                  class="form-input w-full" placeholder="••••••••">
         </div>
 
+        <label for="id_otp" class="block text-sm font-semibold mb-2">Segundo fator <small>· se ativado</small></label>
+        <input name="otp" id="id_otp" type="text" autocomplete="one-time-code" maxlength="32"
+               class="form-input w-full mb-4" placeholder="Código do aplicativo ou de recuperação">
         <button type="submit" class="btn btn-primary w-full">
           <i class="bi bi-box-arrow-in-right"></i> Entrar
         </button>

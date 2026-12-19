@@ -169,7 +169,9 @@ def _find(obj: dict) -> BillingAccount | None:
             return found
     customer = obj.get("customer")
     if customer:
-        return BillingAccount.objects.filter(customer_id=customer).first()
+        matches = list(BillingAccount.objects.filter(customer_id=customer)[:2])
+        if len(matches) == 1:
+            return matches[0]
     return None
 
 
@@ -194,6 +196,8 @@ def handle_event(payload: dict) -> str:
         record.organization_id = account.organization_id
         record.save(update_fields=["organization"])
         result = _apply(account, event, obj)
+        from .service_mail import payment
+        payment(account, event, obj)
     logger.info("Asaas %s for organization %s: %s", event, account.organization_id, result)
     return result
 

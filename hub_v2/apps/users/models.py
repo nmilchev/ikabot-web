@@ -50,3 +50,29 @@ class EmailChallenge(UUIDTimestampModel):
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True, blank=True)
     delivery = models.CharField(max_length=10, default="pending", choices=[("pending", "Enviando"), ("sent", "Enviado"), ("failed", "Falhou")])
+
+
+class AccountProtection(models.Model):
+    user = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    encrypted_secret = models.TextField(blank=True)
+    last_step = models.BigIntegerField(default=-1)
+    recovery = models.JSONField(default=list)
+    erase_after = models.DateTimeField(null=True, db_index=True)
+
+
+class TrialIdentity(models.Model):
+    # Survives account closure. No raw e-mail or payment identifier.
+    fingerprint = models.CharField(max_length=64, primary_key=True)
+    organization_key = models.CharField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class ServiceMail(models.Model):
+    dedup_key = models.CharField(max_length=64, primary_key=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    organization = models.ForeignKey("orgs.Organization", on_delete=models.CASCADE)
+    subject = models.CharField(max_length=150)
+    body = models.TextField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    due_at = models.DateTimeField(db_index=True, null=True)
+    sent_at = models.DateTimeField(null=True)

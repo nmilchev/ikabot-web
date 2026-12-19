@@ -73,5 +73,9 @@ else
     echo "Skipping admin bootstrap (ADMIN_CREATE=false)"
 fi
 
+if [ "${SERVICE_CYCLE:-true}" = "true" ] && [ "$1" = "gunicorn" ]; then
+    python manage.py service_cycle --loop &
+fi
+
 echo "=== Starting server ==="
 exec "$@"

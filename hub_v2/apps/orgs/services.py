@@ -134,7 +134,7 @@ def accept_invite(invite, *, username: str, password: str, ip=None, user_agent: 
             organization = invite.organization                # N-126: joins the organization that invited
             Membership.objects.create(organization=organization, user=user, role=invite.role)
         else:
-            organization = own_organization(user, invite.organization_name)
+            organization = own_organization(user, invite.organization_name, ip=ip)
         TermsAcceptance.objects.create(user=user, version=TERMS_VERSION, ip=ip, user_agent=(user_agent or "")[:200])
         invite.used_at = timezone.now()
         invite.used_by = user
@@ -143,7 +143,7 @@ def accept_invite(invite, *, username: str, password: str, ip=None, user_agent: 
     return user, organization
 
 
-def own_organization(user, name: str):
+def own_organization(user, name: str, ip=None):
     """A new organization owned by this person (invitation or open sign-up)."""
     import secrets
 
@@ -158,6 +158,10 @@ def own_organization(user, name: str):
         slug = f"{base}-{secrets.token_hex(3)}"
     organization = Organization.objects.create(name=name, slug=slug)
     Membership.objects.create(organization=organization, user=user, role=Membership.OWNER)
+    from apps.billing.service_mail import check_trial
+    if ip is None:                               # the sign-up's address, kept with the accepted terms
+        ip = user.terms_acceptances.order_by("-accepted_at").values_list("ip", flat=True).first()
+    check_trial(organization, user.email, ip)
     return organization
 
 

@@ -39,6 +39,7 @@ tmp/
 /docs/*
 # the install guide is published with the project (N-107)
 !/docs/proxy.md
+!/docs/N-121-operacao.md
 /hub/
 /ikabotapi/
 /shared/

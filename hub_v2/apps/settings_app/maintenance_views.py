@@ -32,6 +32,7 @@ def _shown(run):
 class MaintenanceForm(forms.Form):
     backup_enabled = forms.BooleanField(required=False, label="Backup diário ligado")
     backup_hour = forms.IntegerField(min_value=0, max_value=23, label="Hora do backup")
+    backup_weeks = forms.IntegerField(required=False, min_value=0, max_value=12, label="Semanas anteriores (0 a 12)")
     backup_keep = forms.IntegerField(min_value=1, max_value=30, label="Backups guardados")
     optimize_enabled = forms.BooleanField(required=False, label="Otimização semanal ligada")
     optimize_weekday = forms.TypedChoiceField(choices=WEEKDAYS, coerce=int, label="Dia da otimização")
@@ -48,6 +49,7 @@ class MaintenanceForm(forms.Form):
 
 class MaintenanceView(StaffOnly, View):
     def get(self, request):
+        from .operations import restore_report
         config = maintenance.get_config()
         disk = maintenance.disk()
         database = maintenance.database()
@@ -55,6 +57,7 @@ class MaintenanceView(StaffOnly, View):
         partials = maintenance.partial_backups()
         history = [_shown(r) for r in list(reversed(maintenance.runs()))[:12]]
         return render(request, "settings_app/maintenance.html", {
+            "restore_report": restore_report(),
             "form": MaintenanceForm(initial=config), "config": config, "disk": disk,
             "disk_alert": bool(disk and disk["pct"] >= config["disk_alert_pct"]),
             "database": database, "tables": database["tables"][:8], "backups": files,
@@ -73,7 +76,7 @@ class MaintenanceView(StaffOnly, View):
         if action == "save":
             form = MaintenanceForm(request.POST)
             if form.is_valid():
-                maintenance.save_config(form.cleaned_data)
+                maintenance.save_config({k: v for k, v in form.cleaned_data.items() if v is not None})
                 messages.success(request, "Manutenção salva.")
             else:
                 messages.error(request, "Confira os valores: " + "; ".join(f"{k}: {', '.join(v)}" for k, v in form.errors.items()))
