@@ -10,17 +10,35 @@
 {% endblock %}
 
 {% block content %}
-<div style="max-width: 640px; background: var(--ik-paper); border: 1px solid var(--ik-line); border-radius: 14px;
-            box-shadow: 0 6px 18px rgba(60,45,20,.08); padding: 1.1rem 1.2rem;">
-  <div class="flex items-center gap-3">
-    <span style="width: 42px; height: 42px; border-radius: 12px; display: flex; align-items: center; justify-content: center;
-                 font-size: 1.2rem; background: {{ row.soft }}; color: {{ row.color }};"><i class="bi {{ row.icon }}"></i></span>
+<style>
+  .nd { max-width: 720px; background: var(--ik-paper); border: 1px solid var(--ik-line); border-radius: 18px;
+        box-shadow: 0 8px 22px rgba(60,45,20,.09); overflow: hidden; }
+  .nd-top { display: flex; align-items: center; gap: 14px; padding: 18px 20px;
+            background: radial-gradient(520px 180px at 0 0, var(--nd-soft), transparent 70%), linear-gradient(#fffcf5, #f8f3e8);
+            border-bottom: 1px solid var(--ik-line); }
+  .nd-ico { width: 52px; height: 52px; border-radius: 15px; display: flex; align-items: center; justify-content: center; font-size: 1.45rem;
+            background: #fff; color: var(--nd-c); box-shadow: inset 0 0 0 1px var(--nd-soft), 0 4px 10px rgba(60,45,20,.08); flex-shrink: 0; }
+  .nd-title { font: 700 1.25rem Rajdhani, sans-serif; color: var(--ik-ink); line-height: 1.15; }
+  .nd-meta { display: flex; align-items: center; gap: 8px; margin-top: 5px; font-size: .74rem; color: var(--ik-muted); }
+  .nd-chip { font-weight: 700; font-size: .68rem; letter-spacing: .04em; text-transform: uppercase; color: var(--nd-c);
+             background: var(--nd-soft); border-radius: 999px; padding: 1px 8px; }
+  .nd-body { padding: 18px 20px 6px; font-size: .92rem; line-height: 1.6; color: var(--ik-ink); }
+  .nd-foot { display: flex; gap: 8px; padding: 12px 20px 18px; }
+</style>
+<div class="nd" style="--nd-c: {{ row.color }}; --nd-soft: {{ row.soft }};">
+  <div class="nd-top">
+    <span class="nd-ico"><i class="bi {{ row.icon }}"></i></span>
     <div class="min-w-0">
-      <div class="text-base font-bold text-ink {% if row.n.category == 'suporte' %}ik-pv{% endif %}" style="font-family: 'Rajdhani', sans-serif;">{{ row.n.title }}{% if row.n.count > 1 %} <span class="ik-bell-n">{{ row.n.count }}×</span>{% endif %}</div>
-      <div class="text-xs text-muted"><span class="ik-chip" style="background: {{ row.soft }}; color: {{ row.color }};">{{ row.category_label }}</span> {{ row.n.created_at|date:"d/m/Y H:i" }}</div>
+      <div class="nd-title {% if row.n.category == 'suporte' %}ik-pv{% endif %}">{{ row.n.title }}{% if row.n.count > 1 %} <span class="ik-bell-n">{{ row.n.count }}×</span>{% endif %}</div>
+      <div class="nd-meta"><span class="nd-chip">{{ row.category_label }}</span><span>{{ row.n.created_at|date:"d/m/Y H:i" }}</span></div>
     </div>
   </div>
-  {% if row.n.body %}<p class="text-sm text-ink mt-3" style="line-height: 1.55;">{{ row.n.body }}</p>{% endif %}
-  <div class="mt-4"><a href="{% url 'notifications:center' %}" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-left"></i> Voltar aos avisos</a></div>
+  <div class="nd-body">{% if row.n.body %}{{ row.n.body }}{% else %}<span class="text-muted">Sem mais detalhes.</span>{% endif %}</div>
+  <div class="nd-foot">
+    <a href="{% url 'notifications:center' %}" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-left"></i> Voltar aos avisos</a>
+    <form method="post" action="{% url 'notifications:archive' row.n.pk %}">{% csrf_token %}
+      <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-archive"></i> Arquivar</button>
+    </form>
+  </div>
 </div>
 {% endblock %}
