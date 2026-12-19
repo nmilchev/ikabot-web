@@ -1,0 +1,82 @@
+"""Compact map index, with city details fetched only for visible rows."""
+import re
+
+from django.core.cache import cache
+from django.db.models import Count, Q
+from django.utils import timezone
+
+from apps.accounts.models import GameAccount
+from apps.game.models import AccountSnapshot
+from apps.jobs.services.eligibility import enabled_game_accounts
+from apps.worldintel.models import WorldDumpCity, WorldDumpIsland
+
+
+def presence(dump, selected):
+    if not dump.game_account_id:
+        return set(), set()
+    accounts = GameAccount.objects.filter(
+        enabled_game_accounts(), account__organization_id=dump.account.organization_id,
+        server_id=dump.game_account.server_id,
+    )
+    if selected:
+        accounts = accounts.filter(pk=selected.pk)
+    own = set()
+    for cities in AccountSnapshot.objects.filter(game_account__in=accounts).values_list("cities", flat=True):
+        own.update(str(c["id"]) for c in cities or [] if isinstance(c, dict) and c.get("id"))
+    tags = set(WorldDumpCity.objects.filter(
+        dump=dump, type="city", game_city_id__in=own,
+    ).exclude(ally_tag="").order_by().values_list("ally_tag", flat=True).distinct())
+    return own, tags
+
+
+def index(dump, selected):
+    # A replacement updates the dump inside the same transaction as the city rows.
+    revision = dump.updated_at.isoformat()
+    key = f"atlas:2:{dump.pk}:{revision}"
+    rows = cache.get(key)
+    if rows is None:
+        free = dict(WorldDumpCity.objects.filter(
+            dump=dump, type="buildplace",
+        ).order_by().values("island_id").annotate(total=Count("pk")).values_list("island_id", "total"))
+        rows = [
+            [pk, sid, x, y, name, kind, level, wood, god, gl, int(helios), free.get(pk, 0),
+             timezone.localtime(at).strftime("%Y-%m-%d %H:%M") if at else ""]
+            for pk, sid, x, y, name, kind, level, wood, god, gl, helios, at in
+            WorldDumpIsland.objects.filter(dump=dump).order_by().values_list(
+                "pk", "island_id", "x", "y", "name", "resource_type", "resource_level",
+                "wood_level", "miracle_type", "miracle_level", "helios_built", "refreshed_at",
+            )
+        ]
+        cache.set(key, rows, 600)
+    own, tags = presence(dump, selected)
+    mine, allies = set(), set()
+    if own:
+        nearby = WorldDumpCity.objects.filter(dump=dump, type="city").filter(
+            Q(game_city_id__in=own) | Q(ally_tag__in=tags)
+        )
+        for island, city in nearby.order_by().values_list("island_id", "game_city_id"):
+            (mine if city in own else allies).add(island)
+    return {"revision": revision, "rows": rows, "mine": sorted(mine), "allies": sorted(allies),
+            "own": sorted(own), "tags": sorted(tags)}
+
+
+def city_rows(dump, ids):
+    cities = WorldDumpCity.objects.filter(
+        dump=dump, island_id__in=ids, type="city",
+    ).order_by("island_id", "position")
+    return list(cities.values_list("island_id", "game_city_id", "name", "level", "owner_name", "ally_tag"))
+
+
+def find(dump, text):
+    text = text.strip()[:128]
+    islands = WorldDumpIsland.objects.filter(dump=dump)
+    coords = re.fullmatch(r"\[?\s*(\d{1,3})\s*:\s*(\d{1,3})\s*\]?", text)
+    if coords:
+        islands = islands.filter(x=int(coords[1]), y=int(coords[2]))
+    elif text:
+        owners = WorldDumpCity.objects.filter(dump=dump, type="city").filter(
+            Q(name__icontains=text) | Q(owner_name__icontains=text) | Q(ally_tag__icontains=text)
+        ).order_by().values("island_id")
+        islands = islands.filter(Q(name__icontains=text) | Q(miracle_name__icontains=text) | Q(pk__in=owners))
+    return list(islands.order_by().values_list("pk", flat=True))
+

@@ -61,11 +61,11 @@ class PlayerMarkTests(TestCase):
         self._mark("Solto", kind="pirate_target")
         r = self.client.get("/api/agent/worldintel/spy-targets/", {"missions": "5", "limit": "50",
                             "game_account_id": str(self.ga.pk), "only_inactive": "1"},
-                            HTTP_X_AGENT_TOKEN="test-agent-token", HTTP_X_AGENT_NODE_ID=str(self.node.pk))
+                            HTTP_X_AGENT_TOKEN=self.node.new_agent_token, HTTP_X_AGENT_NODE_ID=str(self.node.pk))
         ids = [t["game_city_id"] for t in r.json()["targets"]]
         self.assertEqual(ids, ["s1"])
         marks = self.client.get("/api/agent/worldintel/player-marks/", {"game_account_id": str(self.ga.pk)},
-                                HTTP_X_AGENT_TOKEN="test-agent-token", HTTP_X_AGENT_NODE_ID=str(self.node.pk)).json()
+                                HTTP_X_AGENT_TOKEN=self.node.new_agent_token, HTTP_X_AGENT_NODE_ID=str(self.node.pk)).json()
         self.assertEqual(marks, {"multi": ["Apoio"], "pirate_target": ["Solto"]})
 
     def test_the_targets_page_and_the_player_card(self):

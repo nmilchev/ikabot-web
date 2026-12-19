@@ -2,6 +2,7 @@ import importlib.util
 import sys
 import types
 import unittest
+from unittest.mock import Mock, patch
 from pathlib import Path
 
 
@@ -61,8 +62,11 @@ def _load_monitoring_module():
     services_pkg.resource_transport = resource_transport
     services_pkg.wine_tavern = wine_tavern
 
+    session_service = types.ModuleType("sessions.game_session_service")
+    session_service.LoginCooldownActive = type("LoginCooldownActive", (Exception,), {})
     sys.modules.update(
         {
+            "sessions.game_session_service": session_service,
             "core": core_pkg,
             "core.runner_registry": runner_registry,
             "game_client": game_client_pkg,
@@ -114,6 +118,26 @@ class _ClientStub:
 
 
 class IslandMonitorRunnerTests(unittest.TestCase):
+    @patch("time.sleep", return_value=None)
+    def test_sync_retries_failure_and_updates_owner_before_alert(self, _sleep):
+        runner = IslandMonitorRunner()
+        runner.hub = Mock()
+        runner.hub.refresh_island.side_effect = [{}, {"ok": True}, {"ok": True}]
+        city = {"type": "city", "owner_name": "Antigo", "name": "Cidade", "id": "1"}
+        island = {"island_id": "4480", "x": 89, "y": 85, "cities": [city]}
+        runner.resolve_credentials = Mock(return_value={"server": "s78-br"})
+        runner.get_or_login_game_client = Mock(return_value=_ClientStub({"4480": island}))
+        runner.save_game_client = runner.log = Mock()
+        job = {"job_id": "j", "account_id": "a", "game_account_id": "g",
+               "inputs": {"extra_island_ids": ["4480"], "notify_change": True}}
+        for expected in (1, 2, 2):
+            job["inputs"] = runner.execute(job).reschedule_inputs
+            self.assertEqual(runner.hub.refresh_island.call_count, expected)
+        city["owner_name"] = "Novo"
+        runner.execute(job)
+        self.assertEqual([call[0] for call in runner.hub.method_calls[-2:]],
+                         ["refresh_island", "send_notification"])
+
     def test_fetch_island_with_retry_retries_until_data_exists(self):
         runner = IslandMonitorRunner()
         runner.hub = _HubStub()
@@ -133,6 +157,8 @@ class IslandMonitorRunnerTests(unittest.TestCase):
     def test_execute_marks_partial_and_preserves_failed_island_state(self):
         runner = IslandMonitorRunner()
         runner.hub = _HubStub()
+        uploads = []
+        runner.hub.refresh_island = lambda ga, island: uploads.append((ga, island["island_id"])) or {"ok": True}
         runner.resolve_credentials = lambda *_args, **_kwargs: {"server": "s78-br"}
         runner.get_or_login_game_client = lambda *_args, **_kwargs: _ClientStub(
             {
@@ -181,6 +207,8 @@ class IslandMonitorRunnerTests(unittest.TestCase):
         )
 
         self.assertTrue(result.success)
+        self.assertEqual(uploads, [("g1", "4480")])
+        self.assertEqual(list(result.reschedule_inputs["island_synced"]), ["4480"])
         self.assertTrue(result.data["partial"])
         self.assertEqual(result.data["islands_failed"], ["4475"])
         self.assertEqual(result.reschedule_seconds, 300)

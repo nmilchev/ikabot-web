@@ -74,12 +74,12 @@ def current_campaign_root(game_account=None):
     return Job.objects.filter(pk=root_id).first() or job
 
 
-def map_summary(dump, root=None) -> dict:
-    key = f"world_map:{dump.pk}:{root.pk if root else '-'}"
+def map_summary(dump, root=None, *, history=True) -> dict:
+    key = f"world_map:{int(history)}:{dump.pk}:{dump.updated_at.timestamp()}:{root.pk if root else '-'}"
     summary = cache.get(key)
     if summary is None:
-        summary = build_summary(dump, root)
-        cache.set(key, summary, CACHE_SECONDS)
+        summary = build_summary(dump, root, history=history)
+        cache.set(key, summary, CACHE_SECONDS if history else 60)
     return summary
 
 
@@ -93,15 +93,27 @@ def _safehouses(root) -> tuple[list, dict]:
     inputs = _inputs(newest)
     sources = {e.split(":")[-1].strip() for e in str(inputs.get("city_ids") or "").split(",") if e.strip()}
     houses = Counter()
-    for cities in AccountSnapshot.objects.values_list("cities", flat=True):
+    snapshots = AccountSnapshot.objects.all()
+    if root.game_account_id:
+        snapshots = snapshots.filter(game_account__server_id=root.game_account.server_id)
+    for cities in snapshots.values_list("cities", flat=True):
         for city in cities or []:
             if str(city.get("id")) in sources and city.get("x") is not None and city.get("y") is not None:
                 houses[(int(city["x"]), int(city["y"]))] += 1
     return [[x, y, n] for (x, y), n in sorted(houses.items())], inputs
 
 
-def build_summary(dump, root=None) -> dict:
+def _reports(dump):
     from apps.espionage.models import SpyReport
+
+    reports = SpyReport.objects.filter(mission_id=STOCK)
+    if dump.game_account_id:
+        reports = reports.filter(game_account__server_id=dump.game_account.server_id,
+                                 game_account__account__organization_id=dump.account.organization_id)
+    return reports
+
+
+def build_summary(dump, root=None, *, history=True) -> dict:
     from apps.espionage.services.validity import stock_total
     from apps.jobs.models import Job
     from apps.worldintel.models import WorldDumpCity, WorldDumpIsland, WorldDumpPlayer
@@ -115,7 +127,7 @@ def build_summary(dump, root=None) -> dict:
             WorldDumpIsland.objects.filter(dump=dump)
             .values_list("island_id", "x", "y", "resource_type", "miracle_type", "city_count", "helios_built")):
         islands[island_id] = {"id": island_id, "x": x, "y": y, "res": res, "mir": miracle, "cities": cities,
-                              "helios": helios, "t": 0, "v": 0, "e": 0, "n": 0, "r": 0, "rich": 0, "reads": []}
+                              "helios": helios, "t": 0, "v": 0, "e": 0, "n": 0, "r": 0, "rich": 0, "reads": [], "stock": 0}
     # the campaign's targets: the inactive cities its score limits let through (as the targets endpoint does)
     limits = _inputs(root) if root is not None else {}
     max_total = int(limits.get("max_total_score") or 0)
@@ -136,8 +148,8 @@ def build_summary(dump, root=None) -> dict:
 
     # the newest successful stock reading of each target, from any job
     last = {}
-    for city_id, expires_at, data in (SpyReport.objects.filter(mission_id=STOCK, target_city_id__in=list(target_island))
-                                      .filter(_success_q()).order_by("created_at")
+    for city_id, expires_at, data in (_reports(dump).filter(target_city_id__in=list(target_island))
+                                      .filter(_success_q()).order_by("created_at", "pk")
                                       .values_list("target_city_id", "expires_at", "data_json")):
         last[city_id] = (expires_at, stock_total(data))
 
@@ -148,8 +160,6 @@ def build_summary(dump, root=None) -> dict:
     days = []
     rereads = []
     if root is not None:
-        houses, round_inputs = _safehouses(root)
-        root_inputs = _inputs(root)
         for inputs_json in (Job.objects.filter(root_job_id=root.pk, action_code=SPY, status__in=ACTIVE)
                             .values_list("inputs_json", flat=True)):
             try:
@@ -158,13 +168,16 @@ def build_summary(dump, root=None) -> dict:
                 target = ""
             if target:
                 running.add(target)
+    if root is not None and history:
+        houses, round_inputs = _safehouses(root)
+        root_inputs = _inputs(root)
         start = timezone.localtime(root.created_at).date()
         today = timezone.localtime(now).date()
         days = [(start + timedelta(days=i)).strftime("%d/%m") for i in range((today - start).days + 1)]
         rereads = [dict.fromkeys(("new",) + REASONS, 0) for _ in days]
         prev = {}
         # a report whose job was deleted loses the link to the campaign (SET_NULL): it still counts
-        campaign_reports = (SpyReport.objects.filter(mission_id=STOCK, created_at__gte=root.created_at)
+        campaign_reports = (_reports(dump).filter(created_at__gte=root.created_at)
                             .filter(Q(created_by_job__root_job_id=root.pk) | Q(created_by_job__isnull=True)))
         for city_id, at, status, data in (campaign_reports.order_by("created_at")
                                           .values_list("target_city_id", "created_at", "result_status", "data_json")):
@@ -196,6 +209,7 @@ def build_summary(dump, root=None) -> dict:
             if expires_at is None or expires_at > now:
                 isl["v"] += 1
                 isl["rich"] += stock >= rich_at
+                isl["stock"] += stock
             else:
                 isl["e"] += 1
         else:
@@ -219,7 +233,7 @@ def build_summary(dump, root=None) -> dict:
         "built": timezone.localtime(now).strftime("%d/%m %H:%M"),
         "islands": [
             [i["id"], i["x"], i["y"], i["res"], i["mir"], i["cities"], int(i["helios"]), i["t"], i["v"], i["e"], i["n"],
-             i["r"], i["rich"], i["ring"], i["reads"]]
+             i["r"], i["rich"], i["ring"], i["reads"], i["stock"]]
             for i in islands.values()
         ],
     }
@@ -231,7 +245,6 @@ def _success_q():
 
 def island_detail(dump, island_id: str) -> dict | None:
     """One island, opened on the map: its cities and, for the campaign's targets, every stock reading and why."""
-    from apps.espionage.models import SpyReport
     from apps.espionage.services.validity import stock_total
     from apps.worldintel.models import WorldDumpCity, WorldDumpIsland
 
@@ -244,11 +257,22 @@ def island_detail(dump, island_id: str) -> dict | None:
     cities = list(WorldDumpCity.objects.filter(dump=dump, island=island).order_by("position"))
     ids = [c.game_city_id for c in cities if c.type == "city" and c.game_city_id]
     reports: dict[str, list] = {}
-    for city_id, at, expires_at, status, data in (SpyReport.objects.filter(mission_id=STOCK, target_city_id__in=ids)
+    breakdown = {}
+    for city_id, at, expires_at, status, data in (_reports(dump).filter(target_city_id__in=ids)
                                                   .order_by("created_at")
                                                   .values_list("target_city_id", "created_at", "expires_at",
                                                                "result_status", "data_json")):
-        reports.setdefault(city_id, []).append((at, expires_at, _success(status), stock_total(data)))
+        ok = _success(status)
+        reports.setdefault(city_id, []).append((at, expires_at, ok, stock_total(data)))
+        if ok and isinstance(data, dict):
+            breakdown[city_id] = [
+                (icon, label, stock_total({key: data.get(key)}))
+                for key, icon, label in (
+                    ("wood", "wood", "Madeira"), ("wine", "wine", "Vinho"), ("marble", "marble", "Mármore"),
+                    ("crystal" if "crystal" in data else "glass", "glass", "Cristal"), ("sulfur", "sulfur", "Enxofre"),
+                )
+                if key in data
+            ]
     rows = []
     for city in cities:
         if city.type != "city":
@@ -268,11 +292,16 @@ def island_detail(dump, island_id: str) -> dict | None:
         rows.append({
             "name": city.name, "owner": city.owner_name, "ally": city.ally_tag, "level": city.level,
             "state": city.state, "target": city.state == "inactive", "read": state,
-            "stock": last[3] if last else None, "rich": bool(last and last[3] >= rich_at),
+            "resources": breakdown.get(city.game_city_id, []),
+            "stock": last[3] if last else None, "rich": bool(state == "valid" and last[3] >= rich_at),
             "until": timezone.localtime(last[1]).strftime("%d/%m %H:%M") if last and last[1] else "",
             "history": history[-6:], "reads": len(history),
         })
-    return {"island": island, "cities": rows, "free": sum(1 for c in cities if c.type == "buildplace")}
+    return {"island": island, "cities": rows, "threshold": rich_at,
+            "valid_stock": sum(r["stock"] for r in rows if r["read"] == "valid"),
+            "valid_count": sum(r["read"] == "valid" for r in rows),
+            "expired_count": sum(r["read"] == "expired" for r in rows),
+            "rich_count": sum(r["rich"] for r in rows), "free": sum(1 for c in cities if c.type == "buildplace")}
 
 
 def search_islands(dump, q: str) -> list[str]:

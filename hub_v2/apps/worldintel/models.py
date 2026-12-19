@@ -66,6 +66,7 @@ class WorldDumpIsland(models.Model):
     miracle_name = models.CharField(max_length=128, blank=True, default="")
     miracle_level = models.PositiveSmallIntegerField(default=0)
     city_count = models.PositiveIntegerField(default=0)
+    refreshed_at = models.DateTimeField(null=True, blank=True)
     helios_built = models.BooleanField(default=False)
 
     class Meta:

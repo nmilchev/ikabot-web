@@ -8,6 +8,8 @@ from django.http import Http404, HttpResponseRedirect, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.urls import reverse
 from django.views import View
+from django.utils.decorators import method_decorator
+from django.views.decorators.gzip import gzip_page
 from django.views.generic import TemplateView
 
 from apps.accounts.models import GameAccount
@@ -492,80 +494,66 @@ class WorldCityDetailView(WorldIntelBaseView):
         return ctx
 
 
-class WorldIslandListView(WorldIntelBaseView):
-    template_name = "worldintel/islands.html"
-    active_tab = "islands"
-
-    def get_context_data(self, **kwargs):
-        ctx = super().get_context_data(**kwargs)
-        base = self._base_context()
-        ctx.update(base)
-        current_dump = base["selected_dump"]
-        q = str(self.request.GET.get("q") or "").strip()
-        resource = str(self.request.GET.get("resource") or "").strip()
-        ctx["q"] = q
-        ctx["resource"] = resource
-        if not current_dump:
-            ctx["islands"] = []
-            return ctx
-
-        islands = WorldDumpIsland.objects.filter(dump=current_dump).prefetch_related("cities")
-        coords = re.fullmatch(r"\[?\s*(\d{1,3})\s*:\s*(\d{1,3})\s*\]?", q) if q else None
-        if coords:
-            # "88:90" or "[88:90]": the island at those coordinates
-            islands = islands.filter(x=int(coords.group(1)), y=int(coords.group(2)))
-        elif q:
-            islands = islands.filter(
-                Q(name__icontains=q)
-                | Q(miracle_name__icontains=q)
-                | Q(cities__owner_name__icontains=q)
-                | Q(cities__ally_tag__icontains=q)
-            ).distinct()
-        if resource.isdigit():
-            islands = islands.filter(resource_type=int(resource))
-
-        rows = []
-        for island in islands.order_by("x", "y")[:300]:
-            owners = []
-            for city in island.cities.all():
-                if city.type != "city" or not city.owner_name:
-                    continue
-                label = city.owner_name
-                if city.ally_tag:
-                    label += f" [{city.ally_tag}]"
-                owners.append(label)
-            rows.append(
-                {
-                    "island_id": island.island_id,
-                    "name": island.name,
-                    "x": island.x,
-                    "y": island.y,
-                    "resource_name": island.resource_name,
-                    "miracle_name": island.miracle_name,
-                    "city_count": island.city_count,
-                    "owners": owners[:4],
-                    "monitor_url": self._monitor_url(current_dump.game_account, [str(island.island_id)]),
-                }
-            )
-        ctx["islands"] = rows
-        return ctx
-
-
 class WorldMapView(WorldIntelBaseView):
-    """N-169: the world map, with the spy campaign's ring and rereads."""
-
-    template_name = "worldintel/map.html"
+    template_name = "worldintel/atlas.html"
     active_tab = "map"
+
+    def _selected_dump(self):
+        if self.request.GET.get("dump"):
+            return super()._selected_dump()
+        qs = WorldDump.objects.select_related("account", "game_account").filter(status="complete")
+        selected = self._selected_game_account()
+        if selected:
+            qs = qs.filter(game_account=selected)
+        return qs.order_by("-captured_at").first()
+
+    def get_template_names(self):
+        if self.request.GET.get("campaign") == "1":
+            return ["worldintel/map.html"]
+        return super().get_template_names()
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)
         ctx.update(self._base_context())
-        query = self.request.GET.urlencode()
-        ctx["map_query"] = f"?{query}" if query else ""
+        dump = ctx["selected_dump"]
+        query = {"dump": str(dump.pk)} if dump else {}
+        if ctx["selected_game_account"]:
+            query["ga"] = str(ctx["selected_game_account"].pk)
+        ctx["map_query"] = "?" + urlencode(query)
         return ctx
 
 
-class WorldMapDataView(WorldIntelBaseView):
+class WorldIslandListView(WorldMapView):
+    active_tab = "islands"
+
+
+@method_decorator(gzip_page, name="get")
+class AtlasDataView(WorldMapView):
+    """Never compute campaign history for a normal map or list request."""
+
+    def get(self, request, *args, **kwargs):
+        from django.utils.cache import patch_cache_control
+        from apps.worldintel.services import atlas
+
+        dump = self._selected_dump()
+        if not dump or (request.GET.get("dump") and str(dump.pk) != request.GET["dump"]):
+            raise Http404
+        if "ids" in request.GET:
+            ids = request.GET["ids"].split(",")
+            if len(ids) > 40 or not all(re.fullmatch(r"[0-9]{1,18}", pk) for pk in ids):
+                return JsonResponse({"error": "Seleção inválida"}, status=400)
+            payload = {"cities": atlas.city_rows(dump, ids)}
+        elif "q" in request.GET:
+            payload = {"matches": atlas.find(dump, request.GET["q"])}
+        else:
+            payload = atlas.index(dump, self._selected_game_account())
+        payload["revision"] = dump.updated_at.isoformat()
+        response = JsonResponse(payload, json_dumps_params={"separators": (",", ":"), "ensure_ascii": False})
+        patch_cache_control(response, private=True, no_store=True)
+        return response
+
+
+class WorldMapDataView(WorldMapView):
     """The summary the map draws, as JSON (kept for a few minutes)."""
 
     def get(self, request, *args, **kwargs):
@@ -574,12 +562,15 @@ class WorldMapDataView(WorldIntelBaseView):
         dump = self._selected_dump()
         if dump is None:
             return JsonResponse({"islands": []})
-        root = current_campaign_root(self._selected_game_account())
-        return JsonResponse(map_summary(dump, root))
+        root = current_campaign_root(self._selected_game_account() or dump.game_account)
+        return JsonResponse(map_summary(dump, root, history=request.GET.get("summary") != "1"))
 
 
 class WorldMapIslandView(WorldIntelBaseView):
-    template_name = "worldintel/partials/map_island.html"
+    def get_template_names(self):
+        if self.request.GET.get("report") == "1":
+            return ["worldintel/partials/island_report.html"]
+        return ["worldintel/partials/map_island.html"]
 
     def get_context_data(self, **kwargs):
         from .services.world_map import island_detail
@@ -590,6 +581,7 @@ class WorldMapIslandView(WorldIntelBaseView):
         if detail is None:
             raise Http404
         ctx.update(detail)
+        ctx["selected_dump"] = dump
         ctx["islands_url"] = (reverse("worldintel:islands") + "?" +
                               urlencode({"dump": str(dump.pk), "q": f"{detail['island'].x}:{detail['island'].y}"}))
         ctx["monitor_url"] = self._monitor_url(dump.game_account, [str(detail["island"].island_id)])

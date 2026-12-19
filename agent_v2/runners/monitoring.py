@@ -1231,6 +1231,17 @@ def _island_to_int(raw: Any, default: int = 0) -> int:
         return default
 
 
+def _island_signature(island):
+    import hashlib
+
+    # Exclude volatile action links and scores unrelated to the map.
+    fields = ("id", "name", "type", "owner_id", "owner_name", "ally_tag", "ally_id",
+              "position", "level", "state", "in_fight")
+    data = [island.get(k) for k in ("name", "wood_level", "resource_level", "miracle_level", "helios_built")]
+    data.extend([c.get(k) for k in fields] for c in island["cities"])
+    return hashlib.sha256(json.dumps(data).encode()).hexdigest()
+
+
 @register_runner(601)
 class IslandMonitorRunner(BaseRunner):
     """Monitor islands for city changes and alert via Telegram.
@@ -1289,6 +1300,7 @@ class IslandMonitorRunner(BaseRunner):
         recheck_minutes = max(5, _island_to_int(inputs.get("recheck_minutes"), 60))
 
         island_state: dict[str, dict] = dict(inputs.get("island_state") or {})
+        synced = dict(inputs.get("island_synced") or {})
         discovered_ids: list[str] = list(inputs.get("discovered_ids") or [])
 
         creds = self.resolve_credentials(aid, inputs, game_account_id=ga_id)
@@ -1385,6 +1397,22 @@ class IslandMonitorRunner(BaseRunner):
                     for c in island.get("cities", [])
                     if c.get("type") == "city" and c.get("id")
                 }
+
+                if str(island["island_id"]) != str(island_id) or not island.get("cities"):
+                    raise ValueError("Resposta incompleta ou ilha diferente da solicitada")
+                # Keep the Hub current even when the user disabled notifications. Never
+                # acknowledge a failed upload, or it would be skipped on the next pass.
+                if ga_id:
+                    signature = _island_signature(island)
+                    if synced.get(str(island_id)) != signature:
+                        try:
+                            if self.hub.refresh_island(ga_id, island).get("ok"):
+                                synced[str(island_id)] = signature
+                            else:
+                                raise RuntimeError("Hub não confirmou a leitura")
+                        except Exception as exc:
+                            synced.pop(str(island_id), None)
+                            self.log(jid, "warn", f"Ilha {island_id}: atualização pendente no Hub ({exc})")
 
                 prev_state: dict[str, dict] = island_state.get(island_id, {})
 
@@ -1502,6 +1530,7 @@ class IslandMonitorRunner(BaseRunner):
 
         reschedule_inputs = dict(inputs)
         reschedule_inputs["island_state"] = island_state
+        reschedule_inputs["island_synced"] = synced
         if discovered_ids:
             reschedule_inputs["discovered_ids"] = discovered_ids
 

@@ -164,6 +164,7 @@ def _save_islands_to_dump(dump: WorldDump, islands_payload: list) -> tuple[int, 
     return city_total, len(merged_scores)
 
 
+@transaction.atomic
 def _replace_islands_in_dump(dump: WorldDump, islands_payload: list) -> tuple[int, int]:
     island_ids = {
         str(item.get("island_id") or "").strip()
@@ -785,16 +786,25 @@ class RefreshIslandView(APIView):
         except GameAccount.DoesNotExist:
             return Response({"error": "GameAccount not found."}, status=status.HTTP_404_NOT_FOUND)
 
-        dump = (
-            WorldDump.objects
-            .filter(game_account__server_id=ga.server_id)
-            .order_by("-captured_at")
-            .first()
-        )
-        if not dump:
-            return Response({"error": "no dump found for this server."}, status=status.HTTP_404_NOT_FOUND)
+        serializer = WorldDumpAppendSerializer(data={"islands": [island]})
+        serializer.is_valid(raise_exception=True)
+        island = serializer.validated_data["islands"][0]
+        if not island["cities"] or not island["x"] or not island["y"]:
+            return Response({"error": "Incomplete island."}, status=status.HTTP_400_BAD_REQUEST)
 
-        cities_added, players_added = _replace_islands_in_dump(dump, [island])
+        with transaction.atomic():
+            dump = (
+                WorldDump.objects.select_for_update()
+                .filter(account__organization_id=ga.account.organization_id,
+                        game_account__server_id=ga.server_id, status="complete")
+                .order_by("-captured_at").first()
+            )
+            if not dump:
+                return Response({"error": "no complete dump for this server."}, status=status.HTTP_404_NOT_FOUND)
+            cities_added, players_added = _replace_islands_in_dump(dump, [island])
+            WorldDumpIsland.objects.filter(dump=dump, island_id=island["island_id"]).update(
+                refreshed_at=timezone.now()
+            )
         return Response({
             "ok": True,
             "dump_id": str(dump.pk),

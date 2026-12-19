@@ -90,6 +90,20 @@ class WorldMapTests(TestCase):
         self.assertEqual(search_islands(self.dump, "abc"), ["1"])
         self.assertEqual(search_islands(self.dump, "lon"), ["2"])
 
+    def test_expired_rich_stock_is_only_historical(self):
+        self._report("11", 3, data=RICH, valid_days=1)
+        self._report("12", 1, data=POOR)
+        summary = build_summary(self.dump, self.root)
+        near = next(item for item in summary["islands"] if item[0] == "1")
+        self.assertEqual((near[12], near[15]), (0, 1000))
+        quick = build_summary(self.dump, self.root, history=False)
+        self.assertEqual(quick["days"], [])
+        self.assertEqual(next(row for row in quick["islands"] if row[0] == "1")[15], 1000)
+        detail = island_detail(self.dump, "1")
+        self.assertEqual(detail["valid_stock"], 1000)
+        self.assertEqual(detail["rich_count"], 0)
+        self.assertIn(("wood", "Madeira", 150000), detail["cities"][0]["resources"])
+
     def test_pages(self):
         user = get_user_model().objects.create_user(username="rodrigo", password="x", is_staff=True, is_superuser=True)
         self.client.force_login(user)
@@ -104,5 +118,8 @@ class WorldMapTests(TestCase):
         self.assertEqual(len(data["islands"]), 2)
         island = self.client.get(reverse("worldintel:map-island") + f"?dump={self.dump.pk}&island=1")
         self.assertContains(island, "Alvo")
+        report = self.client.get(reverse("worldintel:map-island"), {"dump": self.dump.pk, "island": 1, "report": 1})
+        self.assertContains(report, "Estoque válido")
+        self.assertContains(report, "Alvo")
         found = self.client.get(reverse("worldintel:map-search") + f"?dump={self.dump.pk}&q=Rico").json()
         self.assertEqual(found["islands"], ["1"])

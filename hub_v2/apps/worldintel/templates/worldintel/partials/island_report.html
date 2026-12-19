@@ -1,0 +1,62 @@
+{% load humanize static %}
+<div class="report-summary">
+  <div><small>Estoque válido</small><strong>{{ valid_stock|intcomma }}</strong></div>
+  <div><small>Leituras válidas</small><strong>{{ valid_count }} <small>/ {{ cities|length }}</small></strong></div>
+  <div><small>Vencidas</small><strong>{{ expired_count }}</strong></div>
+  <div class="report-gold" title="Estoque a partir de {{ threshold|intcomma }}"><small>Cidades ricas</small><strong><i class="bi bi-star-fill"></i> {{ rich_count }}</strong></div>
+</div>
+<div class="report-controls">
+  <div class="wm-seg" aria-label="Filtrar cidades">
+    <button class="on" data-status="">Todas</button>
+    <button data-status="rich">Ricas</button>
+    <button data-status="valid">Válidas</button>
+    <button data-status="expired">Vencidas</button>
+    <button data-status="never">Sem leitura</button>
+  </div>
+  <small>{{ free }} vaga{{ free|pluralize }} na ilha</small>
+</div>
+<div class="report-list">
+  <div class="report-grid report-head"><span>Cidade e jogador</span><span>Recursos conhecidos</span><span>Estoque</span><span>Leitura</span></div>
+  {% for city in cities %}
+  <article class="report-entry" data-read="{{ city.read }}{% if city.rich %} rich{% endif %}">
+    <div class="report-grid">
+      <div class="report-name">
+        <strong>{{ city.name|default:"—" }}</strong> <small>Nv. {{ city.level }}</small>
+        <div>{% if city.owner %}<a href="{% url 'worldintel:player-detail' %}?dump={{ selected_dump.pk }}&amp;owner_name={{ city.owner|urlencode }}" class="inklink">{{ city.owner }}</a>{% else %}—{% endif %} {% if city.ally %}<small>[{{ city.ally }}]</small>{% endif %}</div>
+      </div>
+      <div class="report-resources">
+        {% for icon, label, amount in city.resources %}
+          <span title="{{ label }}"><img src="{% static 'game/resources/icon_' %}{{ icon }}.png" alt="{{ label }}">{{ amount|intcomma }}</span>
+        {% empty %}<small>Sem dados de estoque</small>{% endfor %}
+      </div>
+      <strong class="report-total{% if city.rich %} report-gold{% endif %}">
+        {% if city.rich %}<i class="bi bi-star-fill" title="Cidade rica"></i>{% endif %}
+        {% if city.stock is not None %}{{ city.stock|intcomma }}{% else %}—{% endif %}
+      </strong>
+      <div class="report-status">
+        {% if city.read == "valid" %}<span class="valid">Válida</span>
+        {% elif city.read == "expired" %}<span class="expired">Vencida</span>
+        {% else %}<span>Sem leitura</span>{% endif %}
+        {% if city.until %}<small>{{ city.until }}</small>{% endif %}
+      </div>
+    </div>
+    {% if city.history %}
+    <details>
+      <summary>Histórico de leituras ({{ city.reads }})</summary>
+      {% for h in city.history reversed %}
+      <div class="report-log"><span>{{ h.at }}</span><b>{% if h.ok %}{{ h.stock|intcomma }} em estoque{% else %}Falhou{% endif %}</b><span>{{ h.why }}</span></div>
+      {% endfor %}
+      {% if city.reads > 6 %}<small>Exibindo as seis mais recentes.</small>{% endif %}
+    </details>
+    {% endif %}
+  </article>
+  {% endfor %}
+  <p class="report-empty">Nenhuma cidade nesta seleção.</p>
+</div>
+<footer class="report-controls">
+  <small><i class="bi bi-info-circle"></i> Riqueza a partir de {{ threshold|intcomma }} recursos em leitura válida.</small>
+  {% if monitor_url %}<a class="btn btn-secondary btn-sm" href="{{ monitor_url }}"
+    hx-get="{{ monitor_url }}" hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false" hx-boost="false"
+    onclick="this.closest('dialog').close();openModal('jobcreate')"><i class="bi bi-bell"></i> Monitorar ilha</a>{% endif %}
+</footer>
+
