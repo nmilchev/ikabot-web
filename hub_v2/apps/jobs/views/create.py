@@ -484,7 +484,7 @@ def _construction_city_data(cities):
             "blockade_forces": city.get("blockade_forces") or [],
             "population": int(city.get("population", 0) or 0),
             "free_citizens": int(city.get("free_citizens", 0) or 0),
-            "storage_capacity": int(city.get("storage_capacity", 0) or 0),
+            "storage_capacity": int(city.get("storage_capacity") or city.get("warehouse_capacity") or 0),   # the agent saves warehouse_capacity
             "tradegood_id": tradegood_id,
             "tradegood_name": tradegood_meta["name"],
             "tradegood_icon": static(tradegood_meta["icon"]),
