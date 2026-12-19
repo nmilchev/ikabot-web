@@ -64,10 +64,18 @@ def current_campaign_root(game_account=None):
     """The root of the newest world spy campaign (of that account, when one is chosen)."""
     from apps.jobs.models import Job
 
+    from django.db.models import Max
+
     qs = Job.objects.filter(action_code=WORLD_SPY)
     if game_account is not None:
         qs = qs.filter(game_account=game_account)
-    job = qs.order_by("-created_at").only("pk", "root_job_id", "inputs_json").first()
+    # Not "ORDER BY created_at DESC LIMIT 1": with no campaign the database walks the whole jobs table backwards
+    # through the created_at index (minutes, past the request timeout). The newest date comes from the
+    # action/account indexes, then that one row.
+    newest = qs.aggregate(at=Max("created_at"))["at"]
+    if newest is None:
+        return None
+    job = qs.filter(created_at=newest).order_by("-pk").only("pk", "root_job_id", "inputs_json").first()
     if job is None:
         return None
     root_id = _inputs(job).get("__campaign_root_id") or job.root_job_id or job.pk
