@@ -89,6 +89,9 @@ class AgentRegisterView(APIView):
             "agent_name", "agent_host", "agent_version",
             "agent_image", "agent_last_seen_at",
         ])
+        from apps.accounts.rollout import settle
+
+        settle(node)        # the version it came back with closes the update that brought it
 
         logger.info(
             "Agent registered: node=%s name=%s version=%s",
