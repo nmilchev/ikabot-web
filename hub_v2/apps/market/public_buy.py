@@ -35,13 +35,20 @@ def _int(value, default=0) -> int:
         return default
 
 
+def _gold_reserve(ga: GameAccount) -> int:
+    """Res. Ouro in gold: the amount, or the share of the gold the account has now."""
+    from .services import buyer_market_gold_position
+
+    return buyer_market_gold_position(ga)["minimum"]
+
+
 def terms(ga: GameAccount) -> dict:
     """What the agent needs to decide: open to the general market, the internal market, price and gold reserve."""
     return {
         "open": bool(ga.open_for_public_market),
         "internal_open": bool(ga.open_for_market),
         "max_price": int(ga.public_market_max_price or 0),
-        "min_gold": int(ga.market_min_gold or 0),
+        "min_gold": _gold_reserve(ga),
     }
 
 

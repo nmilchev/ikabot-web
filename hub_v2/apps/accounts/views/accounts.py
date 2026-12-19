@@ -444,12 +444,17 @@ class GameAccountMarketStockView(LoginRequiredMixin, View):
             value = max(0, int(request.POST.get("market_min_stock", 0)))
         except (ValueError, TypeError):
             value = 0
+        if "unit" in request.POST:
+            ga.market_min_stock_pct = request.POST.get("unit") == "pct"
+        if ga.market_min_stock_pct:
+            value = min(100, value)
         ga.market_min_stock = value
-        ga.save(update_fields=["market_min_stock"])
+        ga.save(update_fields=["market_min_stock", "market_min_stock_pct"])
+        shown = f"{value}%" if ga.market_min_stock_pct else f"{value:,} unidades".replace(",", ".")
         trigger = json.dumps({
             "toast": {
                 "type": "success",
-                "message": f"Reserva de estoque de {ga.name or ga.server_id} atualizada para {value:,} unidades.",
+                "message": f"Reserva de estoque de {ga.name or ga.server_id} atualizada para {shown}.",
             },
         })
         resp = HttpResponse(status=204)
@@ -466,12 +471,17 @@ class GameAccountMarketGoldView(LoginRequiredMixin, View):
             value = max(0, int(request.POST.get("market_min_gold", 0)))
         except (ValueError, TypeError):
             value = 0
+        if "unit" in request.POST:
+            ga.market_min_gold_pct = request.POST.get("unit") == "pct"
+        if ga.market_min_gold_pct:
+            value = min(100, value)
         ga.market_min_gold = value
-        ga.save(update_fields=["market_min_gold"])
+        ga.save(update_fields=["market_min_gold", "market_min_gold_pct"])
+        shown = f"{value}%" if ga.market_min_gold_pct else f"{value:,} moedas".replace(",", ".")
         trigger = json.dumps({
             "toast": {
                 "type": "success",
-                "message": f"Reserva de ouro de {ga.name or ga.server_id} atualizada para {value:,} moedas.",
+                "message": f"Reserva de ouro de {ga.name or ga.server_id} atualizada para {shown}.",
             },
         })
         resp = HttpResponse(status=204)

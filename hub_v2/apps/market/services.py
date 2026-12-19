@@ -247,7 +247,7 @@ def buyer_market_gold_position(game_account: GameAccount) -> dict[str, int]:
         "current": current_gold,
         "reserved": reserved_gold,
         "available": available_gold,
-        "minimum": int(getattr(game_account, "market_min_gold", 0) or 0),
+        "minimum": game_account.min_gold_for(current_gold),
     }
 
 
@@ -939,8 +939,9 @@ def create_internal_gold_raise_order_result(
     for buyer_ga in buyer_qs:
         if buyer_ga.pk == seller_ga.pk:
             continue
-        available_gold = _available_gold_for_buyer(buyer_ga)
-        reserve_gold = int(getattr(buyer_ga, "market_min_gold", 0) or 0)
+        position = buyer_market_gold_position(buyer_ga)
+        available_gold = position["available"]
+        reserve_gold = position["minimum"]
         if available_gold - required_gold < reserve_gold:
             continue
         buyer_city_id, buyer_bo_pos = find_buyer_branchoffice(
@@ -1027,7 +1028,7 @@ def iter_eligible_sellers(
                 continue
 
             reserved = _active_reservation(seller_ga, int(city_id), resource_idx)
-            min_stock = int(getattr(seller_ga, "market_min_stock", 0) or 0)
+            min_stock = seller_ga.min_stock_for(city.get("warehouse_capacity"))
             free_market_capacity = _seller_market_free_capacity(city)
             if free_market_capacity is not None and free_market_capacity < amount:
                 logger.info(
@@ -1073,8 +1074,8 @@ def iter_seller_candidates(
         snap = AccountSnapshot.objects.filter(game_account=seller_ga).first()
         if snap is None:
             continue
-        min_stock = int(getattr(seller_ga, "market_min_stock", 0) or 0)
         for city in _cities_from_snapshot(snap):
+            min_stock = seller_ga.min_stock_for(city.get("warehouse_capacity"))
             bo_pos = _find_branchoffice(city)
             city_id = city.get("id")
             if bo_pos < 0 or city_id is None:
@@ -1209,7 +1210,7 @@ def create_buy_job(order: InternalMarketOrder) -> Job | None:
             "resource_idx": order.resource_idx,
             "amount": order.amount,
             "unit_price": order.unit_price,
-            "buyer_min_gold": int(getattr(buyer_ga, "market_min_gold", 0) or 0),
+            "buyer_min_gold": buyer_market_gold_position(buyer_ga)["minimum"],
             "internal_order_id": str(order.pk),
             "source_reason": order.source_reason,
             "source_action_code": order.source_action_code,
