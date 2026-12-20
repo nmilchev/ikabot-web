@@ -5,6 +5,32 @@ from apps.orgs.scope import OrgScopedManager
 from core.mixins.models import UUIDTimestampModel
 
 
+class RaidPolicy(models.Model):
+    objects = OrgScopedManager()
+    game_account = models.OneToOneField("accounts.GameAccount", on_delete=models.CASCADE)
+    units = models.JSONField(default=dict)
+    replenish = models.CharField(max_length=12, default="maintain")
+    shortage = models.CharField(max_length=12, default="wait")
+
+    def payload(self):
+        return {"units": self.units, "replenish": self.replenish, "shortage": self.shortage}
+
+
+class RaidTraining(models.Model):
+    """One receipt per maintenance order or combat. Credits are consumed only once."""
+    objects = OrgScopedManager()
+    game_account = models.ForeignKey("accounts.GameAccount", on_delete=models.CASCADE)
+    reference = models.CharField(max_length=96)
+    survivors = models.JSONField(default=dict)
+    returning_until = models.DateTimeField(null=True, blank=True)
+    cities = models.JSONField(default=list)
+    units = models.JSONField(default=dict)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["game_account", "reference"], name="unique_raid_training")]
+
+
 class CombatReport(UUIDTimestampModel):
     """
     Relatório de combate do jogo, entregue pelo agente (saque, verificação de ataques,

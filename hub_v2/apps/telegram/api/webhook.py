@@ -109,13 +109,13 @@ def _create_defense_job(target_city_id: str, ga_id: str, kind: str = "troops") -
     return True, f"Enviando {best_total} {label} de {from_city_id} para {target_city_id}."
 
 
-def _create_raid_job(
+def _prepare_raid(
     target_city_id: str,
     island_id: str,
     ga_id: str,
     source_city_id: str = "",
-) -> tuple[bool, str]:
-    """Create ac=1008 (RaidCityRunner) job from Telegram callback.
+) -> tuple[bool, tuple | str]:
+    """Prepare an automatic raid without dispatching anything.
 
     Lê reports mission 7 mais recente do alvo pra detectar warships defensoras
     (needs_blockade) e calcular units recomendadas.
@@ -123,8 +123,6 @@ def _create_raid_job(
     """
     from apps.accounts.models import GameAccount
     from apps.espionage.models import SpyReport
-    from apps.jobs.services.workflows import create_job_with_workflow
-
     from apps.jobs.services.eligibility import enabled_game_accounts
 
     try:
@@ -246,11 +244,10 @@ def _create_raid_job(
                         if str(c.get("city_id")) == str(source_city_id):
                             troops_raw = c.get("troops") or {}
                             break
-                for k, v in (troops_raw or {}).items():
-                    try:
-                        available[int(k)] = int(v)
-                    except (TypeError, ValueError):
-                        pass
+                elif isinstance(bc, dict):
+                    troops_raw = (bc.get(str(source_city_id)) or {}).get("troops") or {}
+                from apps.espionage.api.views import _troops_dict_to_ids
+                available = _troops_dict_to_ids(troops_raw)
             if available:
                 # Upgrades próprios do atacante (mission 26 own, base_snapshot.unit_improvements)
                 own_upgrades_raw = (snap.base_snapshot or {}).get("unit_improvements") if snap else None
@@ -306,18 +303,28 @@ def _create_raid_job(
                     inputs["blockade_fleet_units"] = rec_fleet
         except Exception as exc:
             logger.warning("Failed to recommend blockade fleet: %s", exc)
+    return True, (ga, inputs)
+
+
+def _create_raid_job(target_city_id: str, island_id: str, ga_id: str, source_city_id: str = "") -> tuple[bool, str]:
+    from apps.jobs.services.workflows import create_job_with_workflow
+
+    ok, prepared = _prepare_raid(target_city_id, island_id, ga_id, source_city_id)
+    if not ok:
+        return False, prepared
+    ga, inputs = prepared
     try:
         job = create_job_with_workflow(
             account=ga.account,
             game_account=ga,
-            node=node,
+            node=ga.account.node,
             action_code=1008,
             inputs=inputs,
             status="queued",
             trigger_type="telegram_callback",
         )
         logger.info("RaidJob created %s ga=%s target=%s source=%s blockade=%s",
-                    job.pk, ga_id, target_city_id, source_city_id, needs_blockade)
+                    job.pk, ga_id, target_city_id, source_city_id, inputs["needs_blockade"])
         return True, str(job.pk)
     except Exception as exc:
         logger.exception("Failed to create raid job: %s", exc)

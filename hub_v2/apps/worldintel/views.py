@@ -756,6 +756,8 @@ class WorldTargetRaidView(WorldIntelBaseView):
     N-382: one target or many at once (target = "city:island:owner id"), with the accounts
     chosen and each one's city (empty = its city nearest to each target); back to the page with the same filters."""
 
+    preview = False
+
     def post(self, request, *args, **kwargs):
         from time import time_ns
 
@@ -775,7 +777,7 @@ class WorldTargetRaidView(WorldIntelBaseView):
         done_url = reverse("worldintel:targets") + "?" + back.urlencode()
 
         # Also block boosted POSTs from tabs still running the pre-fix UI.
-        if "target" in request.POST and (request.POST.get("bulk_confirmed") != "1"
+        if not self.preview and "target" in request.POST and (request.POST.get("bulk_confirmed") != "1"
                                          or request.headers.get("HX-Request") == "true"):
             messages.error(request, "Lote sem confirmação. Atualize a página e revise os saques novamente.")
             return HttpResponseRedirect(done_url)
@@ -801,6 +803,8 @@ class WorldTargetRaidView(WorldIntelBaseView):
         # Re-read the selected reports rather than trusting cached cards or submitted origins.
         current = raid_targets(organization, server_id, min_total=0, city_ids=list(requested))
         targets = {t["city_id"]: t for t in current["targets"]}
+        from .services.raid_review import RaidReview
+        plan = RaidReview({a["ga_id"] for t in targets.values() for a in t["accounts"]})
         created, failed = [], []
         for city, (island, owner_id) in requested.items():
             target = targets.get(city)
@@ -821,6 +825,12 @@ class WorldTargetRaidView(WorldIntelBaseView):
                     if not account or (src and src not in {c["city_id"] for c in account["cities"]}):
                         failed.append(f"{target['name']} — conta ou cidade de origem indisponível.")
                         continue
+                    valid = plan.add(target, account, src or account["city_id"])
+                    if self.preview:
+                        continue
+                    if not valid:
+                        failed.append(f"{target['name']} — " + ", ".join(plan.rows[-1]["missing"]))
+                        continue
                     ok, msg = _create_raid_job(city, island, ga_id, source_city_id=src or account["city_id"])
                     (created if ok else failed).append(msg if ok else f"{target['name']} — {msg}")
                 continue
@@ -831,8 +841,24 @@ class WorldTargetRaidView(WorldIntelBaseView):
                 failed.append(f"Nenhuma conta vence {owner or 'o alvo'} [{city}] agora (ou todas sem mercantes).")
                 continue
             top = choices[0]
+            account = next((a for a in target["accounts"] if a["ga_id"] == str(top["ga_id"])), None)
+            if not account:
+                failed.append(f"{target['name']} — origem indisponível.")
+                continue
+            valid = plan.add(target, account, str(top["source_city_id"]))
+            if self.preview:
+                continue
+            if not valid:
+                failed.append(f"{target['name']} — " + ", ".join(plan.rows[-1]["missing"]))
+                continue
             ok, msg = _create_raid_job(city, island, str(top["ga_id"]), source_city_id=str(top["source_city_id"]))
             (created if ok else failed).append(f"{top['source_city_name']} ({top['ga_name']})" if ok else msg)
+        if self.preview:
+            from django.shortcuts import render
+            return render(request, "worldintel/partials/raid_review.html", {
+                "rows": plan.rows, "failed": failed, "blocked": plan.blocked or not plan.rows,
+                "server": server_id, "back": back.urlencode(),
+            })
         if created or failed:
             cache.set(_targets_version_key(organization), time_ns(), 24 * 3600)
         if created:

@@ -485,6 +485,17 @@ def create_job_with_workflow(
 ) -> Job:
     inputs_dict, inputs_json = _normalize_inputs(inputs)
     action_code = int(action_code)
+    if action_code == 1008 and source_job is None and game_account is not None:
+        from apps.combat.models import RaidPolicy
+        inputs_dict.pop("raid_policy", None)
+        if not inputs_dict.get("units"):
+            policy = RaidPolicy.objects.filter(game_account=game_account).first()
+            if policy:
+                from apps.accounts.services.agent_versions import parse_version
+                if (parse_version(node.agent_version) or ()) < (0, 7, 0):
+                    raise ValueError("Atualize o agente para 0.7.0 antes de usar a composição personalizada.")
+                inputs_dict["raid_policy"] = policy.payload()
+        inputs_json = json.dumps(inputs_dict)
     if (action_code in SINGLE_LOOP_ACTIONS and source_job is None and game_account is not None and status == "queued"
             and Job.objects.filter(game_account=game_account, action_code=ALIGN_SHRINE_ACTION,
                                    status__in=("queued", "scheduled", "running")).exists()):

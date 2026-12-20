@@ -1,0 +1,128 @@
+<style>
+#army .step{display:flex;align-items:center;border:1px solid #d6c7ab;border-radius:10px;overflow:hidden;background:#fff}
+#army .step input{appearance:textfield;text-align:center;font-weight:bold}
+#army .step input::-webkit-inner-spin-button{appearance:none}
+#army .nhint{padding:12px 14px;border-radius:10px;background:#eaf3f7;color:#29546b;font-size:14px;line-height:1.4}
+#army .nk{font-size:11px;letter-spacing:1.3px;color:#896126;font-weight:700;text-transform:uppercase}
+#army{padding:0;color:var(--ik-ink);font-size:15px}
+#army h1{font-size:25px;font-weight:700}
+#army h2{font-size:18px;font-weight:700}
+#army .rowt,.troopline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+#army .spread{justify-content:space-between}
+#army .tabs{border-bottom:1px solid var(--ik-line);margin:12px 0 20px;display:flex;gap:18px;color:var(--ik-muted);font-size:14px}
+#army .tabs>*{padding:10px 4px}
+#army .tabs b{border-bottom:3px solid #bd9347;color:var(--ik-ink)}
+#army .panes{display:grid;grid-template-columns:minmax(0,1fr) 310px;gap:16px;align-items:start}
+#army .pane{border:1px solid var(--ik-line);border-radius:16px;padding:18px;background:var(--ik-paper);box-shadow:0 3px 12px #57370308}
+#army .units{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin-top:16px}
+#army .unit{border:1px solid var(--ik-line);border-radius:12px;padding:8px 3px;position:relative;background:linear-gradient(#fcf6e9,#fffdf8);text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:space-between}
+#army .unit.chosen{border-color:var(--ik-sea);background:linear-gradient(#e4eff9,#f7fbff);box-shadow:inset 0 0 0 1px var(--ik-sea)}
+#army .unit:hover{border-color:var(--ik-sea)}
+#army .unit > button:first-child{width:100%;font-size:13px;font-weight:600;line-height:1.1;flex:1;display:grid;justify-items:center;align-content:start;gap:5px;margin-bottom:8px}
+#army .unit img{height:54px;width:70px;object-fit:contain}
+#army .unit i{position:absolute;right:7px;top:6px;color:var(--ik-sea)}
+#army .step{width:min(94%,108px)}
+#army .step button{width:30%;height:34px;display:grid;place-items:center;padding:0;margin:0;background:#f7f1e6;color:#326b9c;touch-action:manipulation}
+#army .step button:hover{background:#e1eef9}
+#army .step button:active{background:#cadff2}
+#army .step input{height:34px;border-inline:1px solid #eadfc9;padding:0}
+#army .step:focus-within{border-color:var(--ik-sea)}
+#army .step input{width:40%;min-width:0;font-size:14px}
+#army small{font-size:13px;color:var(--ik-muted)}
+#army .sum{background:linear-gradient(155deg,#f9edd4,transparent 140px),var(--ik-paper);position:sticky;top:78px}
+#army .sum select{width:100%;margin:5px 0 14px}
+#army .sum .rowt{border-bottom:1px solid var(--ik-line);padding:8px 0;font-size:14px}
+#army .sum img{width:33px;height:30px;object-fit:contain}
+#army .sum strong{margin-left:auto}
+#army .sum .btn{width:100%;margin-top:12px}
+#army .sum .nhint{margin-top:15px}
+#army .sum button:disabled{opacity:.5}
+#army #notice{display:block;text-align:center;margin-top:9px}
+.troopline span{white-space:nowrap}
+.troopline{gap:6px}
+.route .troopline{flex:1;justify-content:end;min-width:0}
+.nbar{flex-wrap:wrap}
+
+@media(max-width:1250px){#army .units{grid-template-columns:repeat(4,minmax(0,1fr))}
+#army .panes{grid-template-columns:minmax(0,1fr) 276px}
+}
+
+@media(max-width:1080px){#army .units{grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+
+@media(max-width:940px){#army .panes{display:flex;flex-direction:column}
+#army .pane{width:100%}
+#army .sum{position:static}
+#army{padding:12px}
+#army .units{gap:6px}
+#army .pane{padding:11px}
+#army .tabs{gap:9px;font-size:13px}
+#army .unit img{height:42px;width:54px}
+#army .unit > button:first-child{font-size:12px}
+#army .unit i{right:3px;top:3px}
+#army .unit{padding:5px 1px}
+#army .unit .step button{width:27%}
+#army .unit .step input{width:46%}
+#army .sum #notice{margin:5px 0}
+#army .sum #notice:empty{display:none}
+}
+
+@media(min-width:941px){#army #mobileWho{display:none}
+}
+
+
+
+#army .army-main{width:100%;min-width:0}
+#army #policies{margin-top:16px;scroll-margin:88px 0 18px}
+
+.rulecols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+
+.rulecols fieldset{min-width:0;display:flex;flex-direction:column;gap:8px}
+
+.rulecols legend{font-weight:700;font-size:17px;margin-bottom:12px;line-height:1.25}
+
+.rulecols legend i,#army #jump span i{color:var(--ik-sea);margin-right:5px}
+
+.rulecols label{display:flex;align-items:flex-start;gap:9px;border-radius:11px;padding:11px;border:1px solid var(--ik-line);cursor:pointer;flex:1;line-height:1.25}
+
+.rulecols label:hover{border-color:var(--ik-sea)}
+
+.rulecols label:has(:checked){background:#edf5fc;border-color:var(--ik-sea);box-shadow:inset 0 0 0 .5px var(--ik-sea)}
+
+.rulecols label:has(:checked) b{color:#245681}
+
+.rulecols input{width:16px;height:16px;flex-shrink:0;accent-color:var(--ik-sea);margin:2px 0}
+
+#army .rulecols small{display:block;margin-top:4px;line-height:1.3;color:#655d53}
+
+#case383{margin-top:16px;background:#fbf4e6;border:1px solid #ecdbba;border-radius:12px;padding:14px;font-size:14px;line-height:1.35}
+
+#case383 .facts{display:flex;flex-wrap:wrap;gap:5px 18px;margin:8px 0}
+
+#case383 .facts b{font-size:18px;color:#835619;margin-right:3px}
+
+#case383 p+p{margin-top:8px}
+#case383 p:last-child{margin-top:2px}
+
+#jump,.policybrief{display:grid;gap:6px;text-align:left;width:100%;font-size:14px}
+
+#jump{margin-top:12px;padding:12px 0;border-bottom:1px solid var(--ik-line)}
+
+#jump:hover span{color:#285586}
+#jump .nk i{float:right}
+.policybrief{background:#f8f1e3;padding:10px 12px;border-radius:10px;margin:10px 0}
+
+@media(max-width:1110px) and (min-width:941px),(max-width:650px){.rulecols{grid-template-columns:1fr}
+.rulecols label{flex:auto}
+}
+
+@media(max-width:940px){}
+
+
+#army .sum{max-height:calc(100dvh - 102px);overflow:auto}
+#army .sum #person{display:block}
+#army .sum label{display:block}
+#army .step input{max-width:100%;border-radius:0}
+#army .unit .step button{line-height:1}
+@media(max-width:940px){#army .sum{max-height:none}#army .sum #person,#army .sum label[for=person]{display:none}}
+</style>

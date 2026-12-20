@@ -1,5 +1,7 @@
 from django.urls import path
 
+from apps.combat.training import RaidTrainingView
+
 from .api.transport import JobClaimView, ManualAnswerView, ManualNextView
 
 from .api.agent import (
@@ -22,6 +24,7 @@ from .api.agent import (
 app_name = "agent-jobs"
 
 urlpatterns = [
+    path("jobs/<uuid:job_id>/raid-training/", RaidTrainingView.as_view(), name="raid-training"),
     # N-106 3b-2: agents over HTTPS only
     path("jobs/claim/", JobClaimView.as_view(), name="claim"),
     path("manual/next/", ManualNextView.as_view(), name="manual-next"),

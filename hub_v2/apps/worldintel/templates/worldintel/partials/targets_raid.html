@@ -1,4 +1,7 @@
 {% load humanize hub_tags %}
+    <div class="flex justify-end">
+      <a class="btn btn-secondary btn-sm" href="{% url 'combat:raid-settings' %}?server={{ server_id|urlencode }}"><i class="bi bi-sliders"></i> Tropas para saque</a>
+    </div>
     {% if targets %}
     <div class="flex items-center gap-3 text-xs text-muted">
       <span>{{ page_obj.paginator.count }} alvo{{ page_obj.paginator.count|pluralize }}</span>
@@ -48,7 +51,7 @@
           {% if t.wall %}<span class="tg-chip" title="estimada pelo nível da cidade"><i class="bi bi-bricks"></i> muralha ~{{ t.wall }}</span>{% endif %}
         </div>
         {% if not t.multi and t.state != 'raiding' and t.island_id %}
-        <form method="post" action="{% url 'worldintel:target-raid' %}" class="mt-auto">
+        <form hx-boost="false" method="post" action="{% url 'worldintel:target-raid' %}" class="mt-auto">
           {% csrf_token %}
           <input type="hidden" name="city_id" value="{{ t.city_id }}">
           <input type="hidden" name="island_id" value="{{ t.island_id }}">
@@ -76,7 +79,7 @@
             </div>
           </details>
           {% endif %}
-          <button type="submit" class="tg-individual btn btn-primary btn-sm w-full"><i class="bi bi-gem"></i> <span class="tg-go">Roubar com a melhor conta</span></button>
+          <button type="button" class="tg-individual btn btn-primary btn-sm w-full"><i class="bi bi-gem"></i> <span class="tg-go">Roubar com a melhor conta</span></button>
         </form>
         {% endif %}
       </div>

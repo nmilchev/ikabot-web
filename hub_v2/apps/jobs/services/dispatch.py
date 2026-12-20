@@ -63,6 +63,32 @@ def build_payload(job: Job) -> dict:
         "progress": _serialize_progress(job),
         "timeout_sec": job.timeout_sec,
     }
+    if job.action_code == 1005 and payload["inputs"].get("mode") == "maintain":
+        # Only coordinate training while an automatic replenishment could overlap this loop.
+        from .raid_ships import ACTIVE, _inputs
+        active = Job.objects.filter(game_account_id=job.game_account_id, status__in=ACTIVE)
+        away = {}
+        tracking = False
+        for raw in active.filter(action_code=1008).values_list("inputs_json", flat=True):
+            raid = _inputs(raw)
+            policy = raid.get("raid_policy")
+            if not policy or raid.get("_phase") != "check_battle":
+                continue
+            tracking |= policy.get("replenish") == "all"
+            # Troops out fighting have not yet been confirmed lost. Never move them as surplus.
+            sent = away.setdefault(str(raid.get("_source_city_id")), {})
+            for uid, n in raid.get("units", {}).items():
+                sent[uid] = sent.get(uid, 0) + int(n)
+        from apps.combat.models import RaidTraining
+        from django.utils import timezone
+        returning = RaidTraining.objects.filter(game_account_id=job.game_account_id, returning_until__gt=timezone.now())
+        for cities, survivors in returning.values_list("cities", "survivors"):
+            sent = away.setdefault(cities[0], {})
+            for uid, n in survivors.items():
+                sent[uid] = sent.get(uid, 0) + int(n)
+        payload["raid_away"] = away
+        payload["track_raid_training"] = tracking or active.filter(
+            action_code=1005, inputs_json__contains='"raid_replacement"').exists()
     if job.action_code in MIRACLE_SHIPMENT_ACTIONS:
         try:
             payload["miracle_rules"] = _miracle_rules(job)

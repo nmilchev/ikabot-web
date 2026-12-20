@@ -1,0 +1,32 @@
+{% load static %}
+<form action="{% url 'worldintel:target-raid' %}" method="post" hx-boost="false" id="raid-final">
+  {% csrf_token %}
+  <input type="hidden" name="server_id" value="{{ server }}">
+  <input type="hidden" name="back" value="{{ back }}">
+  <header><i class="bi bi-gem"></i><b>Revisar {{ rows|length }} saque{{ rows|length|pluralize }}</b><button type="button" data-dismiss aria-label="Fechar"><i class="bi bi-x-lg"></i></button></header>
+  <article>
+    {% for error in failed %}<p class="issue">{{ error }}</p>{% endfor %}
+    {% for row in rows %}
+    <section>
+      {% ifchanged row.target.city_id %}<input type="hidden" name="target" value="{{ row.target.city_id }}:{{ row.target.island_id }}:{{ row.target.owner_id|default:'' }}">{% endifchanged %}
+      <div class="rr-line"><b>{{ row.target.name }} · {{ row.account.account }}</b>
+        {% if row.missing %}<span class="tg-chip bad">Bloqueado</span>{% else %}<span class="tg-chip good">Pronto</span>{% endif %}
+      </div>
+      {% if row.units %}
+      <small>{% if row.garrison %}Guarnição {% if row.garrison.empty %}vazia{% else %}defendida{% endif %} · {{ row.garrison.date }}{% else %}Guarnição sem confirmação{% endif %} · Muralha {{ row.wall }} ({{ row.wall_source }})</small>
+      {% endif %}
+      <div class="rr-line">
+        <select class="filter-select" name="origin_{{ row.target.city_id }}" aria-label="Origem para {{ row.target.name }}">
+          {% for c in row.account.cities %}<option value="{{ row.account.ga_id }}:{{ c.city_id }}" {% if c.city_id == row.source %}selected{% endif %}>{{ c.city }} · {{ c.trip_human }}</option>{% endfor %}
+        </select>
+        {% for unit in row.units %}<span title="{{ unit.name }}"><img src="{% static unit.icon %}" alt="{{ unit.name }}"> × {{ unit.qty }}</span>{% empty %}<small>Composição automática do agente</small>{% endfor %}
+      </div>
+      {% if row.replenish %}<small>{{ row.replenish }} · {{ row.shortage }}</small>{% endif %}
+      {% if row.missing %}<p class="issue">Pendência na origem · {{ row.missing|join:", " }}</p>{% endif %}
+      <a class="link-sea text-sm" href="{% url 'combat:raid-settings' %}?ga={{ row.account.ga_id }}" target="_blank" rel="noopener">Ajustar tropas e regras <i class="bi bi-box-arrow-up-right"></i></a>
+    </section>
+    {% endfor %}
+    <small>Estimativa pelo último status. O agente confere as tropas antes de cada envio.</small>
+  </article>
+  <footer><button type="button" data-refresh class="link-sea text-sm">Atualizar</button><button type="button" data-dismiss class="btn btn-secondary">Voltar</button><button type="submit" class="btn btn-primary" {% if blocked %}disabled{% endif %}>Confirmar {{ rows|length }} saque{{ rows|length|pluralize }}</button></footer>
+</form>

@@ -67,6 +67,8 @@ SCOPES: dict[str, tuple[str, str, bool]] = {
     "espionage.SpyReport": ("game_account", "game_account", False),
     "espionage.RaidAlertSent": ("game_account", "game_account", False),
     "espionage.SafehouseReading": ("game_account", "game_account", False),   # N-377
+    "combat.RaidPolicy": ("game_account", "game_account", False),
+    "combat.RaidTraining": ("game_account", "game_account", False),
     "combat.CombatReport": ("game_account", "game_account", False),
     "combat.BattleIntel": ("report__game_account", "game_account", False),
     "combat.SimulationCheck": ("report__game_account", "game_account", True),     # checks without a report: the simulator's own

@@ -184,6 +184,65 @@ class RaidCityRunner(BaseRunner):
     # PHASE: send — selecionar tropas, enviar plunder + blockade, agendar check
     # ══════════════════════════════════════════════════════════════════════════
 
+    def _configured_force(self, jid, client, snap, source, inputs, trips):
+        """Re-read the actual garrison. The previous trip's units are evidence, not a manual order."""
+        from game_client.unit_stats import UNIT_STATS
+
+        rule = inputs["raid_policy"]
+        minimum = _parse_units(rule["units"])
+        choices = [source] if source else []
+        if not source or (trips and rule["shortage"] == "other"):
+            for city in snap.get("cities") or []:
+                cid = str(city.get("id") or "")
+                if cid.isdigit() and cid not in choices and not city.get("city_occupied"):
+                    choices.append(cid)
+        if not minimum:
+            raise ValueError("Configuração de tropas vazia")
+        unreadable = False
+        for cid in choices:
+            try:
+                stationed = client.fetch_stationed_units(int(cid), "troops")
+                available = _parse_units(stationed["counts"])
+            except Exception as exc:
+                self.log(jid, "warn", f"[Raid] Não consegui confirmar a guarnição de {cid}: {exc}")
+                unreadable = True
+                continue
+            force = minimum.copy()
+            if not trips:
+                recommendation = _parse_units(inputs.get("recommended_units"))
+                enemy = _parse_units(inputs.get("enemy_units"))
+                if enemy and not recommendation:
+                    result = self.hub.recommend_combat_force(
+                        enemy_units=enemy, available_units=available, wall_level=_parse_int(inputs.get("wall_level"), 1),
+                        town_hall_level=_parse_int(inputs.get("city_level"), 1),
+                        attacker_upgrades=inputs.get("attacker_upgrades") or {},
+                        defender_upgrades=inputs.get("defender_upgrades") or {})
+                    recommendation = _parse_units(result.get("recommended"))
+                    if not recommendation or result.get("can_win") is False:
+                        self.log(jid, "warn", f"[Raid] Simulação sem força viável em {cid}.")
+                        continue
+                for uid, n in recommendation.items():
+                    force[uid] = max(force.get(uid, 0), n)
+            missing = [f"{qty - available.get(uid, 0)} × {UNIT_STATS.get(uid, {}).get('name', uid)}"
+                       for uid, qty in force.items() if available.get(uid, 0) < qty]
+            if not missing:
+                self.log(jid, "info", f"[Raid] {garrison_text(inputs)}. Origem {cid}, composição validada: {force}")
+                return cid, force
+            self.log(jid, "warn", f"[Raid] Faltam em {cid}: {', '.join(missing)}.")
+        if unreadable:
+            raise ValueError("Guarnição não confirmada")
+        return None
+
+    def _short_raid(self, jid, inputs, trips):
+        if trips and inputs["raid_policy"]["shortage"] == "stop":
+            self.log(jid, "info", "[Raid] Efetivo insuficiente. Encerrando viagens restantes.")
+            if inputs.get("_blockade_origin"):
+                return RunnerResult(success=True, reschedule_seconds=60,
+                                    reschedule_inputs={**inputs, "_phase": "recall_fleet"})
+            return RunnerResult(success=True)
+        self.log(jid, "info", "[Raid] Aguardando tropas. Nova verificação em 5 minutos.")
+        return RunnerResult(success=True, reschedule_seconds=300, reschedule_inputs=inputs)
+
     def _phase_send(self, jid: str, ga_id: str, aid: str, inputs: dict) -> RunnerResult:
         target_city_id = str(inputs.get("target_city_id") or "").strip()
         island_id      = str(inputs.get("island_id")      or "").strip()
@@ -199,6 +258,21 @@ class RaidCityRunner(BaseRunner):
 
         snap  = self._get_snapshot(jid, ga_id)
         units = _parse_units(inputs.get("units") or {})
+
+        policy = inputs.get("raid_policy")
+        client = None
+        last_origin = source_city_id
+        if policy:
+            try:
+                client = self._get_client(jid, ga_id, aid, inputs)
+                chosen = self._configured_force(jid, client, snap, source_city_id, inputs, trips_done)
+            except Exception as exc:
+                self.log(jid, "warn", f"[Raid] Falha na validação das tropas: {exc}")
+                return RunnerResult(success=True, reschedule_seconds=ERROR_RESCHEDULE, reschedule_inputs=inputs)
+            if not chosen:
+                return self._short_raid(jid, inputs, trips_done)
+            source_city_id, units = chosen
+            inputs = {**inputs, "_source_city_id": source_city_id, "_loot_origin": inputs.get("_loot_origin") or last_origin}
 
         # Auto-selecionar cidade de origem
         if not source_city_id:
@@ -247,7 +321,8 @@ class RaidCityRunner(BaseRunner):
                 return RunnerResult(success=True)
 
         try:
-            client = self._get_client(jid, ga_id, aid, inputs)
+            if client is None:
+                client = self._get_client(jid, ga_id, aid, inputs)
         except Exception as exc:
             self.log(jid, "error", f"[Raid] Falha de sessão: {exc}")
             return RunnerResult(success=False, reschedule_seconds=ERROR_RESCHEDULE)
@@ -289,7 +364,7 @@ class RaidCityRunner(BaseRunner):
         # next trip waits only while its loot would still not fit
         outgoing = {}
         if trips_done > 0 and _parse_int(inputs.get("_shipped_trip"), -1) != trips_done:
-            outgoing = self._transship(jid, ga_id, snap, source_city_id, inputs)
+            outgoing = self._transship(jid, ga_id, snap, inputs.get("_loot_origin") or source_city_id, inputs)
             inputs = {**inputs, "_shipped_trip": trips_done}
         if transporters > 0:
             waiting = self._storage_gate(jid, ga_id, client, snap, source_city_id, target_city_id, transporters, inputs,
@@ -307,7 +382,7 @@ class RaidCityRunner(BaseRunner):
         # Blockade PRIMEIRO (se configurado) — sempre na primeira viagem.
         # Não depende de enemy_fleet — se needs_blockade=True, vai bloquear.
         needs_blockade = bool(inputs.get("needs_blockade", False))
-        if needs_blockade and _parse_int(inputs.get("_trips_done"), 0) == 0:
+        if needs_blockade and not inputs.get("_blockade_origin") and trips_done == 0:
             blockade_fleet = _parse_units(inputs.get("blockade_fleet_units") or {})
             if not blockade_fleet:
                 blockade_fleet = self._auto_select_fleet(jid, snap, source_city_id)
@@ -355,6 +430,7 @@ class RaidCityRunner(BaseRunner):
                         reschedule_inputs={
                             **inputs,
                             "_phase": "wait_blockade",
+                            "_blockade_origin": source_city_id,
                             "_source_city_id": source_city_id,
                             "units": {str(k): v for k, v in units.items()},
                         },
@@ -366,6 +442,15 @@ class RaidCityRunner(BaseRunner):
                     self.log(jid, "warn",
                              f"[Raid] Blockade falhou: {exc}. Prosseguindo sem bloqueio.")
 
+        if policy and policy["replenish"] != "off":
+            # A stale report against this same town must never generate a second order.
+            try:
+                previous = client.fetch_combat_reports(int(source_city_id), limit=10)
+                inputs["_previous_reports"] = [str(row["combat_id"]) for row in previous]
+            except Exception as exc:
+                self.log(jid, "warn", f"[Raid] Sem referência dos combates anteriores: {exc}. Aguardando.")
+                return RunnerResult(success=True, reschedule_seconds=ERROR_RESCHEDULE, reschedule_inputs=inputs)
+            inputs["_report_attempts"] = 0
         # Enviar plunder
         cap = loot_capacity(transporters)
         self.log(jid, "info",
@@ -435,6 +520,7 @@ class RaidCityRunner(BaseRunner):
             reschedule_inputs={
                 **inputs,
                 "_phase":           "check_battle",
+                "_loot_origin":     source_city_id,
                 "_trips_done":      trips_done,
                 "_travel_seconds":  travel_seconds,
                 "_transporters_sent": transporters,
@@ -452,6 +538,7 @@ class RaidCityRunner(BaseRunner):
         source_city_id = str(inputs.get("_source_city_id") or inputs.get("source_city_id") or "").strip()
         target_city_id = str(inputs.get("target_city_id") or "").strip()
 
+        source_city_id = inputs.get("_blockade_origin") or source_city_id
         self.log(jid, "info",
                  f"[Raid] Chamando frota de volta do porto bloqueado ({target_city_id}).")
         try:
@@ -569,6 +656,28 @@ class RaidCityRunner(BaseRunner):
 
         # Batalha resolvida — buscar relatório mais recente contra o alvo
         report = self._find_latest_combat_report(jid, client, source_city_id, target_city_id, ga_id=ga_id)
+        attempts = _parse_int(inputs.get("_report_attempts"), 0)
+        if "_previous_reports" in inputs and attempts < 3 and (
+                not report or str(report.get("combat_id")) in inputs["_previous_reports"]):
+            self.log(jid, "info", "[Raid] Aguardando relatório novo desta viagem.")
+            return RunnerResult(success=True, reschedule_seconds=120,
+                                reschedule_inputs={**inputs, "_report_attempts": attempts + 1})
+        if report and "_previous_reports" in inputs:
+            if str(report.get("combat_id")) in inputs["_previous_reports"]:
+                self.log(jid, "warn", "[Raid] Relatório de outra viagem. Nenhuma reposição solicitada.")
+                report = None
+            elif report.get("combat_id"):
+                try:
+                    returning = self._find_returning_plunder_seconds(
+                        movements=advisor, source_city_id=source_city_id, target_city_id=target_city_id)
+                    outcome = self.hub.raid_training(jid, combat_id=report["combat_id"], returning=returning)
+                    if outcome.get("retry") and attempts < 3:
+                        return RunnerResult(success=True, reschedule_seconds=120,
+                                            reschedule_inputs={**inputs, "_report_attempts": attempts + 1})
+                    self.log(jid, "info", f"[Raid] {outcome.get('reason', 'Reposição verificada.')}")
+                except Exception as exc:
+                    self.log(jid, "warn", f"[Raid] Falha ao verificar reposição: {exc}. Reconsultando o relatório.")
+                    return RunnerResult(success=True, reschedule_seconds=300, reschedule_inputs=inputs)
         if report:
             if report.get("army_lost"):
                 self.log(jid, "warn",
@@ -647,7 +756,8 @@ class RaidCityRunner(BaseRunner):
             ships_full = False
 
         # Se ETA ainda no futuro (exército voltando) → aguardar retorno antes do próximo raid
-        if eta_ts:
+        if eta_ts and (not inputs.get("raid_policy") or
+                       (multi_trip and ships_full and trips_done + 1 < _parse_int(inputs.get("max_trips"), 10))):
             return_secs = self._parse_eta_to_seconds(eta_ts)
             if return_secs > 60:
                 self.log(jid, "info",

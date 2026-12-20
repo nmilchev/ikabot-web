@@ -187,6 +187,23 @@
   {% if view == 'raid' %}
     <div id="tg-list" class="space-y-3">{% include "worldintel/partials/targets_raid.html" %}</div>
     {# N-382: many targets at once, from the best account or the accounts chosen #}
+    <style>
+      #raid-preview{margin:auto;width:min(570px,96vw);border:1px solid var(--ik-line);border-radius:18px;box-shadow:0 20px 60px #23160455;background:var(--ik-paper);color:var(--ik-ink);max-height:94dvh;padding:0}
+      #raid-preview::backdrop{background:#21190e80}
+      #raid-preview :is(header,footer,.rr-line){display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+      #raid-preview header{padding:18px 20px;font-size:20px;background:linear-gradient(115deg,#f6ecd5,transparent);border-bottom:1px solid var(--ik-line)}
+      #raid-preview header button,#raid-preview .tg-chip{margin-left:auto}
+      #raid-preview article{padding:0 20px 14px;max-height:62dvh;overflow:auto}
+      #raid-preview section{display:grid;gap:7px;padding:14px 0;border-bottom:1px solid var(--ik-line)}
+      #raid-preview small{color:var(--ik-muted);font-size:13px}
+      #raid-preview .rr-line select{width:auto;max-width:100%;font-size:14px;margin-right:auto}
+      #raid-preview img{display:inline-block;width:30px;height:30px;object-fit:contain}
+      #raid-preview .issue{background:#fcecdf;color:#943d20;padding:8px 10px;border-radius:9px;font-size:14px}
+      #raid-preview footer{border-top:1px solid var(--ik-line);padding:14px;justify-content:flex-end}
+      #raid-preview [data-refresh]{margin-right:auto}
+      #raid-preview button:disabled{opacity:.5}
+    </style>
+    <dialog id="raid-preview" aria-label="Revisar saques" hx-boost="false"></dialog>
     <form id="tgBulk" hx-boost="false" method="post" action="{% url 'worldintel:target-raid' %}" class="tg-bulk" hidden>
       {% csrf_token %}
       <input type="hidden" name="server_id" value="{{ server_id }}">
@@ -296,31 +313,56 @@
         bulk.querySelector('[data-tg-clear]').addEventListener('click', resetSelection);
         list.addEventListener('htmx:afterSwap', resetSelection);
         count();
-        // Review must never submit, even when HTMX boosts the surrounding page.
-        const review = bulk.querySelector('[data-tg-review]');
+        // Only a native submit inside the final dialog can create jobs.
+        const dialog = document.getElementById('raid-preview');
+        let revision = 0;
+        async function preview(form) {
+          const current = ++revision;
+          const data = new FormData(form);
+          const scroll = dialog.querySelector('article')?.scrollTop || 0;
+          if (!dialog.open) {
+            dialog.innerHTML = '<article style="padding:24px">Conferindo origens e tropas…</article>';
+            dialog.showModal();
+          }
+          dialog.querySelectorAll('select,button[type=submit]').forEach(el => el.disabled = true);
+          try {
+            const response = await fetch("{% url 'worldintel:raid-review' %}", {method:'POST', body:data, redirect:'error'});
+            if (!response.ok) throw Error();
+            const html = await response.text();
+            if (current !== revision || !dialog.open) return;
+            dialog.innerHTML = html;
+            dialog.querySelector('article').scrollTop = scroll;
+          } catch {
+            if (current === revision) dialog.innerHTML = '<article style="padding:24px">Não foi possível revisar os saques. Nenhum pedido foi enviado. <button type="button" data-dismiss class="btn btn-secondary">Voltar</button></article>';
+          }
+        }
         bulk.addEventListener('submit', e => e.preventDefault());
-        review.addEventListener('click', () => {
-          const {n, total, custom, routes} = count();
-          if (!n) return;
-          const mode = n <= 3 && total <= 5 ? routes.join(' • ') : custom ? (custom === 1 ? '1 origem personalizada' : custom + ' origens personalizadas') :
-            (origins(bulk).map(c => c.label).join(' / ') || 'melhor conta por alvo');
-          const snapshot = new URLSearchParams(new FormData(bulk)).toString();
-          bulk.querySelector('details').open = false;
-          window.dispatchEvent(new CustomEvent('confirm', {detail: {
-            title: 'Confirmar saques', confirmLabel: total === 1 ? 'Criar saque' : 'Criar saques',
-            message: `${n} alvo${n > 1 ? 's' : ''}. ${mode}. ${total === 1 ? 'Será solicitado 1 saque' : `Serão solicitados ${total} saques`}.`,
-            onConfirm: () => {
-              if (!review.disabled && bulk.isConnected && snapshot === new URLSearchParams(new FormData(bulk)).toString()) {
-                review.disabled = true;
-                const confirmed = document.createElement('input');
-                confirmed.type = 'hidden';
-                confirmed.name = 'bulk_confirmed';
-                confirmed.value = '1';
-                bulk.appendChild(confirmed);
-                try { bulk.submit(); } finally { confirmed.remove(); }
-              }
-            }
-          }}));
+        bulk.querySelector('[data-tg-review]').addEventListener('click', () => {
+          if (count().n) preview(bulk);
+        });
+        list.addEventListener('click', e => {
+          const trigger = e.target.closest('.tg-individual');
+          if (trigger) preview(trigger.form);
+        });
+        list.addEventListener('submit', e => e.preventDefault(), true);
+        dialog.addEventListener('click', e => {
+          if (e.target.closest('[data-dismiss]')) dialog.close();
+          if (e.target.closest('[data-refresh]')) preview(dialog.querySelector('form'));
+        });
+        dialog.addEventListener('change', e => {
+          if (e.target.matches('select')) preview(e.target.form);
+        });
+        dialog.addEventListener('submit', e => {
+          e.preventDefault();
+          const button = e.submitter;
+          if (!button || button.disabled || !dialog.open || button.type !== 'submit') return;
+          button.disabled = true;
+          const confirmation = document.createElement('input');
+          confirmation.type = 'hidden';
+          confirmation.name = 'bulk_confirmed';
+          confirmation.value = '1';
+          e.target.appendChild(confirmation);
+          e.target.submit();
         });
       })();
     </script>

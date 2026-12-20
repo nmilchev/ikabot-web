@@ -447,6 +447,11 @@ class RescheduleJobView(APIView):
             pending_patch = new_inputs_dict.pop("__pending_patch", None)
             if isinstance(pending_patch, dict) and pending_patch:
                 new_inputs_dict.update(pending_patch)
+            if (job.action_code == 1008 and existing.get("raid_policy")
+                    and new_inputs_dict.get("_phase") == "check_battle"
+                    and existing.get("_phase") != "check_battle"):
+                # Compare training receipts and dispatch using the same Hub clock.
+                new_inputs_dict["_raid_started"] = (job.started_at or job.created_at).isoformat()
             new_inputs_json = json.dumps(new_inputs_dict)
 
             # Idempotency: only reuse a recent child if it is a true reschedule equivalent.

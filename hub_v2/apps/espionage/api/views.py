@@ -58,7 +58,7 @@ _NAME_TO_ID: dict[str, int] = {
     "Gigante a Vapor": 308, "Balão-Bombardeiro": 309, "Balao-Bombardeiro": 309,
     "Balão Bombardeiro": 309,
     "Cozinheiro": 310, "Médico": 311, "Medico": 311, "Girocóptero": 312,
-    "Girocoptero": 312, "Arqueiro": 313, "Lanceiro": 315,
+    "Girocoptero": 312, "Arqueiro": 313, "Lanceiro": 315, "Espartano": 319,
     # Navais
     "Trireme": 210, "Lança-Chamas": 211, "Submergível": 212, "Barco Balista": 213,
     "Barco Catapulta": 214, "Barco Morteiro": 215, "Aríete a Vapor": 216,
@@ -383,7 +383,7 @@ def _choose_raid_account(target_city_id: str, target_owner_id: str, server_id: s
     from apps.game.models import AccountSnapshot
     candidates = []
     # 20/12: the character, its lobby account and its agent enabled (a disabled lobby account was suggested)
-    for ga in GameAccount.objects.filter(enabled_game_accounts(), server_id=server_id):
+    for ga in GameAccount.objects.filter(enabled_game_accounts(), server_id=server_id).select_related("raidpolicy"):
         snap = AccountSnapshot.objects.filter(game_account=ga).first()
         if not snap:
             continue
@@ -425,7 +425,12 @@ def _choose_raid_account(target_city_id: str, target_owner_id: str, server_id: s
             fleet  = troops_holder.get("fleet")  or {}
             frontline = sum(int(qty) for name, qty in troops.items() if str(name).lower() in _FRONTLINE_UNITS)
             siege = sum(int(qty) for name, qty in troops.items() if str(name).lower() in _SIEGE_UNITS)
-            if frontline <= 0 or siege <= 0:
+            policy = getattr(ga, "raidpolicy", None)
+            if policy:
+                available = _troops_dict_to_ids(troops)
+                if any(available.get(int(uid), 0) < qty for uid, qty in policy.units.items()):
+                    continue
+            elif frontline <= 0 or siege <= 0:
                 continue
 
             # Meus upgrades vêm de base_snapshot.unit_improvements

@@ -705,6 +705,9 @@ class HubClient:
         except json.JSONDecodeError:
             return {}
 
+    def raid_training(self, job_id: str, **data) -> dict:
+        return self._post(f"/api/agent/jobs/{job_id}/raid-training/", data)
+
     def get_raid_share(self, job_id: str) -> dict:
         """GET /api/agent/jobs/<id>/raid-share/ (N-378) — {"raids": n, "targets": [...]}: the raids the job's character
         has going, the asking one included, so each takes its part of the merchant ships."""

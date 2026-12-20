@@ -912,6 +912,12 @@ class TrainUnitsRunner(BaseRunner):
         maintain_scope = str(inputs.get("maintain_scope") or "local").strip()
         recheck_minutes = max(30, _to_int(inputs.get("recheck_minutes"), 120))
 
+        self._raid_away = (job.get("raid_away") or {}) if building_type == "troops" else {}
+        self._track_raid_training = (mode == "maintain" and building_type == "troops"
+                                     and bool(job.get("track_raid_training")))
+        replacement = inputs.get("raid_replacement") and mode == "once" and building_type == "troops"
+        pending = False
+
         if mode == "distribute":
             return self._distribute(jid, aid, ga_id, inputs, building_type, recheck_minutes)
 
@@ -999,6 +1005,7 @@ class TrainUnitsRunner(BaseRunner):
                         ),
                         0,
                     ) + queued_now.get(unit_id_str, 0)
+                    current += self._raid_away.get(str(city_id), {}).get(unit_id_str, 0)
                     deficit = max(0, target_qty - current)
                     if deficit > 0:
                         to_train[int(unit_id_str)] = deficit
@@ -1016,6 +1023,31 @@ class TrainUnitsRunner(BaseRunner):
                 # One-time: train exactly what was specified
                 raw_units = inputs.get("units") or {}
                 to_train = {int(k): _to_int(v) for k, v in raw_units.items() if _to_int(v) > 0}
+
+            if replacement:
+                # The Hub debits confirmed Manter orders, including other training cities,
+                # even after a replacement has been queued and is waiting for resources.
+                remaining = self.hub.raid_training(jid)["remaining"]
+                if not remaining:
+                    self.log(jid, "info", "Reposição já coberta. Nenhuma ordem adicional.")
+                    return RunnerResult(success=True)
+                if units_in_game:
+                    unavailable = set(remaining) - set(units_in_game)
+                    if unavailable:
+                        self.log(jid, "warn", f"Unidades indisponíveis no quartel: {sorted(unavailable)}")
+                        remaining = {k: v for k, v in remaining.items() if k in units_in_game}
+                        if not remaining:
+                            return RunnerResult(success=False, data={"error": "units_unavailable"})
+                fits, _ = _fit_order(_training_capacity(state), remaining)
+                if not fits:
+                    self.log(jid, "info", "Reposição do saque aguarda recursos no quartel.")
+                    return RunnerResult(success=True, reschedule_seconds=1800, reschedule_inputs=inputs)
+                reserved = self.hub.raid_training(jid, units=fits)
+                to_train = {int(k): v for k, v in reserved["order"].items()}
+                pending = reserved["pending"]
+                if not to_train:
+                    return RunnerResult(success=True, reschedule_seconds=1800 if pending else 0,
+                                        reschedule_inputs=inputs)
 
             if not to_train:
                 self.log(jid, "warn", "Nenhuma unidade para treinar")
@@ -1052,6 +1084,7 @@ class TrainUnitsRunner(BaseRunner):
             self.log(jid, "info", f"Treinando: {summary}")
 
             queued_before = _queued_by_unit(state)
+            self._reserve_maintenance(jid, city_id, to_train)
             result = client.train_units(city_id, position, to_train, building_type)
             refused: dict[int, int] = {}
             try:
@@ -1059,6 +1092,7 @@ class TrainUnitsRunner(BaseRunner):
                 refused = _not_queued(queued_before, _queued_by_unit(after), to_train)
             except Exception as exc:
                 self.log(jid, "warn", f"Treino enviado, mas a fila nao foi lida -- {exc}")
+            self._release_refused(jid, city_id, refused)
             self.save_game_client(ga_id or aid, client)
             if refused:
                 names = ", ".join(f"{unit_names.get(str(uid), uid)} x{qty}" for uid, qty in refused.items())
@@ -1075,12 +1109,25 @@ class TrainUnitsRunner(BaseRunner):
                     reschedule_inputs=inputs,
                     data={"status": "trained", "units": to_train},
                 )
+            if pending:
+                return RunnerResult(success=True, reschedule_seconds=1800, reschedule_inputs=inputs,
+                                    data={"units_trained": to_train})
             return RunnerResult(success=True, data={"units_trained": to_train})
 
         except Exception as exc:
             self.log(jid, "error", f"Treino falhou: {exc}")
             self.save_game_client(ga_id or aid, client)
             return RunnerResult(success=False, data={"error": str(exc)})
+
+    def _reserve_maintenance(self, jid, city_id, units):
+        if getattr(self, "_track_raid_training", False):
+            receipt = self.hub.raid_training(jid, city_id=str(city_id), units=units)
+            if not receipt.get("registered"):
+                raise RuntimeError("Ordem do Manter já registrada ou sem confirmação do Hub.")
+
+    def _release_refused(self, jid, city_id, refused):
+        if refused and getattr(self, "_track_raid_training", False):
+            self.hub.raid_training(jid, city_id=str(city_id), units=refused, rejected=True)
 
     def _distribute(self, jid, aid, ga_id, inputs, building_type, recheck_minutes):
         """N-349 (Distribuir): train a total across the chosen cities, each taking a part in proportion to what it
@@ -1600,6 +1647,12 @@ class TrainUnitsRunner(BaseRunner):
                 city_names=city_names,
             )
 
+            # Count away units like queued units only for planning, never as movable garrison.
+            for cid in city_ids:
+                for uid, qty in getattr(self, "_raid_away", {}).get(str(cid), {}).items():
+                    queued = city_queued.setdefault(cid, {})
+                    queued[uid] = queued.get(uid, 0) + qty
+
             # Phase 2: compute surplus and deficit per city per unit
             # surplus[city_id][uid_str] = how many above target
             # deficit[city_id][uid_str] = how many below target
@@ -1769,18 +1822,22 @@ class TrainUnitsRunner(BaseRunner):
                     _time.sleep(0.4)
                     summary = ', '.join(f'{catalog.get(uid, uid)} x{qty}' for uid, qty in to_train.items())
                     self.log(jid, 'info', f'{meta["name"]}: treinando {summary}')
+                    self._reserve_maintenance(jid, city_id, to_train)
                     client.train_units(city_id, meta['position'], to_train, building_type)
                     accepted = True
+                    refused = {}
                     try:
                         _time.sleep(0.25)
                         train_state = client.fetch_barracks_state(city_id, meta['position'], building_type)
+                        previous_queue = city_queue.get(city_id, [])
                         city_queue[city_id] = list(train_state.get('training_queue') or [])
                         for entry in train_state.get('training_queue') or []:
                             remaining = _to_int(entry.get('remaining_seconds'), 0)
                             if remaining > 0:
                                 queue_wait_seconds.append(remaining)
                         # N-332: the game may refuse without an error; only what shows up in the queue was trained
-                        refused = _not_queued(city_queued.get(city_id) or {}, _queued_by_unit(train_state), to_train)
+                        before = _queued_by_unit({"training_queue": previous_queue})
+                        refused = _not_queued(before, _queued_by_unit(train_state), to_train)
                         if refused:
                             accepted = len(refused) < len(to_train) or any(refused[uid] < _to_int(to_train.get(uid)) for uid in refused)
                             lack = _shortage(_training_capacity(train_state), refused)
@@ -1789,6 +1846,7 @@ class TrainUnitsRunner(BaseRunner):
                             errors.append(str(city_id))
                     except Exception as eta_exc:
                         self.log(jid, 'warn', f'{meta.get("name", city_id)}: treino iniciado, mas ETA da fila nao foi lido -- {eta_exc}')
+                    self._release_refused(jid, city_id, refused)
                     trained_any = trained_any or accepted
                 except Exception as exc:
                     self.log(jid, 'warn', f'{meta.get("name", city_id)}: treino falhou -- {exc}')
