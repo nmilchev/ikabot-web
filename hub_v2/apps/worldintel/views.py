@@ -774,6 +774,12 @@ class WorldTargetRaidView(WorldIntelBaseView):
         back["view"] = "raid"
         done_url = reverse("worldintel:targets") + "?" + back.urlencode()
 
+        # Also block boosted POSTs from tabs still running the pre-fix UI.
+        if "target" in request.POST and (request.POST.get("bulk_confirmed") != "1"
+                                         or request.headers.get("HX-Request") == "true"):
+            messages.error(request, "Lote sem confirmação. Atualize a página e revise os saques novamente.")
+            return HttpResponseRedirect(done_url)
+
         requested = {}
         values = request.POST.getlist("target") or [
             f"{request.POST.get('city_id', '')}:{request.POST.get('island_id', '')}:{request.POST.get('owner_id', '')}"

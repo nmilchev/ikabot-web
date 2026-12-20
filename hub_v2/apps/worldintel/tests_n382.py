@@ -38,9 +38,11 @@ class RaidSelectionTests(TestCase):
     def rows(self):
         return raid_targets(self.account.organization, "s78-br", min_total=1)["targets"]
 
-    def submit(self, **data):
+    def submit(self, boosted=False, **data):
         request = RequestFactory().post("/", {"server_id": "s78-br", "back": "who=player:42&who=tag:AA&min=5&page=2",
-                                               "target": ["88:32:42", "99:32:42", "88:32:42"], **data})
+                                               "bulk_confirmed": "1", "target": ["88:32:42", "99:32:42", "88:32:42"], **data})
+        if boosted:
+            request.META["HTTP_HX_REQUEST"] = "true"
         request.organization = self.account.organization
         request.session = {}
         request._messages = FallbackStorage(request)
@@ -122,3 +124,9 @@ class RaidSelectionTests(TestCase):
         create.reset_mock()
         self.submit(pick=self.pick+":44", origin_99=self.pick+":999")
         create.assert_called_once_with("88", "32", self.pick, source_city_id="44")
+
+    @patch("apps.telegram.api.webhook._create_raid_job")
+    def test_review_cannot_dispatch(self, create):
+        self.submit(pick=self.pick, bulk_confirmed="")
+        self.submit(pick=self.pick, boosted=True)
+        create.assert_not_called()

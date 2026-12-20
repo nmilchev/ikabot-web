@@ -63,7 +63,7 @@
   .tg-card form { cursor:default; }
   .tg-bulk { position: sticky; bottom: 12px; z-index: 20; margin-top: 12px; }
   .tg-bulk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--ik-line); border-left: 4px solid var(--ik-sea); background: rgba(255,253,248,.97); box-shadow: 0 8px 24px #0002; }
-  .tg-bulk-row > button[type=submit] { margin-left: auto; }
+  .tg-bulk-row > [data-tg-review] { margin-left: auto; }
   .tg-bulk-pick { position: static; }
   .tg-bulk-pick summary { list-style: none; }
   .tg-bulk-pick summary::-webkit-details-marker { display: none; }
@@ -187,7 +187,7 @@
   {% if view == 'raid' %}
     <div id="tg-list" class="space-y-3">{% include "worldintel/partials/targets_raid.html" %}</div>
     {# N-382: many targets at once, from the best account or the accounts chosen #}
-    <form id="tgBulk" method="post" action="{% url 'worldintel:target-raid' %}" class="tg-bulk" hidden>
+    <form id="tgBulk" hx-boost="false" method="post" action="{% url 'worldintel:target-raid' %}" class="tg-bulk" hidden>
       {% csrf_token %}
       <input type="hidden" name="server_id" value="{{ server_id }}">
       <div class="tg-bulk-row">
@@ -211,7 +211,7 @@
             {% empty %}<p class="text-xs text-muted">Nenhuma conta ativa neste mundo.</p>{% endfor %}
           </div>
         </details>
-        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-gem"></i> <span data-tg-go>Roubar com a melhor conta</span></button>
+        <button type="button" data-tg-review class="btn btn-primary btn-sm"><i class="bi bi-gem"></i> <span data-tg-go>Roubar com a melhor conta</span></button>
       </div>
     </form>
     <script>
@@ -296,8 +296,10 @@
         bulk.querySelector('[data-tg-clear]').addEventListener('click', resetSelection);
         list.addEventListener('htmx:afterSwap', resetSelection);
         count();
-        bulk.addEventListener('submit', (e) => {
-          e.preventDefault();
+        // Review must never submit, even when HTMX boosts the surrounding page.
+        const review = bulk.querySelector('[data-tg-review]');
+        bulk.addEventListener('submit', e => e.preventDefault());
+        review.addEventListener('click', () => {
           const {n, total, custom, routes} = count();
           if (!n) return;
           const mode = n <= 3 && total <= 5 ? routes.join(' • ') : custom ? (custom === 1 ? '1 origem personalizada' : custom + ' origens personalizadas') :
@@ -308,9 +310,14 @@
             title: 'Confirmar saques', confirmLabel: total === 1 ? 'Criar saque' : 'Criar saques',
             message: `${n} alvo${n > 1 ? 's' : ''}. ${mode}. ${total === 1 ? 'Será solicitado 1 saque' : `Serão solicitados ${total} saques`}.`,
             onConfirm: () => {
-              if (bulk.isConnected && snapshot === new URLSearchParams(new FormData(bulk)).toString()) {
-                bulk.querySelector('button[type=submit]').disabled = true;
-                bulk.submit();
+              if (!review.disabled && bulk.isConnected && snapshot === new URLSearchParams(new FormData(bulk)).toString()) {
+                review.disabled = true;
+                const confirmed = document.createElement('input');
+                confirmed.type = 'hidden';
+                confirmed.name = 'bulk_confirmed';
+                confirmed.value = '1';
+                bulk.appendChild(confirmed);
+                try { bulk.submit(); } finally { confirmed.remove(); }
               }
             }
           }}));
