@@ -46,6 +46,10 @@ def authorize_resources(request, view, node):
         if action in (13, 15, 100) and apps.get_model("jobs.Job")._base_manager.filter(
                 own_job, pk=view.kwargs.get("job_id"), action_code=16).exists():
             specs["game_account_id"] = ("accounts.GameAccount", Q(account__organization_id=org))
+    if request.path.endswith("/interactions/check/"):
+        # N-377: a campaign asks, before handing targets out, about characters of other nodes of the same
+        # organization. Read-only: recording and refusals stay with the node's own characters.
+        specs["game_account_id"] = ("accounts.GameAccount", Q(account__organization_id=org))
     if request.path.endswith("/notify/") and isinstance(request.data, dict):
         child = request.data.get("child_done")
         if isinstance(child, dict) and child.get("child_job_id"):

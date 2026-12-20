@@ -157,6 +157,23 @@ class InteractionTests(TestCase):
         self.assertEqual(picked["game_account_ids"], [str(self.carcereiro.pk)])
         self.assertEqual(PlayerInteraction.objects.count(), 2)
 
+    def test_a_campaign_asks_about_characters_of_another_node(self):
+        # 20/12: the campaign runs on one node and hands targets to characters of other nodes; the check got 404
+        # there, the agent took it as "free", and children were created only to be held (263 in 40 minutes)
+        other = Node.objects.create(name="n377b", transport="https", agent_version="0.6.40", agent_last_seen_at=timezone.now())
+        lobby = Account.objects.create(node=other, label="Outro", email="o@example.com")
+        GameAccount.objects.filter(pk=self.deusa.pk).update(account=lobby)
+        self.spies(self.greed, "96083")
+        headers = {"HTTP_X_AGENT_TOKEN": self.key, "HTTP_X_AGENT_NODE_ID": str(self.node.pk)}
+        post = lambda path, body: self.client.post(f"/api/agent/{path}/", body, content_type="application/json", **headers)
+
+        r = post("interactions/check", {"game_account_id": str(self.deusa.pk), "player_ids": [TARGET]})
+
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertFalse(r.json()["verdicts"][TARGET]["ok"])
+        self.assertEqual(post("interactions/record", {"game_account_id": str(self.deusa.pk), "kind": "spy",
+                                                       "city_id": "96080"}).status_code, 404)   # writing stays per node
+
 
 class SpyPresenceBoardTests(InteractionTests):
     def test_spies_on_the_way_join_the_line_of_their_player(self):
