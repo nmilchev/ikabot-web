@@ -1379,9 +1379,14 @@ class SpyRunner(BaseRunner):
             gid = str(g.get("spy_id") or "")
             if gid and gid in seen:
                 continue
-            if city_id_str and str(g.get("target_city_id") or "").strip() == city_id_str:
+            g_city_id = str(g.get("target_city_id") or "").strip()
+            if city_id_str and g_city_id == city_id_str:
                 result.append(g)
                 if gid: seen.add(gid)
+                continue
+            if city_id_str and g_city_id:
+                # 20/12: a player with two cities of the same name (Furret, "Polis" 96659 and 96660): the group of
+                # the other city was taken as ours by the name, no spy was sent and the mission failed every 10 min
                 continue
             g_city  = str(g.get("city_name") or "").strip().lower()
             g_owner = str(g.get("owner") or "").strip().lower()

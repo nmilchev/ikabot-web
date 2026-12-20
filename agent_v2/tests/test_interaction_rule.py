@@ -151,3 +151,21 @@ class RescheduleRetryTests(unittest.TestCase):
         with self.assertRaises(requests.HTTPError):
             hub.reschedule_job("j", 60)
         self.assertEqual(len(calls), 3)
+
+
+class SameNameCityTests(unittest.TestCase):
+    """20/12: Furret has two cities called "Polis"; the spies of one were counted for the other."""
+
+    def groups(self, target):
+        from runners.spy import SpyRunner
+        state = {"target_groups": [
+            {"owner": "Furret", "city_name": "Polis", "target_city_id": "96659", "count_in_use": 8, "is_waiting": True},
+            {"owner": "Furret", "city_name": "Polis", "target_city_id": "", "count_in_use": 3, "is_travelling": True},
+        ]}
+        return SpyRunner._get_target_groups(SpyRunner.__new__(SpyRunner), state, target, "Polis", "Furret")
+
+    def test_the_group_of_the_other_city_of_the_same_name_is_not_ours(self):
+        self.assertEqual([g["count_in_use"] for g in self.groups("96660")], [3])   # only the one without id
+
+    def test_the_group_of_our_city_is_found_by_its_id(self):
+        self.assertEqual(sorted(g["count_in_use"] for g in self.groups("96659")), [3, 8])
