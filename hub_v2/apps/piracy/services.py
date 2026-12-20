@@ -82,8 +82,10 @@ def _ranking_clock(highscore: dict) -> int | None:
 def accounts_on(server_id: str) -> list:
     """The organization's active game accounts on that server (the request's scope applies)."""
     from apps.accounts.models import GameAccount
+    from apps.jobs.services.eligibility import enabled_game_accounts
 
-    return list(GameAccount.objects.filter(server_id=server_id, active=True, account__active=True)
+    # 20/12: also a blocked character and a disabled agent stay out
+    return list(GameAccount.objects.filter(enabled_game_accounts(), server_id=server_id)
                 .select_related("account").order_by("account__label", "name"))
 
 

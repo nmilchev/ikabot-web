@@ -33,6 +33,7 @@ from core.catalogs import BUILDING_CATALOG
 from core.contracts import ACTION_CATALOG, get_actions_for_ui
 from ..forms import JobCreateForm
 from ..models import ConstructionResourceReservation, Job
+from ..services.eligibility import enabled_game_accounts
 from ..services.workflows import collect_created_jobs, create_job_with_workflow
 from ..services.construction_preview import (
     IKA_TOOLS_URL,
@@ -1160,10 +1161,10 @@ def _world_spy_context(ga, gas: list[str] | None = None) -> dict:
     - The runner can spawn ac=15 child jobs using the correct game account.
     """
     if gas:
-        qs = GameAccount.objects.filter(pk__in=gas, server_id=ga.server_id, active=True).order_by("name")
+        qs = GameAccount.objects.filter(enabled_game_accounts(), pk__in=gas, server_id=ga.server_id).order_by("name")
     else:
-        # Fallback: all GAs on same server (single-tenant)
-        qs = GameAccount.objects.filter(server_id=ga.server_id, active=True).order_by("name")
+        # Fallback: all GAs on same server (single-tenant); 20/12: only enabled characters
+        qs = GameAccount.objects.filter(enabled_game_accounts(), server_id=ga.server_id).order_by("name")
 
     all_spy_cities = []
     for other_ga in qs:

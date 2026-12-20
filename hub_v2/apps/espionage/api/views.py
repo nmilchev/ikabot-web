@@ -804,7 +804,7 @@ class ScanRaidAlertsView(APIView):
             # (snapshots atualizados) escolhe conta e envia Telegram.
             all_gas = list(
                 GameAccount.objects
-                .filter(server_id=ga.server_id, active=True)
+                .filter(enabled_game_accounts(), server_id=ga.server_id)
                 .values_list("id", flat=True)
             )
             if not ras.pending_since:

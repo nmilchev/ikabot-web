@@ -171,7 +171,9 @@ def request_public_market_refresh(*, created_by=None, game_account_ids=None) -> 
     from apps.jobs.services.workflows import create_job_with_workflow
 
     counters = {"created": 0, "busy": 0, "vacation": 0, "no_market": 0}
-    accounts = GameAccount.objects.filter(active=True, account__active=True).select_related("account", "account__node")
+    from apps.jobs.services.eligibility import enabled_game_accounts
+
+    accounts = GameAccount.objects.filter(enabled_game_accounts()).select_related("account", "account__node")
     if game_account_ids is not None:
         accounts = accounts.filter(pk__in=list(game_account_ids))
     accounts = list(accounts)
