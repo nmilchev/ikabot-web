@@ -2,6 +2,8 @@
 
 from django.conf import settings
 
+from core.ui import current_ui
+
 
 # Keep the flat items for permission checks and consumers of NAV_SECTIONS.
 _ADMIN_GROUPS = (
@@ -146,6 +148,17 @@ def nav_context(request):
         "user_is_staff": is_staff,
         "personal_profile": profile,
         "personal_display_name": (profile.display_name if profile else "") or getattr(user, "first_name", "") or getattr(user, "username", ""),
+    }
+
+
+def ui_context(request):
+    """Expose the file-backed UI catalog and language switch values."""
+    language_code, ui = current_ui()
+    alternate_code = "pt" if language_code == "en" else "en"
+    return {
+        "UI": ui,
+        "UI_LANGUAGE_CODE": language_code,
+        "UI_ALTERNATE_CODE": alternate_code,
     }
 
 
