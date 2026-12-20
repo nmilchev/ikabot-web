@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import Any
 
 from core.runner_registry import register_runner
@@ -288,6 +289,15 @@ class RaidCityRunner(BaseRunner):
                         fleet_units=blockade_fleet,
                     )
                     self.interaction_sent(jid, ga_id, "attack", city_id=target_city_id)
+                    # 20/12: the form's number is the transport ships' time, not the warships' (Manitoba: the form
+                    # said 11h13, the fleet arrived in 5h36 and the port was checked 5 h late). The arrival the
+                    # military advisor shows for the fleet just sent is the real one.
+                    real = self._blockade_arrival_secs(client, source_city_id, target_city_id)
+                    if real:
+                        if fleet_travel_secs and abs(real - fleet_travel_secs) > 60:
+                            self.log(jid, "info", f"[Raid] Chegada real da frota: {real//60}min {real%60}s "
+                                                  f"(o formulário dizia {fleet_travel_secs//60}min).")
+                        fleet_travel_secs = real
                     fleet_wait = (fleet_travel_secs + 120) if fleet_travel_secs > 30 else (5 * 60)
                     self.log(jid, "info",
                              f"[Raid] ⚓ Blockade enviado: {blockade_fleet}. "
@@ -1088,6 +1098,21 @@ class RaidCityRunner(BaseRunner):
         except Exception as exc:
             self.log(jid, "warn", f"[Raid] Falha ao verificar recursos restantes: {exc}")
             return None
+
+    def _blockade_arrival_secs(self, client, source_city_id, target_city_id) -> int:
+        """Seconds until the blockade fleet just sent reaches the target, from the military advisor (0 if unknown)."""
+        try:
+            advisor = client.fetch_military_advisor(int(source_city_id))
+        except Exception as exc:  # noqa: BLE001 - the form's number is used instead
+            if self.is_network_error(exc):
+                raise
+            return 0
+        now = int(time.time())
+        times = [int(m.get("event_time") or 0) for m in (advisor.get("movement_details") or [])
+                 if isinstance(m, dict) and m.get("is_own", True) and not m.get("is_returning")
+                 and str((m.get("target") or {}).get("cityId") or "") == str(target_city_id)]
+        times = [t for t in times if t > now]
+        return (max(times) - now) if times else 0
 
     def _auto_select_fleet(self, jid: str, snap: dict, city_id: str) -> dict[int, int]:
         """Auto-select all available combat fleet at source city for blockade."""

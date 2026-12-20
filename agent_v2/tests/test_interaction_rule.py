@@ -169,3 +169,28 @@ class SameNameCityTests(unittest.TestCase):
 
     def test_the_group_of_our_city_is_found_by_its_id(self):
         self.assertEqual(sorted(g["count_in_use"] for g in self.groups("96659")), [3, 8])
+
+
+class BlockadeArrivalTests(unittest.TestCase):
+    """20/12: the blockade form gives the transport ships' time; the fleet's real arrival is in the military advisor."""
+
+    def arrival(self, movements):
+        import time
+        from runners.plunder import RaidCityRunner as PlunderRunner
+
+        class Client:
+            def fetch_military_advisor(self, city):
+                return {"movement_details": movements(int(time.time()))}
+
+        runner = PlunderRunner.__new__(PlunderRunner)
+        return runner._blockade_arrival_secs(Client(), "98022", "23968")
+
+    def test_the_fleet_just_sent_gives_the_wait(self):
+        secs = self.arrival(lambda now: [
+            {"is_own": True, "target": {"cityId": 23968}, "event_time": now + 20160},          # 5h36
+            {"is_own": True, "target": {"cityId": 23967}, "event_time": now + 12000},          # another target
+            {"is_own": True, "is_returning": True, "target": {"cityId": 23968}, "event_time": now + 90000}])
+        self.assertTrue(20150 <= secs <= 20160)
+
+    def test_nothing_found_falls_back_to_the_form(self):
+        self.assertEqual(self.arrival(lambda now: []), 0)
