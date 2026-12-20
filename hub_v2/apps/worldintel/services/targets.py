@@ -53,7 +53,7 @@ def _own_cities(organization, server_id: str) -> list[tuple[int, int, str, str, 
                                                                       game_account__server_id=server_id)
                                 .values_list("game_account_id", "game_account__name", "cities")):
         for city in cities or []:
-            if isinstance(city, dict) and city.get("x") is not None and city.get("y") is not None:
+            if isinstance(city, dict) and str(city.get("id") or "").isdigit() and city.get("x") is not None and city.get("y") is not None:
                 out.append((int(city["x"]), int(city["y"]), str(city.get("name") or ""), str(name or ""), str(ga_id),
                             str(city.get("id") or "")))
     return out
@@ -65,20 +65,23 @@ def _accounts_by_trip(own, target) -> list[dict]:
 
     from apps.espionage.services import travel
 
-    best = {}
+    by_account: dict[str, list] = {}
+    names = {}
     for x, y, city_name, account, ga_id, city_id in own:
-        distance = math.dist((x, y), target)
-        if ga_id not in best or distance < best[ga_id][0]:
-            best[ga_id] = (distance, city_name, account, city_id)
+        trip = travel.journey_seconds(math.dist((x, y), target), 60, travel.TROOPS_JOURNEY_BASE)
+        by_account.setdefault(ga_id, []).append({"city_id": city_id, "city": city_name, "trip": trip,
+                                                 "trip_human": travel.human(trip)})
+        names[ga_id] = account
     rows = []
-    for ga_id, (distance, city_name, account, city_id) in best.items():
-        trip = travel.journey_seconds(distance, 60, travel.TROOPS_JOURNEY_BASE)
-        rows.append({"ga_id": ga_id, "account": account, "city_id": city_id, "city": city_name, "trip": trip,
-                     "trip_human": travel.human(trip)})
+    for ga_id, cities in by_account.items():
+        cities.sort(key=lambda c: c["trip"])
+        # Keep nearest as the automatic option alongside explicit origins.
+        rows.append({"ga_id": ga_id, "account": names[ga_id], **cities[0], "cities": cities})
     return sorted(rows, key=lambda r: r["trip"])
 
 
-def raid_targets(organization, server_id: str, *, min_total: int, order: str = "", only_undefended: bool = False) -> dict:
+def raid_targets(organization, server_id: str, *, min_total: int, order: str = "", only_undefended: bool = False,
+                 city_ids=None) -> dict:
     """The cities with a valid stock reading at or above `min_total`, with their defense, the troops' trip from our
     nearest city, and alert and raid state; richest first (or by one resource, or nearest). Possible multi accounts
     come marked and last. Everything is read in a few queries: the page shows hundreds of targets."""
@@ -97,7 +100,10 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
 
     now = timezone.now()
     latest = {}
-    for report in (SpyReport.objects.filter(mission_id=5, game_account__server_id=server_id, expires_at__gt=now)
+    reports = SpyReport.objects.filter(mission_id=5, game_account__server_id=server_id, expires_at__gt=now)
+    if city_ids is not None:
+        reports = reports.filter(target_city_id__in=city_ids)
+    for report in (reports
                    .filter(_success_q()).order_by("created_at")
                    .only("target_city_id", "target_city_name", "target_owner", "target_owner_id", "target_x", "target_y",
                          "data_json", "created_at", "expires_at")):
@@ -106,18 +112,34 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
     rows = [row for row in rows if row[2] >= min_total]
     ids = [row[0] for row in rows]
 
-    garrison = dict(SpyReport.objects.filter(mission_id=6, target_city_id__in=ids).order_by("created_at")
+    garrison = dict(SpyReport.objects.filter(mission_id=6, target_city_id__in=ids, game_account__server_id=server_id).order_by("created_at")
                     .values_list("target_city_id", "data_json"))
     dump_city = {cid: (island, level, ally) for cid, island, level, ally in WorldDumpCity.objects.filter(
         game_city_id__in=ids, dump__game_account__server_id=server_id).order_by("dump__captured_at")
         .values_list("game_city_id", "island__island_id", "level", "ally_tag")}
-    raiding = set()
-    for inputs_json in Job.objects.filter(action_code=RAID, status__in=("queued", "scheduled", "running")).values_list(
-            "inputs_json", flat=True):
+    # Job creation alone does not mean that the agent sent an army.
+    from apps.jobs.models import JobLog
+
+    jobs = Job.objects.filter(action_code=RAID, game_account__server_id=server_id, account__organization=organization)
+    raiding, raided = set(), {}
+
+    def target_of(raw):
         try:
-            raiding.add(str(json.loads(inputs_json or "{}").get("target_city_id") or ""))
-        except ValueError:
-            continue
+            data = json.loads(raw or "{}")
+        except (TypeError, ValueError):
+            return ""
+        return str(data.get("target_city_id") or "") if isinstance(data, dict) else ""
+
+    if ids:
+        active = jobs.filter(status__in=("queued", "scheduled", "running"))
+        raiding.update(target_of(raw) for raw in active.values_list("inputs_json", flat=True))
+        since = min(latest[cid].created_at for cid in ids)
+        sent_logs = JobLog.objects.filter(job__in=jobs, created_at__gte=since,
+                                          message__startswith="[Raid] Exército enviado.").order_by("created_at")
+        for sent_at, raw, name in sent_logs.values_list("created_at", "job__inputs_json", "job__game_account__name"):
+            cid = target_of(raw)
+            if cid in latest:
+                raided[cid] = (sent_at, name or "")
     alerts = {r.target_city_id: r for r in RaidAlertSent.objects.filter(target_city_id__in=ids)}
     multi = marked(organization, server_id, "multi")
     own = _own_cities(organization, server_id)
@@ -127,12 +149,14 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
         troops, ships, fleet = _defense(garrison.get(city_id))
         if only_undefended and (troops or ships):
             continue
-        accounts = _accounts_by_trip(own, (report.target_x, report.target_y)) if own and report.target_x is not None else []
+        accounts = _accounts_by_trip(own, (report.target_x, report.target_y)) if own and None not in (report.target_x, report.target_y) else []
         trip = accounts[0]["trip"] if accounts else 0
         origin = f"{accounts[0]['city']} ({accounts[0]['account']})" if accounts else ""
         island, level, ally = dump_city.get(city_id, ("", 0, ""))
         sent = alerts.get(city_id)
-        state = "raiding" if city_id in raiding else (
+        last_raid = raided.get(str(city_id))
+        raided_after = bool(last_raid and last_raid[0] >= report.created_at)
+        state = "raiding" if city_id in raiding else "raided" if raided_after else (
             "ignored" if sent and sent.ignored_report_id else "alerted" if sent and sent.last_alerted_at else "new")
         out.append({
             "city_id": city_id, "island_id": island, "name": report.target_city_name,
@@ -145,7 +169,8 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
             "troops": troops, "ships": ships, "fleet": fleet,
             "wall": _guess_wall_level_from_city_level(level) if level else None,
             "trip": trip, "trip_human": travel.human(trip) if trip else "", "origin": origin, "accounts": accounts,
-            "state": state, "multi": is_marked(report.target_owner_id, report.target_owner, multi),
+            "ignored": bool(sent and sent.ignored_report_id), "state": state, "multi": is_marked(report.target_owner_id, report.target_owner, multi),
+            "raided_at": last_raid[0] if raided_after else None, "raided_by": last_raid[1] if raided_after else "",
         })
     if order == "near":
         out.sort(key=lambda t: (t["multi"], t["trip"] or 10 ** 9))

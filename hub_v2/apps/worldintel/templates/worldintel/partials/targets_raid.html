@@ -1,16 +1,24 @@
 {% load humanize hub_tags %}
     {% if targets %}
-    <div class="text-xs text-muted">{{ page_obj.paginator.count }} alvo{{ page_obj.paginator.count|pluralize }}</div>
+    <div class="flex items-center gap-3 text-xs text-muted">
+      <span>{{ page_obj.paginator.count }} alvo{{ page_obj.paginator.count|pluralize }}</span>
+      <button type="button" class="link-sea" data-tg-select-all style="font-size:12px;"><i class="bi bi-check2-square"></i> Selecionar todos da página</button>
+    </div>
+    <input type="hidden" name="back" value="{{ back }}" form="tgBulk" data-tg-back>
     <div class="tg-grid">
       {% for t in targets %}
       <div class="tg-card {% if t.multi %}multi{% endif %}">
         <div class="flex items-start justify-between gap-2">
-          <div class="min-w-0">
+          {% if not t.multi and t.state != 'raiding' and t.island_id %}
+          <input type="checkbox" class="tg-sel" data-city="{{ t.city_id }}" data-name="{{ t.name|default:t.city_id }}" name="target" value="{{ t.city_id }}:{{ t.island_id }}:{{ t.owner_id }}" form="tgBulk" aria-label="Selecionar {{ t.name }}">
+          {% endif %}
+          <div class="min-w-0" style="flex:1;">
             <div class="text-sm font-bold text-ink truncate">{{ t.name|default:"—" }} <span class="font-mono text-xs text-muted"><span class="ik-pv">[{{ t.coords }}]</span></span></div>
             <a href="{% url 'worldintel:player-detail' %}?owner_id={{ t.owner_id }}&owner_name={{ t.owner|urlencode }}&dump={{ selected_dump.pk }}" class="text-[11px] link-sea">{{ t.owner }}</a>{% if t.ally %} <span class="text-[11px] text-muted">[{{ t.ally }}]</span>{% endif %}
           </div>
           {% if t.multi %}<span class="tg-chip bad"><i class="bi bi-people-fill"></i> multi</span>
           {% elif t.state == 'raiding' %}<span class="tg-chip sea"><i class="bi bi-arrow-right-circle"></i> saqueando</span>
+          {% elif t.state == 'raided' %}<span class="tg-chip sea" title="saque enviado por {{ t.raided_by }} depois da leitura do estoque"><i class="bi bi-check2-circle"></i> saque enviado {{ t.raided_at|date:"d/m H:i" }}</span>
           {% elif t.state == 'ignored' %}<span class="tg-chip">ignorado</span>
           {% elif t.state == 'alerted' %}<span class="tg-chip gold"><i class="bi bi-bell-fill"></i> alertado</span>
           {% else %}<span class="tg-chip good">novo</span>{% endif %}
@@ -30,8 +38,8 @@
         {% if t.trip_human %}
         <div class="flex items-center gap-2 text-[11px] min-w-0">
           <i class="bi bi-clock" style="color: var(--ik-sea);"></i>
-          <span class="font-semibold text-ink">~{{ t.trip_human }}</span>
-          <span class="text-muted truncate">tropas, de {{ t.origin }}</span>
+          <span class="font-semibold text-ink" data-trip>~{{ t.trip_human }}</span>
+          <span class="text-muted truncate" data-from>tropas, de {{ t.origin }}</span>
         </div>
         {% endif %}
         <div class="flex flex-wrap gap-1.5">
@@ -47,23 +55,28 @@
           <input type="hidden" name="server_id" value="{{ server_id }}">
           <input type="hidden" name="owner_id" value="{{ t.owner_id }}">
           <input type="hidden" name="owner" value="{{ t.owner }}">
+          <input type="hidden" name="back" value="{{ back }}">
           {% if t.accounts %}
           <details class="tg-pick mb-2">
-            <summary class="text-[11px] link-sea" style="cursor:pointer;">Escolher contas</summary>
+            <summary class="text-[11px] link-sea" style="cursor:pointer;"><span class="tg-single-label">Escolher contas</span><span class="tg-origin"><i class="bi bi-geo-alt-fill"></i><span data-origin></span><i class="bi bi-chevron-down"></i></span></summary>
+            <div class="tg-custom-help text-xs text-muted">Escolha a origem só deste alvo. Desmarque as contas para voltar à origem do lote.</div>
             <div class="mt-2 space-y-1" style="max-height: 180px; overflow-y: auto;">
               {% for a in t.accounts %}
-              <label class="flex items-center justify-between gap-2 rounded-lg border px-2 py-1 text-[11px]" style="border-color: var(--ik-line); cursor: pointer;">
-                <span class="flex items-center gap-2 min-w-0">
-                  <input type="checkbox" name="pick" value="{{ a.ga_id }}:{{ a.city_id }}" style="accent-color: var(--ik-sea);">
-                  <span class="truncate"><b class="text-ink">{{ a.account }}</b> <span class="text-muted">{{ a.city }}</span></span>
-                </span>
-                <span class="font-semibold text-ink flex-shrink-0">~{{ a.trip_human }}</span>
-              </label>
+              <div class="flex items-center gap-2 rounded-lg border px-2 py-1 text-[11px]" style="border-color: var(--ik-line);">
+                <label class="flex items-center gap-2 min-w-0" style="cursor: pointer; flex: 0 1 auto;">
+                  <input type="checkbox" name="pick" data-account="{{ a.account }}" value="{{ a.ga_id }}" style="accent-color: var(--ik-sea);">
+                  <b class="text-ink truncate">{{ a.account }}</b>
+                </label>
+                <select name="src_{{ a.ga_id }}" onchange="this.parentElement.querySelector('input[type=checkbox]').checked = true" class="filter-select" style="margin-left:auto; width:auto; max-width:62%; padding:2px 22px 2px 6px; font-size:11px;" aria-label="Cidade de onde sai o saque de {{ a.account }}">
+                  <option value="" data-city="{{ a.city }}" data-time="{{ a.trip_human }}">Mais perto · ~{{ a.trip_human }}</option>
+                  {% for c in a.cities %}<option value="{{ c.city_id }}" data-city="{{ c.city }}" data-time="{{ c.trip_human }}">{{ c.city }} · ~{{ c.trip_human }}</option>{% endfor %}
+                </select>
+              </div>
               {% endfor %}
             </div>
           </details>
           {% endif %}
-          <button type="submit" class="btn btn-primary btn-sm w-full"><i class="bi bi-gem"></i> <span class="tg-go">Roubar com a melhor conta</span></button>
+          <button type="submit" class="tg-individual btn btn-primary btn-sm w-full"><i class="bi bi-gem"></i> <span class="tg-go">Roubar com a melhor conta</span></button>
         </form>
         {% endif %}
       </div>

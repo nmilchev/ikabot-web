@@ -700,14 +700,19 @@ class WorldTargetsView(WorldIntelBaseView):
             except ValueError:
                 tmax = 0
             hide_ignored = self.request.GET.get("hide_ignored") == "1"
-            key = f"targets_raid2:{getattr(organization, 'pk', '-')}:{server_id}:{min_total}:{resource}:{int(undefended)}"
+            hide_raided = self.request.GET.get("hide_raided") == "1"
+            # N-382: a raid sent from here renews the list (the version goes up), so it shows as raided at once
+            version = cache.get(_targets_version_key(organization)) or 0
+            key = (f"targets_raid382:{getattr(organization, 'pk', '-')}:{version}:{server_id}:{min_total}:{resource}:"
+                   f"{int(undefended)}")
             found = cache.get(key)
             if found is None:
                 found = raid_targets(organization, server_id, min_total=min_total, order=resource, only_undefended=undefended)
                 cache.set(key, found, 5 * 60)
             targets = [t for t in found["targets"]
                        if (not tmax or (t["trip"] and t["trip"] <= tmax * 3600))
-                       and not (hide_ignored and t["state"] == "ignored")]
+                       and not (hide_ignored and t["ignored"])
+                       and not (hide_raided and t["state"] in ("raided", "raiding"))]
             # search by player or alliance (chips): only their targets
             from .services.targets import target_matches, target_who_options
             who = [w for w in self.request.GET.getlist("who") if w.partition(":")[0] in ("tag", "player")][:10]
@@ -719,10 +724,21 @@ class WorldTargetsView(WorldIntelBaseView):
             targets = [t for t in targets if target_matches(t, who)]
             query = self.request.GET.copy()
             query.pop("page", None)
+            query.pop("q", None)
             page_obj = Paginator(targets, 60).get_page(self.request.GET.get("page"))
+            back = self.request.GET.copy()
+            back.pop("q", None)
+            # N-382: the accounts that may raid, with every city, for choosing on many targets at once
+            from .services.targets import _own_cities
+            grouped: dict[str, dict] = {}
+            for _x, _y, city_name, account, ga_id, city_id in _own_cities(organization, server_id):
+                grouped.setdefault(ga_id, {"ga_id": ga_id, "account": account, "cities": []})["cities"].append(
+                    {"city_id": city_id, "city": city_name})
+            ctx["own_accounts"] = sorted(grouped.values(), key=lambda a: a["account"].casefold())
             ctx.update({"targets": list(page_obj.object_list), "page_obj": page_obj, "qs": query.urlencode(),
                         "min_total": min_total, "res": resource, "undefended": undefended, "tmax": tmax,
-                        "hide_ignored": hide_ignored, "trip_options": (1, 2, 3, 4, 6, 8, 12, 24)})
+                        "hide_ignored": hide_ignored, "hide_raided": hide_raided, "back": back.urlencode(),
+                        "trip_options": (1, 2, 3, 4, 6, 8, 12, 24)})
         elif view == "pirate":
             ctx["piracy"] = piracy_overview(organization, server_id)
         else:
@@ -731,49 +747,93 @@ class WorldTargetsView(WorldIntelBaseView):
         return ctx
 
 
+def _targets_version_key(organization) -> str:
+    return f"targets_raid_ver:{getattr(organization, 'pk', '-')}"
+
+
 class WorldTargetRaidView(WorldIntelBaseView):
-    """N-174: "Roubar" from the targets page — the same raid job the Telegram button creates, from the best account."""
+    """N-174: "Roubar" from the targets page — the same raid job the Telegram button creates, from the best account.
+    N-382: one target or many at once (target = "city:island:owner id"), with the accounts
+    chosen and each one's city (empty = its city nearest to each target); back to the page with the same filters."""
 
     def post(self, request, *args, **kwargs):
+        from time import time_ns
+
         from django.contrib import messages
+        from django.core.cache import cache
+        from django.http import QueryDict
 
         from apps.espionage.api.views import _choose_raid_account, _parse_enemy_intel
         from apps.telegram.api.webhook import _create_raid_job
+        from .services.targets import raid_targets
 
-        city_id = str(request.POST.get("city_id") or "").strip()
-        island_id = str(request.POST.get("island_id") or "").strip()
-        server_id = str(request.POST.get("server_id") or "").strip()
-        owner_id = str(request.POST.get("owner_id") or "").strip()
-        owner = str(request.POST.get("owner") or "").strip()
-        if not (city_id.isdigit() and island_id.isdigit() and server_id):
+        organization = getattr(request, "organization", None)
+        server_id = request.POST.get("server_id", "").strip()
+        back = QueryDict(request.POST.get("back", ""), mutable=True)
+        back.pop("q", None)
+        back["view"] = "raid"
+        done_url = reverse("worldintel:targets") + "?" + back.urlencode()
+
+        requested = {}
+        values = request.POST.getlist("target") or [
+            f"{request.POST.get('city_id', '')}:{request.POST.get('island_id', '')}:{request.POST.get('owner_id', '')}"
+        ]
+        if not server_id or len(values) > 60:
             raise Http404
-        picks = [p.split(":", 1) for p in request.POST.getlist("pick") if ":" in p]
-        if picks:
-            # N-174: the accounts chosen on the card, each from its nearest city
-            from apps.accounts.models import GameAccount
+        for raw in values:
+            city, _, rest = raw.partition(":")
+            island, _, owner_id = rest.partition(":")
+            if not city.isdigit() or not island.isdigit():
+                raise Http404
+            requested[city] = (island, owner_id)
 
-            from apps.jobs.services.eligibility import enabled_game_accounts
+        defaults = {}
+        for value in request.POST.getlist("pick"):
+            ga_id, _, city = value.partition(":")
+            defaults[ga_id] = city or request.POST.get(f"src_{ga_id}", "")
 
-            allowed = {str(pk) for pk in GameAccount.objects.filter(enabled_game_accounts(), server_id=server_id)
-                       .values_list("pk", flat=True)}
-            created, failed = [], []
-            for ga_id, source_city_id in picks:
-                if ga_id not in allowed or not source_city_id.isdigit():
-                    continue
-                ok, msg = _create_raid_job(city_id, island_id, ga_id, source_city_id=source_city_id)
-                (created if ok else failed).append(msg)
-            if created:
-                messages.success(request, f"{len(created)} saque(s) criado(s).")
-            for msg in failed:
-                messages.error(request, msg)
-            return HttpResponseRedirect(reverse("worldintel:targets") + "?view=raid")
-        intel = _parse_enemy_intel(city_id, owner_id, server_id, owner)
-        choices = _choose_raid_account(city_id, owner_id, server_id, top_n=1, enemy_intel=intel)
-        if not choices:
-            messages.error(request, "Nenhuma conta vence esse alvo agora (ou todas sem mercantes).")
-        else:
+        # Re-read the selected reports rather than trusting cached cards or submitted origins.
+        current = raid_targets(organization, server_id, min_total=0, city_ids=list(requested))
+        targets = {t["city_id"]: t for t in current["targets"]}
+        created, failed = [], []
+        for city, (island, owner_id) in requested.items():
+            target = targets.get(city)
+            if (not target or target["multi"] or target["state"] == "raiding"
+                    or str(target["island_id"]) != island or str(target["owner_id"] or "") != owner_id):
+                failed.append(f"Alvo {city} indisponível ou já em saque.")
+                continue
+            # An explicit selection on this card replaces the shared origins for this target only.
+            picks = {}
+            for value in request.POST.getlist(f"origin_{city}"):
+                ga_id, _, src = value.partition(":")
+                picks[ga_id] = src
+            picks = picks or defaults
+            if picks:
+                accounts = {a["ga_id"]: a for a in target["accounts"]}
+                for ga_id, src in picks.items():
+                    account = accounts.get(ga_id)
+                    if not account or (src and src not in {c["city_id"] for c in account["cities"]}):
+                        failed.append(f"{target['name']} — conta ou cidade de origem indisponível.")
+                        continue
+                    ok, msg = _create_raid_job(city, island, ga_id, source_city_id=src or account["city_id"])
+                    (created if ok else failed).append(msg if ok else f"{target['name']} — {msg}")
+                continue
+            owner = target["owner"]
+            intel = _parse_enemy_intel(city, owner_id, server_id, owner)
+            choices = _choose_raid_account(city, owner_id, server_id, top_n=1, enemy_intel=intel)
+            if not choices:
+                failed.append(f"Nenhuma conta vence {owner or 'o alvo'} [{city}] agora (ou todas sem mercantes).")
+                continue
             top = choices[0]
-            ok, msg = _create_raid_job(city_id, island_id, str(top["ga_id"]), source_city_id=str(top["source_city_id"]))
-            (messages.success if ok else messages.error)(
-                request, f"Saque criado: {top['source_city_name']} ({top['ga_name']})." if ok else msg)
-        return HttpResponseRedirect(reverse("worldintel:targets") + "?view=raid")
+            ok, msg = _create_raid_job(city, island, str(top["ga_id"]), source_city_id=str(top["source_city_id"]))
+            (created if ok else failed).append(f"{top['source_city_name']} ({top['ga_name']})" if ok else msg)
+        if created or failed:
+            cache.set(_targets_version_key(organization), time_ns(), 24 * 3600)
+        if created:
+            if len(created) == 1 and len(requested) == 1 and not picks:
+                messages.success(request, f"Saque criado em {created[0]}.")
+            else:
+                messages.success(request, "1 saque criado." if len(created) == 1 else f"{len(created)} saques criados.")
+        if failed:
+            messages.error(request, ("1 pedido sem envio. " if len(failed) == 1 else f"{len(failed)} pedidos sem envio. ") + " · ".join(failed[:3]))
+        return HttpResponseRedirect(done_url)

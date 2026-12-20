@@ -47,6 +47,27 @@
   .tg-who-menu button span, .tg-who-menu button small { color: var(--ik-muted); font-size: 12px; }
   .tg-who-menu button small { margin-left: auto; }
   .tg-who-menu p { margin: 0; padding: 8px; color: var(--ik-muted); font-size: 13px; }
+  /* N-382: the bar to raid the selected targets */
+  .tg-card:has(.tg-sel) { cursor:pointer; transition:box-shadow .16s,border-color .16s; }
+  .tg-card:has(.tg-sel):hover { border-color:var(--ik-sea); }
+  .tg-card:has(.tg-sel:checked) { border-color:var(--ik-sea); box-shadow:0 0 0 2px var(--ik-sea),0 4px 12px #14799522; background:linear-gradient(140deg,#3999cd11,transparent 57%),var(--ik-paper); }
+  .tg-sel { appearance:none; margin-top:1px; width:19px; height:19px; border:1.5px solid var(--ik-line); border-radius:50%; flex-shrink:0; cursor:pointer; background:var(--ik-paper); display:grid; place-content:center; }
+  .tg-sel:checked { background:var(--ik-sea); border-color:var(--ik-sea); }
+  .tg-sel:checked::after { content:""; width:10px; height:6px; border:solid white; border-width:0 0 2px 2px; transform:translateY(-1px) rotate(-45deg); }
+  .tg-origin,.tg-custom-help,.tg-card:has(.tg-sel:checked) :is(.tg-individual,.tg-single-label) { display:none; }
+  .tg-card:has(.tg-sel:checked) summary { list-style:none; }
+  .tg-card:has(.tg-sel:checked) .tg-origin { display:flex; align-items:center; gap:6px; padding:7px 9px; background:#4289ba12; border:1px solid #4289ba55; border-radius:9px; font-weight:600; font-size:12px; }
+  .tg-origin span { flex:1; overflow-wrap:anywhere; }
+  .tg-card:has(.tg-sel:checked) .tg-custom-help { display:block; margin-top:8px; }
+  .tg-card:has(.tg-sel:checked) details { margin-bottom:0; }
+  .tg-card form { cursor:default; }
+  .tg-bulk { position: sticky; bottom: 12px; z-index: 20; margin-top: 12px; }
+  .tg-bulk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--ik-line); border-left: 4px solid var(--ik-sea); background: rgba(255,253,248,.97); box-shadow: 0 8px 24px #0002; }
+  .tg-bulk-row > button[type=submit] { margin-left: auto; }
+  .tg-bulk-pick { position: static; }
+  .tg-bulk-pick summary { list-style: none; }
+  .tg-bulk-pick summary::-webkit-details-marker { display: none; }
+  .tg-bulk-menu { position: absolute; bottom: calc(100% + 6px); left: 0; width: min(420px, 86vw); max-height: min(320px, 48vh); overflow: auto; padding: 8px; display: grid; gap: 4px; background: var(--ik-paper, #fffdf7); border: 1px solid var(--ik-line); border-radius: 12px; box-shadow: 0 8px 24px #0002; }
 </style>
 
 <div class="space-y-4">
@@ -118,6 +139,11 @@
                onchange="this.parentElement.classList.toggle('good', this.checked)">
         <i class="bi bi-eye-slash"></i> Sem ignorados
       </label>
+      <label class="tg-chip {% if hide_raided %}good{% endif %}" style="cursor:pointer; padding:4px 12px; font-size:11px;">
+        <input type="checkbox" name="hide_raided" value="1" {% if hide_raided %}checked{% endif %} style="display:none;"
+               onchange="this.parentElement.classList.toggle('good', this.checked)">
+        <i class="bi bi-check2-circle"></i> Sem roubados
+      </label>
     </div>
   </form>
   <script>
@@ -160,12 +186,143 @@
 
   {% if view == 'raid' %}
     <div id="tg-list" class="space-y-3">{% include "worldintel/partials/targets_raid.html" %}</div>
+    {# N-382: many targets at once, from the best account or the accounts chosen #}
+    <form id="tgBulk" method="post" action="{% url 'worldintel:target-raid' %}" class="tg-bulk" hidden>
+      {% csrf_token %}
+      <input type="hidden" name="server_id" value="{{ server_id }}">
+      <div class="tg-bulk-row">
+        <span class="text-sm text-ink"><b data-tg-count></b></span>
+        <button type="button" class="link-sea text-xs" data-tg-clear>Limpar</button>
+        <details class="tg-bulk-pick">
+          <summary class="btn btn-secondary btn-sm">Origem do lote</summary>
+          <div class="tg-bulk-menu">
+            <p class="text-xs text-muted">Aplica-se aos alvos sem origem própria.</p>
+            {% for a in own_accounts %}
+            <div class="flex items-center gap-2 rounded-lg border px-2 py-1 text-[11px]" style="border-color: var(--ik-line);">
+              <label class="flex items-center gap-2 min-w-0" style="cursor: pointer;">
+                <input type="checkbox" name="pick" data-account="{{ a.account }}" value="{{ a.ga_id }}" style="accent-color: var(--ik-sea);">
+                <b class="text-ink truncate">{{ a.account }}</b>
+              </label>
+              <select name="src_{{ a.ga_id }}" onchange="this.parentElement.querySelector('input[type=checkbox]').checked = true" class="filter-select" style="margin-left:auto; width:auto; max-width:60%; padding:2px 22px 2px 6px; font-size:11px;" aria-label="Cidade de onde saem os saques de {{ a.account }}">
+                <option value="">Mais perto de cada alvo</option>
+                {% for c in a.cities %}<option value="{{ c.city_id }}">{{ c.city }}</option>{% endfor %}
+              </select>
+            </div>
+            {% empty %}<p class="text-xs text-muted">Nenhuma conta ativa neste mundo.</p>{% endfor %}
+          </div>
+        </details>
+        <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-gem"></i> <span data-tg-go>Roubar com a melhor conta</span></button>
+      </div>
+    </form>
+    <script>
+      (function () {
+        const bulk = document.getElementById('tgBulk');
+        if (!bulk || bulk.dataset.ready) return;
+        bulk.dataset.ready = '1';
+        const list = document.getElementById('tg-list');
+        function origins(form) {
+          return Array.from(form.querySelectorAll('input[name=pick]:checked'), box => {
+            const select = form.elements.namedItem('src_' + box.value);
+            const city = select.value ? select.selectedOptions[0].text.split(' · ')[0] : 'mais próxima';
+            return {ga: box.value, city:select.value, value: box.value + ':' + select.value, label: box.dataset.account + ' · ' + city};
+          });
+        }
+        function count() {
+          bulk.querySelectorAll('[data-override]').forEach(input => input.remove());
+          const common = origins(bulk);
+          let total = 0, custom = 0;
+          const routes = [];
+          for (const field of list.querySelectorAll('[data-trip],[data-from]')) {
+            field.dataset.original ??= field.textContent;
+            field.textContent = field.dataset.original;
+          }
+          const checked = list.querySelectorAll('.tg-sel:checked');
+          for (const box of checked) {
+            const card = box.closest('.tg-card');
+            const own = origins(card.querySelector('form'));
+            const choices = own.length ? own : common;
+            const routesHere = choices.map(choice => {
+              const select = card.querySelector('form').elements.namedItem('src_' + choice.ga);
+              const option = select && Array.from(select.options).find(o => o.value === choice.city);
+              if (!option) return choice.label;
+              const city = option.dataset.city;
+              const account = select.parentElement.querySelector('[data-account]').dataset.account;
+              if (choices.length === 1 && card.querySelector('[data-trip]')) {
+                card.querySelector('[data-trip]').textContent = '~' + option.dataset.time;
+                card.querySelector('[data-from]').textContent = 'tropas, de ' + city + ' (' + account + ')';
+              }
+              return account + ' · ' + city;
+            });
+            if (choices.length > 1 && card.querySelector('[data-trip]')) {
+              card.querySelector('[data-trip]').textContent = choices.length + ' origens';
+              card.querySelector('[data-from]').textContent = 'Veja os tempos por cidade';
+            }
+            routes.push(box.dataset.name + ' ← ' + (routesHere.join(' / ') || 'melhor conta'));
+            total += choices.length || 1;
+            if (own.length) custom++;
+            const label = card.querySelector('[data-origin]');
+            if (label) label.textContent = (own.length ? '' : 'Lote · ') +
+              (routesHere.join(' / ') || 'Melhor conta');
+            for (const choice of own) {
+              const input = document.createElement('input');
+              input.type = 'hidden'; input.dataset.override = '1';
+              input.name = 'origin_' + box.dataset.city; input.value = choice.value;
+              bulk.appendChild(input);
+            }
+          }
+          const n = checked.length;
+          bulk.hidden = !n;
+          bulk.querySelector('[data-tg-count]').textContent = n === 1 ? '1 alvo selecionado' : n + ' alvos selecionados';
+          bulk.querySelector('[data-tg-go]').textContent = total === 1 ? 'Revisar 1 saque' : 'Revisar ' + total + ' saques';
+          return {n, total, custom, routes};
+        }
+        list.addEventListener('change', count);
+        bulk.addEventListener('change', count);
+        list.addEventListener('click', e => {
+          if (e.target.closest('[data-tg-select-all]')) {
+            list.querySelectorAll('.tg-sel').forEach(c => c.checked = true);
+            count(); return;
+          }
+          if (e.target.closest('a,button,form,input,label,select,summary') || window.getSelection().toString()) return;
+          e.target.closest('.tg-card')?.querySelector('.tg-sel')?.click();
+        });
+        function resetSelection() {
+          bulk.reset();
+          list.querySelectorAll('.tg-card form').forEach(form => form.reset());
+          bulk.querySelector('details').open = false;
+          document.querySelectorAll('.tg-sel').forEach(c => c.checked = false);
+          count();
+        }
+        bulk.querySelector('[data-tg-clear]').addEventListener('click', resetSelection);
+        list.addEventListener('htmx:afterSwap', resetSelection);
+        count();
+        bulk.addEventListener('submit', (e) => {
+          e.preventDefault();
+          const {n, total, custom, routes} = count();
+          if (!n) return;
+          const mode = n <= 3 && total <= 5 ? routes.join(' • ') : custom ? (custom === 1 ? '1 origem personalizada' : custom + ' origens personalizadas') :
+            (origins(bulk).map(c => c.label).join(' / ') || 'melhor conta por alvo');
+          const snapshot = new URLSearchParams(new FormData(bulk)).toString();
+          bulk.querySelector('details').open = false;
+          window.dispatchEvent(new CustomEvent('confirm', {detail: {
+            title: 'Confirmar saques', confirmLabel: total === 1 ? 'Criar saque' : 'Criar saques',
+            message: `${n} alvo${n > 1 ? 's' : ''}. ${mode}. ${total === 1 ? 'Será solicitado 1 saque' : `Serão solicitados ${total} saques`}.`,
+            onConfirm: () => {
+              if (bulk.isConnected && snapshot === new URLSearchParams(new FormData(bulk)).toString()) {
+                bulk.querySelector('button[type=submit]').disabled = true;
+                bulk.submit();
+              }
+            }
+          }}));
+        });
+      })();
+    </script>
     <script>
     (function () {
       if (window.__tgPick) return;
       window.__tgPick = true;
       document.addEventListener("change", (ev) => {
-        if (ev.target.name !== "pick") return;
+        if (ev.target.name !== "pick" && !ev.target.name?.startsWith("src_")) return;
         const form = ev.target.closest("form"), label = form && form.querySelector(".tg-go");
         if (!label) return;
         const n = form.querySelectorAll("input[name=pick]:checked").length;
