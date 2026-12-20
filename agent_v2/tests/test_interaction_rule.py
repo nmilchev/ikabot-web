@@ -107,3 +107,47 @@ class SpyGiveBackTests(unittest.TestCase):
     def test_spies_already_there_or_a_job_of_its_own_wait(self):
         self.assertEqual(self.blocked({"__root_job_id": "root"}, stationed=3).reschedule_seconds, 900)
         self.assertEqual(self.blocked({}).reschedule_seconds, 900)
+
+
+class RescheduleRetryTests(unittest.TestCase):
+    def client(self, answers):
+        from unittest.mock import patch
+        import requests
+        from core import hub_client
+
+        hub = hub_client.HubClient.__new__(hub_client.HubClient)
+        calls = []
+
+        def post(path, data):
+            calls.append(path)
+            answer = answers.pop(0)
+            if isinstance(answer, int):
+                resp = requests.Response()
+                resp.status_code = answer
+                raise requests.HTTPError(response=resp)
+            return answer
+
+        hub._post = post
+        self.sleep = patch.object(hub_client.time, "sleep", lambda s: None)
+        self.sleep.start()
+        self.addCleanup(self.sleep.stop)
+        return hub, calls
+
+    def test_a_500_is_tried_again(self):
+        hub, calls = self.client([500, {"new_job_id": "next"}])
+        self.assertEqual(hub.reschedule_job("j", 60)["new_job_id"], "next")
+        self.assertEqual(len(calls), 2)
+
+    def test_a_refusal_is_not_tried_again(self):
+        import requests
+        hub, calls = self.client([400, {"new_job_id": "next"}])
+        with self.assertRaises(requests.HTTPError):
+            hub.reschedule_job("j", 60)
+        self.assertEqual(len(calls), 1)
+
+    def test_three_500s_give_up(self):
+        import requests
+        hub, calls = self.client([500, 502, 500])
+        with self.assertRaises(requests.HTTPError):
+            hub.reschedule_job("j", 60)
+        self.assertEqual(len(calls), 3)

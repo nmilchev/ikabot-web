@@ -30,6 +30,7 @@ CEILING = {"spy": timedelta(hours=12), "attack": timedelta(hours=24), "pillage":
 REFUSAL_RETRY = timedelta(hours=1)        # refused and nothing known holds the player: try again after this
 SEEN_RECHECK = timedelta(minutes=30)      # held by what a reading shows (no end known): look again after this
 FRESH_AFTER = timedelta(seconds=60)       # a reading only proves something about a movement sent before it
+READING_MAX_AGE = timedelta(hours=24)     # a reading older than this proves nothing (no job reads that place any more)
 REFUSAL_TEXTS = ("partilha de ip", "ip sharing", "ip-sharing")
 
 
@@ -72,6 +73,38 @@ def owners_of(ga, city_ids) -> dict[str, tuple[str, str]]:
         return {}
     return {c.game_city_id: (c.owner_id, c.owner_name) for c in
             WorldDumpCity._base_manager.filter(dump=dump, game_city_id__in=ids).only("game_city_id", "owner_id", "owner_name")}
+
+
+def players_by_name(ga, names) -> dict[str, tuple[str, str]]:
+    """owner name (casefold) -> (player id, name), from the newest complete dump of the world. Spies on the way or
+    coming back are listed by the hideout with the player's name only, without the city id."""
+    from apps.worldintel.models import WorldDumpCity
+
+    from functools import reduce
+    from operator import or_
+    from django.db.models import Q
+
+    raw = {str(n).strip() for n in names if str(n or "").strip()}
+    wanted = {n.casefold() for n in raw}
+    dump = _dump(ga) if wanted else None
+    if not dump:
+        return {}
+    out = {}
+    match = reduce(or_, (Q(owner_name__iexact=n) for n in raw))
+    for owner_id, owner_name in (WorldDumpCity._base_manager.filter(match, dump=dump).exclude(owner_id="")
+                                 .values_list("owner_id", "owner_name").distinct()):
+        key = str(owner_name or "").strip().casefold()
+        if key in wanted:
+            out[key] = (owner_id, owner_name)
+    return out
+
+
+def link_players(ga, links) -> list[str]:
+    """The player id behind each link: by the city id when there is one, by the owner's name otherwise."""
+    by_city = owners_of(ga, [l["city_id"] for l in links])
+    by_name = players_by_name(ga, [l["owner"] for l in links if l["city_id"] not in by_city])
+    return [(by_city.get(l["city_id"]) or by_name.get(str(l["owner"] or "").strip().casefold()) or ("", ""))[0]
+            for l in links]
 
 
 def cities_of(ga, player_ids) -> dict[str, set]:
@@ -120,10 +153,12 @@ def seen_links(accounts) -> list[dict]:
     from apps.game.models import AccountSnapshot
 
     accounts = list(accounts)
+    oldest = timezone.now() - READING_MAX_AGE
     own_cities = {str(c.get("id")) for snap in AccountSnapshot._base_manager.filter(game_account__in=accounts).only("cities")
                   for c in (snap.cities or []) if isinstance(c, dict)}
     out = []
-    for r in SafehouseReading._base_manager.filter(game_account__in=accounts).only("game_account_id", "groups", "read_at"):
+    for r in (SafehouseReading._base_manager.filter(game_account__in=accounts, read_at__gte=oldest)
+              .only("game_account_id", "groups", "read_at")):
         for g in r.groups or []:
             if isinstance(g, dict) and int(g.get("count_in_use") or 0) > 0:
                 out.append({"account": r.game_account_id, "city_id": str(g.get("target_city_id") or ""),
@@ -132,6 +167,8 @@ def seen_links(accounts) -> list[dict]:
     for snap in AccountSnapshot._base_manager.filter(game_account__in=accounts).only("game_account_id", "movements"):
         mv = snap.movements or {}
         read_at = _ts(mv.get("captured_at"))
+        if not read_at or read_at < oldest:
+            continue
         for d in mv.get("movement_details") or []:
             if not isinstance(d, dict) or not d.get("is_own"):
                 continue
@@ -183,9 +220,7 @@ def check_many(ga, *, players=(), cities=(), now=None) -> dict[str, Verdict]:
                                                partner_names[row.game_account_id], row.until))
     if partners:
         links = seen_links(partners)
-        link_owner = owners_of(ga, [l["city_id"] for l in links])
-        for link in links:
-            player = link_owner.get(link["city_id"], ("", ""))[0]
+        for link, player in zip(links, link_players(ga, links)):
             if player in wanted:
                 until = link["ends"] if link["ends"] and link["ends"] > now else now + SEEN_RECHECK
                 hold(player, Verdict(False, "partner_busy", "Outra conta da partilha de IP está com este jogador",
@@ -265,8 +300,7 @@ def reconcile(ga, *, now=None) -> int:
     moves_at = _ts(((snap.movements if snap else None) or {}).get("captured_at"))
     hideouts_at = max(SafehouseReading._base_manager.filter(game_account=ga).values_list("read_at", flat=True), default=None)
     links = seen_links([ga])
-    owner = owners_of(ga, [l["city_id"] for l in links])
-    linked = {owner.get(l["city_id"], ("", ""))[0] for l in links}
+    linked = set(link_players(ga, links))
     closed = 0
     for row in rows:
         if row.target_player_id in linked:

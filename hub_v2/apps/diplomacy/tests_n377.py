@@ -61,6 +61,18 @@ class InteractionTests(TestCase):
         self.assertTrue(interactions.check(self.greed, city="96080").ok)       # the same character goes on
         self.assertTrue(interactions.check(self.carcereiro, city="96080").ok)  # outside the group: free
 
+    def test_spies_on_the_way_without_city_id_hold_the_player_by_name(self):
+        # 20/12: the hideout lists spies on the way or coming back with the player's name only
+        SafehouseReading.objects.create(game_account=self.greed, city_id="2", city_name="Casa", read_at=timezone.now(),
+                                        groups=[{"owner": "umseteum", "target_city_id": "", "city_name": "X",
+                                                 "count_in_use": 4, "is_travelling": True}])
+        verdict = interactions.check(self.deusa, city="96080")
+        self.assertEqual((verdict.ok, verdict.by), (False, "Greed"))
+
+    def test_a_reading_older_than_a_day_proves_nothing(self):
+        self.spies(self.greed, "96083", read_at=timezone.now() - timedelta(hours=25))
+        self.assertTrue(interactions.check(self.deusa, city="96080").ok)
+
     def test_a_recorded_movement_holds_until_a_fresh_reading_shows_nothing(self):
         sent = timezone.now() - timedelta(minutes=10)
         interactions.start(self.greed, "spy", city_id="96083", at=sent)
@@ -144,3 +156,24 @@ class InteractionTests(TestCase):
         picked = post("interactions/pick", {"game_account_ids": [str(self.deusa.pk), str(self.carcereiro.pk)], "city_id": "96080"}).json()
         self.assertEqual(picked["game_account_ids"], [str(self.carcereiro.pk)])
         self.assertEqual(PlayerInteraction.objects.count(), 2)
+
+
+class SpyPresenceBoardTests(InteractionTests):
+    def test_spies_on_the_way_join_the_line_of_their_player(self):
+        from apps.espionage.services.presence import board
+
+        WorldDumpCity.objects.filter(game_city_id="96080").update(name="Alfa")
+        self.spies(self.greed, "96083")
+        SafehouseReading.objects.create(game_account=self.deusa, city_id="2", city_name="Casa", read_at=timezone.now(),
+                                        groups=[{"owner": "UmSeteUm", "target_city_id": "", "city_name": "Alfa",
+                                                 "count_in_use": 4, "is_travelling": True}])
+        SafehouseReading.objects.create(game_account=self.guepardo, city_id="3", city_name="Velha",
+                                        read_at=timezone.now() - timedelta(hours=30),
+                                        groups=[{"owner": "Outro", "target_city_id": "1", "count_in_use": 2, "is_waiting": True}])
+
+        players = board(GameAccount.objects.all())["players"]
+
+        self.assertEqual(len(players), 1)
+        self.assertEqual((players[0]["owner"], players[0]["total_cities"], players[0]["spied"]), ("UmSeteUm", 2, 2))
+        self.assertEqual((players[0]["waiting"], players[0]["travelling"]), (3, 4))
+        self.assertTrue(players[0]["split"])

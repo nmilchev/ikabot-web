@@ -11,6 +11,8 @@ import requests
 
 from .config import settings
 
+RESCHEDULE_RETRY_WAIT = (3, 10)      # seconds before the 2nd and 3rd try of a reschedule
+
 logger = logging.getLogger(__name__)
 
 # limit of an ordinary hub call; the blackbox token has its own budget (N-73)
@@ -207,7 +209,21 @@ class HubClient:
         payload: dict[str, Any] = {"delay_seconds": delay_seconds}
         if inputs is not None:
             payload["inputs"] = inputs
-        return self._post(f"/api/agent/jobs/{job_id}/reschedule", payload)
+        # N-377: a 500 or a lost answer here ended the job in error with the action already done in the game
+        # (spies on the way). The hub answers a repeated reschedule with the job it already created, so trying
+        # again is safe.
+        for attempt in range(3):
+            try:
+                return self._post(f"/api/agent/jobs/{job_id}/reschedule", payload)
+            except requests.HTTPError as exc:
+                status = getattr(exc.response, "status_code", 0) or 0
+                if status < 500 or attempt == 2:
+                    raise
+            except (requests.ConnectionError, requests.Timeout):
+                if attempt == 2:
+                    raise
+            logger.warning("Reagendamento de %s falhou no hub; tentando de novo (%d/3)", job_id, attempt + 2)
+            time.sleep(RESCHEDULE_RETRY_WAIT[attempt])
 
     def spawn_job(
         self,
