@@ -37,7 +37,7 @@
           <img src="{% static 'game/buildings/barracks.png' %}" alt="" class="h-10 w-10 object-contain">
           <div>
             <h3 class="text-lg font-bold text-ink">Dispensar unidades</h3>
-            <div class="text-[11px] text-muted">Tropas e barcos de cada cidade, pela última leitura militar.</div>
+            <div class="text-[11px] text-muted">Troops and ships de cada city, pela última leitura militar.</div>
           </div>
         </div>
         <span class="rounded-full px-3 py-1 text-[11px] font-bold"
@@ -48,7 +48,7 @@
       <div class="space-y-3 px-4 py-4 md:px-6">
         <template x-if="!ui.cities.length">
           <div class="rounded-2xl border px-4 py-6 text-center text-sm text-muted" style="border-color: var(--ik-line);">
-            Nenhuma cidade com tropas ou barcos na última leitura desta conta.
+            Nenhuma city com tropas ou barcos na última leitura desta conta.
           </div>
         </template>
         <template x-for="c in ui.cities" :key="c.id">
@@ -81,7 +81,7 @@
       <label class="mx-4 mb-4 flex items-start gap-3 rounded-2xl border px-4 py-3 md:mx-6"
              style="border-color: rgba(187,81,67,0.45); background: rgba(187,81,67,0.06); cursor: pointer;">
         <input type="checkbox" name="{{ form.confirm.html_name }}" {% if form.confirm.value %}checked{% endif %} style="margin-top: 3px;">
-        <span class="text-sm text-ink"><b style="color: var(--ik-bad);">Não tem volta.</b> As unidades dispensadas somem do jogo; nada é feito sem esta confirmação.</span>
+        <span class="text-sm text-ink"><b style="color: var(--ik-bad);">There is no going back.</b> As unidades dispensadas somem do jogo; nada é feito sem esta confirmação.</span>
       </label>
     </div>
     {% endif %}

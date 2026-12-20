@@ -39,7 +39,7 @@
     {# ── History chart ── #}
     <div class="gm-section rounded-lg p-3">
       <div class="flex items-center justify-between mb-2">
-        <h4 class="gm-section-title">Histórico de ouro</h4>
+        <h4 class="gm-section-title">History de ouro</h4>
         {% include "game/partials/kpi_history_period.html" %}
         <span class="gm-section-hint" x-text="historyLoading ? 'Carregando...' : historyState('gold').scopeLabel"></span>
       </div>
@@ -67,12 +67,12 @@
           <div class="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2">
             <template x-if="goldFlow()">
               <div class="gm-card rounded-lg px-3 py-2" title="O que o ritmo de renda atual daria no período">
-                <div class="gm-card-label" style="font-size: 10px;">Renda</div>
+                <div class="gm-card-label" style="font-size: 10px;">Income</div>
                 <div class="font-mono font-bold text-sm gm-text-title" x-text="signedFmt(goldFlow().expected)"></div>
               </div>
             </template>
             <template x-if="goldFlow()">
-              <div class="gm-card rounded-lg px-3 py-2" title="Renda menos o saldo: pesquisa, mercado, unidades">
+              <div class="gm-card rounded-lg px-3 py-2" title="Income menos o saldo: pesquisa, mercado, unidades">
                 <div class="gm-card-label" style="font-size: 10px;">Gastou</div>
                 <div class="font-mono font-bold text-sm gm-text-negative" x-text="goldFlow().spent ? '−' + fmt(goldFlow().spent) : '0'"></div>
               </div>
@@ -119,7 +119,7 @@
             </div>
           </template>
           <div x-show="!topGoldAccounts().length" class="gm-empty">
-            Nenhum dado disponível para o ranking atual.
+            No data available for the current ranking.
           </div>
         </div>
       </div>
@@ -144,7 +144,7 @@
           </template>
         </div>
         <div x-show="!goldRiskAccounts().length" class="gm-empty-ok">
-          Nenhuma conta com líquido negativo no filtro atual.
+          No account with a negative balance in the current filter.
         </div>
       </div>
     </div>

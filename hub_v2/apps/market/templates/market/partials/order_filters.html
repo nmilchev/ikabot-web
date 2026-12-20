@@ -3,7 +3,7 @@
 <div class="px-4 pt-4 pb-3" style="border-bottom: 1px solid var(--ik-line);">
 <div class="flex items-center justify-between gap-3">
   <h3 class="text-sm font-semibold text-ink flex items-center gap-2">
-    <i class="bi bi-list-ul text-sea"></i> Ordens de Mercado
+    <i class="bi bi-list-ul text-sea"></i> Market Orders
   </h3>
   <div x-data="{ filterOpen: false }" class="relative flex items-center gap-2">
     <!-- Refresh button -->
@@ -12,7 +12,7 @@
             hx-target="#table-content"
             hx-swap="innerHTML"
             class="btn btn-secondary btn-sm !px-2"
-            title="Atualizar">
+            title="Refresh">
       <i class="bi bi-arrow-clockwise"></i>
     </button>
     <!-- Filter dropdown -->
@@ -39,10 +39,10 @@
                   hx-get="{% url 'market:orders-partial' %}" hx-target="#table-content"
                   hx-swap="innerHTML" hx-trigger="change"
                   hx-include=".filter-panel [name]" hx-push-url="false">
-            <option value="">Todos</option>
+            <option value="">All</option>
             <option value="0" {% if request.GET.resource_idx == "0" %}selected{% endif %}>Madeira</option>
             <option value="1" {% if request.GET.resource_idx == "1" %}selected{% endif %}>Vinho</option>
-            <option value="2" {% if request.GET.resource_idx == "2" %}selected{% endif %}>Mármore</option>
+            <option value="2" {% if request.GET.resource_idx == "2" %}selected{% endif %}>Marble</option>
             <option value="3" {% if request.GET.resource_idx == "3" %}selected{% endif %}>Cristal</option>
             <option value="4" {% if request.GET.resource_idx == "4" %}selected{% endif %}>Enxofre</option>
           </select>
@@ -53,12 +53,12 @@
                   hx-get="{% url 'market:orders-partial' %}" hx-target="#table-content"
                   hx-swap="innerHTML" hx-trigger="change"
                   hx-include=".filter-panel [name]" hx-push-url="false">
-            <option value="">Todos</option>
+            <option value="">All</option>
             <option value="created" {% if request.GET.status == "created" %}selected{% endif %}>Criado</option>
             <option value="matched" {% if request.GET.status == "matched" %}selected{% endif %}>Pareado</option>
             <option value="jobs_created" {% if request.GET.status == "jobs_created" %}selected{% endif %}>Jobs criados</option>
             <option value="jobs_running" {% if request.GET.status == "jobs_running" %}selected{% endif %}>Jobs executando</option>
-            <option value="completed" {% if request.GET.status == "completed" %}selected{% endif %}>Concluído</option>
+            <option value="completed" {% if request.GET.status == "completed" %}selected{% endif %}>Completed</option>
             <option value="failed" {% if request.GET.status == "failed" %}selected{% endif %}>Falhou</option>
             <option value="canceled" {% if request.GET.status == "canceled" %}selected{% endif %}>Cancelado</option>
           </select>
@@ -70,7 +70,7 @@
                   hx-get="{% url 'market:orders-partial' %}" hx-target="#table-content"
                   hx-swap="innerHTML" hx-trigger="change"
                   hx-include=".filter-panel [name]" hx-push-url="false">
-            <option value="">Todos</option>
+            <option value="">All</option>
             {% for party in order_parties %}<option value="{{ party.id }}" {% if request.GET.buyer == party.id %}selected{% endif %}>{{ party.name }}</option>{% endfor %}
           </select>
         </div>
@@ -89,8 +89,8 @@
         <button type="button"
                 hx-get="{% url 'market:orders-partial' %}" hx-target="#table-content" hx-swap="innerHTML"
                 @click="filterOpen = false; document.querySelectorAll('.filter-panel select').forEach(el => el.value = '')"
-                class="text-sm text-muted hover:text-ink">Limpar filtros</button>
-        <button type="button" @click="filterOpen = false" class="btn btn-primary btn-sm">Fechar</button>
+                class="text-sm text-muted hover:text-ink">Clear filters</button>
+        <button type="button" @click="filterOpen = false" class="btn btn-primary btn-sm">Close</button>
       </div>
     </div>
   </div>

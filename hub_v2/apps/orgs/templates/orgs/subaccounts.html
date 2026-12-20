@@ -1,9 +1,9 @@
 {% extends base_template|default:"base.html" %}
 
-{% block title %}Subcontas{% endblock %}
+{% block title %}Subaccounts{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <span class="text-ink">Subcontas</span>
+  <span class="mx-1">/</span> <span class="text-ink">Subaccounts</span>
 {% endblock %}
 
 {% block content %}
@@ -18,58 +18,58 @@
 <div class="org-cards" style="grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));">
   <div class="org-card">
     <span class="org-icon gold"><i class="bi bi-toggles"></i></span>
-    <span style="flex: 1; min-width: 0;"><span class="org-card-label">Ativas</span>
-      <span class="org-card-value" style="display: block;">{{ active }}{% if limit %} <small style="font-size: .8rem; color: var(--ik-muted);">de {{ limit }}</small>{% endif %}</span>
+    <span style="flex: 1; min-width: 0;"><span class="org-card-label">Active</span>
+      <span class="org-card-value" style="display: block;">{{ active }}{% if limit %} <small style="font-size: .8rem; color: var(--ik-muted);">of {{ limit }}</small>{% endif %}</span>
       {% if limit %}<span class="org-meter{% if active >= limit %} full{% endif %}" style="display: block;"><i style="width: {% widthratio active limit 100 %}%;"></i></span>{% endif %}</span>
   </div>
   {% if BILLING_OPEN and limit and active >= limit %}
   <a class="org-card" href="/organizacao/plano/">
     <span class="org-icon warn"><i class="bi bi-arrow-up-circle"></i></span>
-    <span><span class="org-card-label">Faixa cheia</span><span class="org-card-value" style="display: block; font-size: .95rem;">Subir de faixa</span></span>
+    <span><span class="org-card-label">Tier full</span><span class="org-card-value" style="display: block; font-size: .95rem;">Upgrade tier</span></span>
   </a>
   {% endif %}
 </div>
 
 {% for group in groups %}
 <div class="org-panel" style="margin-bottom: .9rem;">
-  <h3><i class="bi bi-controller"></i> {{ group.account.label }} {% if not group.account.active %}<span class="org-chip off">conta pausada</span>{% endif %}</h3>
+  <h3><i class="bi bi-controller"></i> {{ group.account.label }} {% if not group.account.active %}<span class="org-chip off">account paused</span>{% endif %}</h3>
   {% for world in group.worlds %}
   <div class="org-row" style="flex-wrap: wrap;" x-data="{ rest: false }">
     <div class="main"><b>{{ world.name|default:world.server_id }}</b><span>{% with wname=world.server_id|world_name %}{% if wname %}<span class="ik-pv">{{ wname }}</span> · {% endif %}{% endwith %}{{ world.server_language|upper }} · mundo {{ world.server_number }}</span></div>
     {# N-361: random rest of this sub-account #}
     <button type="button" class="org-chip {% if world.rest_enabled %}gold{% else %}off{% endif %}" style="border: 0; cursor: {% if can_run %}pointer{% else %}default{% endif %};" {% if can_run %}@click="rest = !rest"{% endif %}
-            title="Descanso: a subconta fica sem login de tempos em tempos">
-      <i class="bi bi-moon-stars"></i>{% if world.rest_enabled %}{% if world.rest_until and world.rest_until > now %}descansando até {{ world.rest_until|date:"H:i" }}{% else %}{{ world.rest_every_min_hours }}–{{ world.rest_every_max_hours }} h · {{ world.rest_length_min_hours }}–{{ world.rest_length_max_hours }} h{% endif %}{% else %}sem descanso{% endif %}
+            title="Rest: the subaccount stays logged out periodically">
+      <i class="bi bi-moon-stars"></i>{% if world.rest_enabled %}{% if world.rest_until and world.rest_until > now %}resting until {{ world.rest_until|date:"H:i" }}{% else %}{{ world.rest_every_min_hours }}–{{ world.rest_every_max_hours }} h · {{ world.rest_length_min_hours }}–{{ world.rest_length_max_hours }} h{% endif %}{% else %}no rest{% endif %}
     </button>
-    {% if world.blocked %}<span class="org-chip bad">bloqueada</span>
-    {% elif world.active and group.account.active %}<span class="org-chip ok">ativa</span>
-    {% else %}<span class="org-chip off">pausada</span>{% endif %}
+    {% if world.blocked %}<span class="org-chip bad">blocked</span>
+    {% elif world.active and group.account.active %}<span class="org-chip ok">active</span>
+    {% else %}<span class="org-chip off">paused</span>{% endif %}
     {% if can_run %}
     <form method="post">{% csrf_token %}<input type="hidden" name="world" value="{{ world.pk }}">
       <button type="submit" class="org-switch{% if world.active %} on{% endif %}" title="{% if world.active %}Pausar{% else %}Ativar{% endif %}" aria-label="{% if world.active %}Pausar{% else %}Ativar{% endif %} {{ world.name }}"
               {% if world.blocked %}disabled{% elif not world.active and limit and active >= limit %}disabled{% endif %}></button>
     </form>
     <form method="post" class="org-rest" x-show="rest" x-cloak>{% csrf_token %}<input type="hidden" name="rest_world" value="{{ world.pk }}">
-      <label class="org-rest-on"><input type="checkbox" name="rest_enabled" value="1" {% if world.rest_enabled %}checked{% endif %}> Descanso</label>
-      <span>a cada</span><input type="text" inputmode="numeric" name="every_min" value="{{ world.rest_every_min_hours }}" aria-label="Intervalo mínimo em horas"><span>a</span><input type="text" inputmode="numeric" name="every_max" value="{{ world.rest_every_max_hours }}" aria-label="Intervalo máximo em horas"><span>h,</span>
-      <span>por</span><input type="text" inputmode="numeric" name="length_min" value="{{ world.rest_length_min_hours }}" aria-label="Descanso mínimo em horas"><span>a</span><input type="text" inputmode="numeric" name="length_max" value="{{ world.rest_length_max_hours }}" aria-label="Descanso máximo em horas"><span>h</span>
-      <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
-      {% if world.rest_enabled and world.rest_note %}<span class="org-rest-note">{{ world.rest_note }}</span>{% elif world.rest_enabled and world.rest_next_at and not world.rest_until %}<span class="org-rest-note">próximo a partir de {{ world.rest_next_at|date:"d/m H:i" }}</span>{% endif %}
+      <label class="org-rest-on"><input type="checkbox" name="rest_enabled" value="1" {% if world.rest_enabled %}checked{% endif %}> Rest</label>
+      <span>every</span><input type="text" inputmode="numeric" name="every_min" value="{{ world.rest_every_min_hours }}" aria-label="Minimum interval in hours"><span>to</span><input type="text" inputmode="numeric" name="every_max" value="{{ world.rest_every_max_hours }}" aria-label="Maximum interval in hours"><span>h,</span>
+      <span>for</span><input type="text" inputmode="numeric" name="length_min" value="{{ world.rest_length_min_hours }}" aria-label="Minimum rest duration in hours"><span>to</span><input type="text" inputmode="numeric" name="length_max" value="{{ world.rest_length_max_hours }}" aria-label="Maximum rest duration in hours"><span>h</span>
+      <button type="submit" class="btn btn-primary btn-sm">Save</button>
+      {% if world.rest_enabled and world.rest_note %}<span class="org-rest-note">{{ world.rest_note }}</span>{% elif world.rest_enabled and world.rest_next_at and not world.rest_until %}<span class="org-rest-note">next starting at {{ world.rest_next_at|date:"d/m H:i" }}</span>{% endif %}
     </form>
     {% endif %}
   </div>
   {% empty %}
-  <p class="text-sm text-muted">Nenhuma subconta encontrada ainda.</p>
+  <p class="text-sm text-muted">No subaccounts found yet.</p>
   {% endfor %}
 </div>
 {% empty %}
 <div class="org-panel org-empty">
   <div class="org-empty-art"><i class="bi bi-controller"></i><span class="plus"><i class="bi bi-plus-lg"></i></span></div>
   <div>
-    <h2>Nenhuma conta GameForge ainda</h2>
-    <p>Cadastre a conta e o hub passa a jogar por ela.</p>
+    <h2>No GameForge accounts yet</h2>
+    <p>Add an account and the Hub will play it for you.</p>
     <div class="acts">
-      <a href="/accounts/create/" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Cadastrar conta</a>
+      <a href="/accounts/create/" class="btn btn-primary"><i class="bi bi-plus-lg"></i> Add account</a>
     </div>
   </div>
 </div>

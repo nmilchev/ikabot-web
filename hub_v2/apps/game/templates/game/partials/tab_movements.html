@@ -10,9 +10,9 @@
          const hm = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
          if (d.toDateString() === today.toDateString()) return hm;
          const tomorrow = new Date(today); tomorrow.setDate(today.getDate() + 1);
-         return (d.toDateString() === tomorrow.toDateString() ? 'amanhã ' : d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' }) + ' ') + hm; },
+         return (d.toDateString() === tomorrow.toDateString() ? 'tomorrow ' : d.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit' }) + ' ') + hm; },
        ago(t) { const m = Math.max(0, Math.floor((this.now - t) / 60));
-         return m < 1 ? 'lido agora' : m < 60 ? 'lido há ' + m + ' min' : 'lido há ' + Math.floor(m/60) + 'h ' + String(m%60).padStart(2,'0') + 'min'; } }"
+         return m < 1 ? 'read just now' : m < 60 ? 'read ' + m + ' min ago' : 'read ' + Math.floor(m/60) + 'h ' + String(m%60).padStart(2,'0') + 'min ago'; } }"
      x-init="setInterval(() => { now = Math.floor(Date.now()/1000) }, 1000)">
 
   {% if mv.has_reading %}
@@ -78,9 +78,9 @@
   </div>
 
   {% if not mv.has_reading %}
-  <div class="gm-empty"><i class="bi bi-signpost-split"></i> Movimentos ainda não lidos nesta conta</div>
+  <div class="gm-empty"><i class="bi bi-signpost-split"></i> No unread movements for this account</div>
   {% elif not mv.count %}
-  <div class="gm-empty"><i class="bi bi-water"></i> Nenhum movimento em curso</div>
+  <div class="gm-empty"><i class="bi bi-water"></i> None movimento em curso</div>
   {% endif %}
 
   {% if mv.hostile %}
@@ -103,9 +103,9 @@
           <p class="gm-mv-meta"><span class="gm-mv-tag bad">{{ row.label }}</span></p>
         </div>
         <div class="gm-mv-load"><div class="gm-mv-chips">
-          {% if row.pirate %}<span class="gm-chip"><i class="bi bi-people-fill"></i> tripulação</span>
+          {% if row.pirate %}<span class="gm-chip"><i class="bi bi-people-fill"></i> crew</span>
           {% else %}
-            {% if row.troop_count %}<span class="gm-chip" title="Tropas"><img src="{% static 'game/units/hoplita.png' %}" alt="">{{ row.troop_count|intcomma }}</span>{% endif %}
+            {% if row.troop_count %}<span class="gm-chip" title="Troops"><img src="{% static 'game/units/hoplita.png' %}" alt="">{{ row.troop_count|intcomma }}</span>{% endif %}
             {% if row.ship_count %}<span class="gm-chip" title="Barcos"><img src="{% static 'game/units/trieme.png' %}" alt="">{{ row.ship_count|intcomma }}</span>{% endif %}
           {% endif %}
         </div></div>
@@ -127,7 +127,7 @@
 
   {% if mv.military %}
   <section class="gm-sec">
-    <h5 class="gm-h"><i class="bi bi-shield-shaded"></i> Tropas e frotas <span class="gm-hn">{{ mv.military_count }}</span></h5>
+    <h5 class="gm-h"><i class="bi bi-shield-shaded"></i> Troops e frotas <span class="gm-hn">{{ mv.military_count }}</span></h5>
     <div class="gm-mvs">
       {% for row in mv.military %}{% include "game/partials/movement_row.html" %}{% endfor %}
     </div>

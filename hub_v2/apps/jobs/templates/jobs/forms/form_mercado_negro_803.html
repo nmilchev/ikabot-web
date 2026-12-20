@@ -83,16 +83,16 @@
         </div>
         <h3 class="mt-2 text-xl font-bold text-ink">Listar unidades para venda</h3>
         <p class="mt-1.5 text-sm leading-relaxed text-muted">
-          Coloca unidades militares à venda no Mercado Negro da cidade. Compradores usam o Branch Office para adquirir.
+          Coloca unidades militares à venda no Mercado Negro da city. Compradores usam o Branch Office para adquirir.
         </p>
       </div>
       <div class="shrink-0 rounded-2xl border px-4 py-3 md:min-w-[18rem]"
            style="border-color: rgba(187,81,67,0.18); background: rgba(255,255,255,0.78);">
         <div class="text-[10px] uppercase tracking-[0.16em] text-muted">Cidade selecionada</div>
         <div class="mt-2 text-sm font-semibold text-ink"
-             x-text="selectedCity() ? selectedCity().name : 'Nenhuma cidade selecionada'"></div>
+             x-text="selectedCity() ? selectedCity().name : 'Nenhuma city selecionada'"></div>
         <div class="mt-1 text-[11px] text-muted"
-             x-text="selectedCity() ? `Mercado Negro pos ${selectedCity().black_market_pos}` : 'Selecione uma cidade com Mercado Negro'"></div>
+             x-text="selectedCity() ? `Mercado Negro pos ${selectedCity().black_market_pos}` : 'Selecione uma city com Mercado Negro'"></div>
       </div>
     </div>
   </div>
@@ -108,14 +108,14 @@
                 style="background: var(--ik-bad);">1</span>
           Cidade com Mercado Negro
         </div>
-        <p class="mt-1 text-[11px] text-muted">Somente cidades com o edifício construído aparecem aqui.</p>
+        <p class="mt-1 text-[11px] text-muted">Somente citys com o building built aparecem aqui.</p>
       </div>
 
       <template x-if="!cities.length">
         <div class="rounded-[18px] border border-dashed border-[rgba(187,81,67,0.35)] bg-[rgba(187,81,67,0.04)] px-4 py-5 text-center">
           <i class="bi bi-building-x text-xl" style="color: var(--ik-bad); opacity: 0.5;"></i>
-          <p class="mt-2 text-sm font-semibold text-ink">Nenhuma cidade com Mercado Negro</p>
-          <p class="mt-1 text-xs text-muted">Construa o Mercado Negro em pelo menos uma cidade e rode o Check Status.</p>
+          <p class="mt-2 text-sm font-semibold text-ink">Nenhuma city com Mercado Negro</p>
+          <p class="mt-1 text-xs text-muted">Construa o Mercado Negro em pelo menos uma city e rode o Check Status.</p>
         </div>
       </template>
 
@@ -185,14 +185,14 @@
                     ? 'bg-[rgba(79,134,185,0.12)] text-[var(--ik-sea)] ring-1 ring-[rgba(79,134,185,0.4)]'
                     : 'text-muted hover:text-ink'"
                   class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all">
-            <i class="bi bi-water"></i> Frotas
+            <i class="bi bi-water"></i> Fleets
           </button>
           <button type="button" @click="unitType='troops'; selectedUnitId=0; selectedUnitName='';"
                   :class="unitType==='troops'
                     ? 'bg-[rgba(187,81,67,0.12)] text-[var(--ik-bad)] ring-1 ring-[rgba(187,81,67,0.4)]'
                     : 'text-muted hover:text-ink'"
                   class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all">
-            <i class="bi bi-shield-shaded"></i> Tropas
+            <i class="bi bi-shield-shaded"></i> Troops
           </button>
         </div>
       </div>

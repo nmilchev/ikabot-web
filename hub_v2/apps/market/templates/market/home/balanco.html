@@ -24,7 +24,7 @@
         </div>
         <span class="num" style="text-align:right;color:{% if bar.total >= 0 %}#4b7a3c{% else %}var(--ik-bad){% endif %}">{% if bar.total > 0 %}+{% endif %}{{ bar.total|intcomma }}</span></div>
       {% empty %}
-      <div class="mk-empty">Nenhuma compra no período.</div>
+      <div class="mk-empty">No purchases during this period.</div>
       {% endfor %}
     </div>
 
@@ -32,10 +32,10 @@
 
   <div class="mk-side">
     <div>
-      <div class="mk-h2"><h2>Preço médio pago</h2></div>
+      <div class="mk-h2"><h2>Average price paid</h2></div>
       <div class="mk-tbl">
         <table>
-          <thead><tr><th>Recurso</th><th class="r">Entre contas</th><th class="r">Geral</th></tr></thead>
+          <thead><tr><th>Resource</th><th class="r">Between accounts</th><th class="r">General</th></tr></thead>
           <tbody>
             {% for idx, label in resource_choices %}
             <tr><td><img class="ri" src="{% static resource_icons|get_item:idx %}" alt="">{{ label }}</td>
@@ -53,7 +53,7 @@
         <div class="mk-row"><img src="{% static 'game/premium/comerciante.png' %}" alt="" style="border-radius:6px"><span><b>{{ s.name }}</b><span class="mk-sub">para {{ s.buyers }}</span></span>
           <div class="p"><b class="num">{{ s.gold|intcomma }}</b><small>{{ s.amount|intcomma }} un.</small></div></div>
         {% empty %}
-        <div class="mk-empty">Nenhuma compra no mercado geral no período.</div>
+        <div class="mk-empty">No general-market purchases during this period.</div>
         {% endfor %}
       </div>
     </div>

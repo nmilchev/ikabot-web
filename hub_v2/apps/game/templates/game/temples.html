@@ -1,10 +1,10 @@
 {% extends base_template|default:"base.html" %}
 {% load static humanize hub_tags %}
 
-{% block title %}Templos e Fé{% endblock %}
+{% block title %}{{ UI.temples.title }}{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <span class="text-ink">Templos e Fé</span>
+  <span class="mx-1">/</span> <span class="text-ink">{{ UI.temples.title }}</span>
 {% endblock %}
 
 {% block content %}
@@ -19,7 +19,7 @@
       <div class="flex items-center gap-3">
         <img src="{% static 'game/buildings/temple.png' %}" alt="" class="h-14 w-14 object-contain">
         <div>
-          <h1 class="text-2xl font-bold text-ink">Templos e Fé</h1>
+          <h1 class="text-2xl font-bold text-ink">{{ UI.temples.title }}</h1>
           <div class="mt-1 flex flex-wrap gap-1.5 text-[11px]">
             <span class="rounded-full border px-2 py-0.5 text-muted" style="border-color: var(--ik-line); background: rgba(255,255,255,0.7);">{{ cards|length }} ilha{{ cards|length|pluralize }}</span>
             <span class="rounded-full border px-2 py-0.5 text-muted" style="border-color: var(--ik-line); background: rgba(255,255,255,0.7);">{{ accounts }} conta{{ accounts|pluralize }}</span>
@@ -29,29 +29,29 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <form method="get" class="flex items-center gap-2 rounded-xl border px-2.5 py-1 text-[12px] text-muted" style="border-color: var(--ik-line); background: rgba(255,255,255,0.75);"
-              title="Cidadãos livres que cada cidade mantém fora dos sacerdotes">
-          <img src="{% static 'game/resources/icon_population.png' %}" alt="" class="h-4 w-4"> Reserva
+              title="{{ UI.temples.reserve_help }}">
+          <img src="{% static 'game/resources/icon_population.png' %}" alt="" class="h-4 w-4"> {{ UI.temples.reserve }}
           <input type="number" name="reserva" min="0" value="{{ reserve }}" class="form-input text-center" style="width: 4.5rem; padding: 2px 4px;" onchange="this.form.submit()">
         </form>
         {# N-165: after each temple reading, the islands we worship that slid under 100% get more priests #}
         {% if can_change_rules %}
         <form method="post" class="flex items-center gap-2 rounded-xl border px-2.5 py-1 text-[12px]"
               style="border-color: {% if faith.auto_faith %}rgba(95,140,78,0.5){% else %}var(--ik-line){% endif %}; background: rgba(255,255,255,0.75);"
-              title="Depois de cada leitura dos templos, as ilhas onde você já tem sacerdotes e ficaram abaixo de 100% recebem sacerdotes para 103% (folga para a ilha crescer), respeitando a reserva. Ilhas sem sacerdotes seus não são tocadas.">
+              title="{{ UI.temples.auto_faith }}">
           {% csrf_token %}<input type="hidden" name="action" value="auto_faith">
           <input type="hidden" name="faith_reserve" value="{% if reserve %}{{ reserve }}{% else %}{{ faith.faith_reserve }}{% endif %}">
           <label class="flex cursor-pointer items-center gap-1.5 font-semibold" style="color: {% if faith.auto_faith %}var(--ik-good){% else %}var(--ik-muted){% endif %};">
             <input type="checkbox" name="auto_faith" value="1" {% if faith.auto_faith %}checked{% endif %} onchange="this.form.submit()">
-            Fé em 100% automática
+            {{ UI.temples.auto_faith }}
           </label>
         </form>
         {% endif %}
         <form method="post">{% csrf_token %}<input type="hidden" name="action" value="refresh">
-          <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-clockwise"></i> Ler templos</button>
+          <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-clockwise"></i> {{ UI.temples.read_temples }}</button>
         </form>
         {% if to_balance %}
         <form method="post">{% csrf_token %}<input type="hidden" name="action" value="balance"><input type="hidden" name="reserva" value="{{ reserve }}">
-          <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-sliders"></i> Equilibrar {{ to_balance }} ilha{{ to_balance|pluralize }}</button>
+          <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-sliders"></i> {{ UI.temples.balance }} {{ to_balance }}</button>
         </form>
         {% endif %}
       </div>
@@ -64,8 +64,8 @@
     <input type="hidden" name="defense_on_attack" :value="attack ? '1' : ''">
     <input type="hidden" name="colossus_when_losing" :value="losing ? '1' : ''">
     <div class="mb-2 flex items-center gap-2">
-      <span class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: var(--ik-gold);"><i class="bi bi-stars"></i> Milagres automáticos</span>
-      <button type="submit" class="btn btn-primary btn-sm ml-auto" x-show="dirty" x-cloak><i class="bi bi-check2"></i> Salvar</button>
+      <span class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: var(--ik-gold);"><i class="bi bi-stars"></i> {{ UI.temples.automatic_miracles }}</span>
+      <button type="submit" class="btn btn-primary btn-sm ml-auto" x-show="dirty" x-cloak><i class="bi bi-check2"></i> {{ UI.temples.save }}</button>
     </div>
     <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
       {% for rule in rule_cards %}
@@ -109,10 +109,10 @@
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="text-base font-bold text-ink">{{ island.wonder_name|default:"Milagre" }}</span>
-            {% if island.strength %}<span class="rounded-full px-2 py-0.5 text-[10px] font-bold" style="background: rgba(201,156,78,0.14); color: var(--ik-gold);">força {{ island.strength }}</span>{% endif %}
+            {% if island.strength %}<span class="rounded-full px-2 py-0.5 text-[10px] font-bold" style="background: rgba(201,156,78,0.14); color: var(--ik-gold);">{{ UI.temples.strength }} {{ island.strength }}</span>{% endif %}
             <span class="rounded-full px-2 py-0.5 text-[10px] font-bold"
                   style="{% if island.available %}background: rgba(95,140,78,0.14); color: var(--ik-good);{% else %}background: rgba(0,0,0,0.05); color: var(--ik-muted);{% endif %}">
-              {% if island.available %}disponível{% else %}indisponível{% endif %}</span>
+              {% if island.available %}{{ UI.temples.available }}{% else %}{{ UI.temples.unavailable }}{% endif %}</span>
           </div>
           <div class="mt-0.5 truncate text-[11px] text-muted">{% if island.island_name %}<span class="ik-pv">{{ island.island_name }}</span> · {% endif %}<span class="ik-pv">{{ island.server_id|world }}</span>{% if island.level %} · construção {{ island.level }}{% if island.max_level_reached %} (máx){% endif %}{% endif %}</div>
         </div>
@@ -121,7 +121,7 @@
       {# faith: others (and the miracle's own base) + ours, against 100% #}
       <div class="mt-3">
         <div class="flex items-baseline justify-between text-[11px]">
-          <span class="text-muted">fé <b class="text-lg text-ink">{% if island.faith is not None %}{{ island.faith|floatformat:0 }}%{% else %}—{% endif %}</b></span>
+          <span class="text-muted">{{ UI.temples.faith }} <b class="text-lg text-ink">{% if island.faith is not None %}{{ island.faith|floatformat:0 }}%{% else %}—{% endif %}</b></span>
           {% if island.excess %}<span class="font-semibold" style="color: var(--ik-bad);">sobra {{ island.excess|floatformat:1 }}%</span>
           {% elif island.missing and island.faith is not None %}<span class="font-semibold" style="color: var(--ik-gold);">falta {{ island.missing|floatformat:1 }}%</span>
           {% elif island.faith is not None %}<span class="font-semibold" style="color: var(--ik-good);">no ponto</span>{% endif %}
@@ -167,7 +167,7 @@
           {% if t.target is not None and t.target != t.priests %}
           <span class="font-mono font-bold" style="color: {% if t.target > t.priests %}var(--ik-gold){% else %}var(--ik-bad){% endif %};">→ {{ t.target }}</span>
           {% endif %}
-          {% if t.limit == "populacao" %}<span class="rounded-full px-1.5 text-[10px] font-semibold" style="background: rgba(201,156,78,0.14); color: var(--ik-gold);" title="{{ t.free_citizens }} cidadãos livres{% if t.reserve %}, {{ t.reserve }} mantidos{% endif %}"><i class="bi bi-people"></i> sem livres</span>
+          {% if t.limit == "populacao" %}<span class="rounded-full px-1.5 text-[10px] font-semibold" style="background: rgba(201,156,78,0.14); color: var(--ik-gold);" title="{{ t.free_citizens }} free citizens{% if t.reserve %}, {{ t.reserve }} reserved{% endif %}"><i class="bi bi-people"></i> no free citizens</span>
           {% elif t.limit == "templo" and card.short %}<span class="rounded-full px-1.5 text-[10px] font-semibold" style="background: rgba(0,0,0,0.05); color: var(--ik-muted);">templo cheio</span>{% endif %}
           {% else %}
           <span class="text-[10px] text-muted">sem leitura</span>
@@ -180,7 +180,7 @@
         {% if card.changes %}
         <form method="post">{% csrf_token %}<input type="hidden" name="action" value="balance"><input type="hidden" name="reserva" value="{{ reserve }}"><input type="hidden" name="island" value="{{ island.key }}">
           <button type="submit" class="btn btn-secondary btn-sm">
-            <i class="bi bi-sliders"></i> Equilibrar{% if not card.short %} em 103%{% endif %} ({% if card.delta > 0 %}+{% endif %}{{ card.delta }} sacerdotes{% if card.projected is not None %} → conversão {{ card.projected|floatformat:0 }}%{% endif %})
+            <i class="bi bi-sliders"></i> {{ UI.temples.balance }}{% if not card.short %} {{ UI.temples.at }} 103%{% endif %} ({% if card.delta > 0 %}+{% endif %}{{ card.delta }} {{ UI.temples.priests }}{% if card.projected is not None %} → {{ UI.temples.faith }} {{ card.projected|floatformat:0 }}%{% endif %})
           </button>
         </form>
         {% elif not card.planned %}
@@ -188,8 +188,8 @@
         {% endif %}
         {% if card.short %}
         <span class="rounded-full px-2 py-0.5 text-[11px] font-semibold" style="background: rgba(201,156,78,0.14); color: var(--ik-gold);">
-          <i class="bi {% if card.short_by_people %}bi-people{% else %}bi-building{% endif %}"></i> alcança {{ card.projected|floatformat:0 }}% ·
-          {% if card.short_by_people %}faltam {{ card.short|intcomma }} cidadãos livres{% else %}templos cheios, faltam {{ card.short|intcomma }} vagas{% endif %}{% if card.unread %} · {{ card.unread }} sem leitura{% endif %}</span>
+          <i class="bi {% if card.short_by_people %}bi-people{% else %}bi-building{% endif %}"></i> {{ UI.temples.reach }} {{ card.projected|floatformat:0 }}% ·
+          {% if card.short_by_people %}{{ UI.temples.missing }} {{ card.short|intcomma }} {{ UI.temples.free_citizens }}{% else %}{{ UI.temples.full_temples }}, {{ UI.temples.missing }} {{ card.short|intcomma }} {{ UI.temples.spaces }}{% endif %}{% if card.unread %} · {{ card.unread }} {{ UI.temples.unread }}{% endif %}</span>
         {% endif %}
         {% if island.participants %}
         <details class="w-full">
@@ -216,16 +216,16 @@
   {% if shrines %}
   <div class="flex items-center gap-2 pt-2">
     <img src="{% static 'game/gods/favor.png' %}" alt="" class="h-7 w-7 object-contain">
-    <h2 class="text-lg font-bold text-ink">Santuário dos Deuses</h2>
+    <h2 class="text-lg font-bold text-ink">{{ UI.temples.shrine }}</h2>
   </div>
   <div class="grid grid-cols-1 gap-4 xl:grid-cols-2">
     {% for shrine in shrines %}
     <div class="card !p-4">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span class="text-base font-bold text-ink">{{ shrine.game_account_name }}</span>
-        <span class="text-[11px] text-muted">{{ shrine.city_name }} · nível {{ shrine.level }}</span>
+        <span class="text-[11px] text-muted">{{ shrine.city_name }} · {{ UI.construction.level|lower }} {{ shrine.level }}</span>
         <span class="ml-auto inline-flex items-center gap-1 text-[12px] font-semibold text-ink"><img src="{% static 'game/gods/favor.png' %}" alt="" class="h-4 w-4"> {{ shrine.favor }}</span>
-        {% if shrine.bonus %}<span class="rounded-full px-2 py-0.5 text-[10px] font-bold" style="background: rgba(95,140,78,0.14); color: var(--ik-good);">bênção {{ shrine.bonus }}%</span>{% endif %}
+        {% if shrine.bonus %}<span class="rounded-full px-2 py-0.5 text-[10px] font-bold" style="background: rgba(95,140,78,0.14); color: var(--ik-good);">{{ UI.temples.blessing }} {{ shrine.bonus }}%</span>{% endif %}
         <button type="button" class="btn btn-secondary btn-sm"
                 hx-get="{% url 'jobs:job-form' %}?ga={{ shrine.game_account_id }}&action=36"
                 hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false"
@@ -249,8 +249,8 @@
           <b class="min-w-0 flex-1 truncate text-ink ik-pv">{{ c.name }}</b>
           {% if c.god %}<span class="inline-flex items-center gap-1"><img src="{% static c.god.image %}" alt="" class="h-4 w-4 object-contain">{{ c.god.name }}</span>{% endif %}
           {% if c.status == "ok" %}<span class="font-mono text-muted">{{ c.bonus }}%</span>
-          {% elif c.status == "wrong_good" %}<span class="rounded-full px-1.5 text-[10px] font-semibold" style="background: rgba(187,81,67,0.12); color: var(--ik-bad);">não produz {{ c.god.good }}</span>
-          {% elif c.status == "no_grace" %}<span class="rounded-full px-1.5 text-[10px] font-semibold" style="background: rgba(187,81,67,0.12); color: var(--ik-bad);">sem graça</span>
+          {% elif c.status == "wrong_good" %}<span class="rounded-full px-1.5 text-[10px] font-semibold" style="background: rgba(187,81,67,0.12); color: var(--ik-bad);">does not produce {{ c.god.good }}</span>
+          {% elif c.status == "no_grace" %}<span class="rounded-full px-1.5 text-[10px] font-semibold" style="background: rgba(187,81,67,0.12); color: var(--ik-bad);">{{ UI.temples.no_grace }}</span>
           {% elif c.status == "no_god" %}<span class="text-[10px] text-muted">sem divindade</span>
           {% elif c.status == "other" %}<span class="font-mono text-muted">{{ c.bonus }}%</span>{% endif %}
           {% if c.recommended_god and c.recommended != c.god_id %}
@@ -260,7 +260,7 @@
         {% endfor %}
       </div>
       {% else %}
-      <p class="mt-3 text-[11px] text-muted">A próxima leitura do santuário (Santuário em Loop ou Ativar Santuário) mostra o deus de cada cidade.</p>
+      <p class="mt-3 text-[11px] text-muted">{{ UI.temples.next_shrine_reading }}</p>
       {% endif %}
     </div>
     {% endfor %}

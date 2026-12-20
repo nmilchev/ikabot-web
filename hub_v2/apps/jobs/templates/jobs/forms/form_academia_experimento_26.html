@@ -45,7 +45,7 @@
                   <img src="{{ experiment_ui.summary.academy_icon }}" alt="Academia" class="h-7 w-7 object-contain">
                 </span>
                 <div>
-                  <div class="text-sm font-semibold text-ink">{{ experiment_ui.summary.count }} cidade(s)</div>
+                  <div class="text-sm font-semibold text-ink">{{ experiment_ui.summary.count }} city(s)</div>
                   <div class="text-[11px] text-muted">{% if experiment_ui.summary.has_state %}com leitura de academia{% else %}a primeira execu&ccedil;&atilde;o vai salvar o painel{% endif %}</div>
                 </div>
               </div>
@@ -69,7 +69,7 @@
                 </div>
               </template>
               <template x-if="!selectedCity()">
-                <div class="mt-2 text-sm text-muted">Selecione uma cidade para o ensaio.</div>
+                <div class="mt-2 text-sm text-muted">Selecione uma city para o ensaio.</div>
               </template>
             </div>
           </div>
@@ -83,12 +83,12 @@
             <div class="mb-3 flex items-center justify-between gap-3">
               <div>
                 <div class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: #7a61a8;">Academias</div>
-                <div class="mt-1 text-sm font-semibold text-ink">Priorize cidades de cristal com academia</div>
+                <div class="mt-1 text-sm font-semibold text-ink">Priorize citys de cristal com academia</div>
               </div>
             </div>
             <label class="mb-3 block">
-              <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar cidades</span>
-              <input type="text" x-model="query" class="form-input" placeholder="Buscar por cidade ou coordenada">
+              <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar citys</span>
+              <input type="text" x-model="query" class="form-input" placeholder="Buscar por city ou coordenada">
             </label>
             <div class="grid max-h-[22rem] grid-cols-2 gap-2 overflow-y-auto p-1 xl:grid-cols-4">
               <template x-for="city in filteredCities()" :key="`experiment-${city.id}`">
@@ -128,7 +128,7 @@
                         </div>
                         <div class="mt-2 flex flex-wrap gap-1.5">
                           <span class="inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px]" style="border-color: rgba(219,201,167,0.9); background: rgba(255,255,255,0.76);">
-                            <img src="{{ experiment_ui.summary.crystal_icon }}" alt="Cristal" class="h-3.5 w-3.5 object-contain">
+                            <img src="{{ experiment_ui.summary.crystal_icon }}" alt="Crystal" class="h-3.5 w-3.5 object-contain">
                             <span x-text="new Intl.NumberFormat('pt-BR').format(Number(city.crystal || 0))"></span>
                           </span>
                           <span class="inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px]" style="border-color: rgba(219,201,167,0.9); background: rgba(255,255,255,0.76);" x-text="city.experiment_cost ? `Custo ${new Intl.NumberFormat('pt-BR').format(Number(city.experiment_cost || 0))}` : 'Sem custo salvo'"></span>
@@ -158,7 +158,7 @@
                       <div class="mt-1 text-base font-semibold text-ink" x-text="selectedCity().experiment_points ? `${new Intl.NumberFormat('pt-BR').format(Number(selectedCity().experiment_points || 0))} RP` : 'Sem cache ainda'"></div>
                     </div>
                     <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line); background: rgba(255,255,255,0.78);">
-                      <div class="text-[11px] uppercase tracking-[0.12em] text-muted">Cristal na cidade</div>
+                      <div class="text-[11px] uppercase tracking-[0.12em] text-muted">Crystal na city</div>
                       <div class="mt-1 text-base font-semibold text-ink" x-text="`${new Intl.NumberFormat('pt-BR').format(Number(selectedCity().crystal || 0))} cristal`"></div>
                     </div>
                   </div>
@@ -177,7 +177,7 @@
                     <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line); background: rgba(255,255,255,0.78);">
                       <div class="text-[11px] uppercase tracking-[0.12em] text-muted">Efici&ecirc;ncia</div>
                       <div class="mt-1 text-sm font-medium text-ink" x-text="selectedCity().experiment_cost_per_point ? `${Number(selectedCity().experiment_cost_per_point).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} cristal por RP` : 'Sem base suficiente'"></div>
-                      <div class="mt-1 text-[11px] text-muted" x-text="selectedCity().experiment_short_status || 'Disponibilidade será checada novamente'"></div>
+                      <div class="mt-1 text-[11px] text-muted" x-text="selectedCity().experiment_short_status || 'Availability will be checked again'"></div>
                     </div>
                     <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line); background: rgba(255,255,255,0.78);">
                       <div class="text-[11px] uppercase tracking-[0.12em] text-muted">Saldo para ensaio</div>
@@ -188,7 +188,7 @@
                 </div>
               </template>
               <template x-if="!selectedCity()">
-                <div class="mt-3 text-sm text-muted">Escolha uma cidade para ver custo, ganho e disponibilidade do ensaio.</div>
+                <div class="mt-3 text-sm text-muted">Escolha uma city para ver custo, ganho e disponibilidade do ensaio.</div>
               </template>
             </div>
             <div class="rounded-[22px] border p-4"

@@ -2,7 +2,7 @@
 {% if link and item.url %}<a class="sim-card" href="{{ item.url }}"{% if item.external %} target="_blank" rel="noopener" hx-boost="false"{% endif %}>{% else %}<div class="sim-card">{% endif %}
   <div class="sim-card-head">
     <b>{% if link %}{{ item.title }}{% else %}<i class="bi bi-cpu"></i> Simulador{% endif %}</b>
-    {% if not item.winner_known %}<span class="cbt-state">Sem vencedor no relatório</span>
+    {% if not item.winner_known %}<span class="cbt-state">No winner in the report</span>
     {% else %}<span class="cbt-state {% if item.winner_ok %}win{% else %}loss{% endif %}">{% if item.winner_ok %}Acertou o vencedor{% else %}Errou o vencedor{% endif %}</span>{% endif %}
   </div>
   <div class="sim-versus">

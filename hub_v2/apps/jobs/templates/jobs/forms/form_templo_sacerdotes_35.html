@@ -74,8 +74,8 @@
               </div>
             </div>
             <label class="mb-3 block">
-              <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar cidades</span>
-              <input type="text" x-model="query" class="form-input" placeholder="Buscar por cidade ou coordenada">
+              <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar citys</span>
+              <input type="text" x-model="query" class="form-input" placeholder="Buscar por city ou coordenada">
             </label>
             <template x-for="cityId in (isPreset ? [] : selectedCities)" :key="`priests-${cityId}`">
               <input type="hidden" name="{{ form.cities.html_name }}" :value="cityId">
@@ -143,7 +143,7 @@
               <div @input="value = $event.target.value">{{ form.target_value }}</div>
               {% for error in form.target_value.errors %}<p class="form-error mt-1">{{ error }}</p>{% endfor %}
             </div>
-            <p class="text-[11px] text-muted" x-show="mode === 'island_faith'">Reparte os sacerdotes que faltam (ou sobram) por igual entre as suas cidades de cada ilha, em todas as contas; onde faltar cidadão livre, as outras cidades da ilha completam.</p>
+            <p class="text-[11px] text-muted" x-show="mode === 'island_faith'">Reparte os sacerdotes que faltam (ou sbuildingm) por igual entre as suas citys de cada ilha, em todas as contas; onde faltar cidadão livre, as outras citys da ilha completam.</p>
             <div x-show="mode !== 'keep'">
               <label for="{{ form.reserve_citizens.id_for_label }}" class="mb-1 block text-[11px] font-semibold text-muted">{{ form.reserve_citizens.label }}</label>
               {{ form.reserve_citizens }}

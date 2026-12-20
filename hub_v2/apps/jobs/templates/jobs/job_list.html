@@ -1,23 +1,23 @@
 {% extends "base_list.html" %}
 
-{% block title %}Fila de Jobs{% endblock %}
+{% block title %}{{ UI.jobs_page.title }}{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <span class="text-ink">Fila de Jobs</span>
+  <span class="mx-1">/</span> <span class="text-ink">{{ UI.jobs_page.title }}</span>
 {% endblock %}
 
-{% block page_title %}Fila de Jobs{% endblock %}
-{% block page_subtitle %}Visão operacional por workflow, ciclos e execuções técnicas{% endblock %}
+{% block page_title %}{{ UI.jobs_page.title }}{% endblock %}
+{% block page_subtitle %}{{ UI.jobs_page.subtitle }}{% endblock %}
 
 {% block page_actions %}
 <div class="flex items-center gap-2">
   <a href="?{% if querystring_without_page %}{{ querystring_without_page }}&{% endif %}view=ops"
      class="btn btn-sm {% if job_view_mode != 'tech' %}btn-primary{% else %}btn-secondary{% endif %}">
-    <i class="bi bi-kanban"></i> Operacional
+    <i class="bi bi-kanban"></i> {{ UI.jobs_page.operational }}
   </a>
   <a href="?{% if querystring_without_page %}{{ querystring_without_page }}&{% endif %}view=tech"
      class="btn btn-sm {% if job_view_mode == 'tech' %}btn-primary{% else %}btn-secondary{% endif %}">
-    <i class="bi bi-braces"></i> Técnica
+    <i class="bi bi-braces"></i> {{ UI.jobs_page.technical }}
   </a>
 </div>
 {% endblock %}
@@ -25,7 +25,7 @@
 {% block filter_dropdown %}
 <div x-data="{ filterOpen: false }" class="relative">
   <button @click="filterOpen = !filterOpen" class="btn btn-secondary btn-sm relative" type="button">
-    <i class="bi bi-funnel"></i> Filtros
+    <i class="bi bi-funnel"></i> {{ UI.jobs_page.filters }}
     {% if request.GET.workflow_state or request.GET.workflow_type or request.GET.category or request.GET.status or request.GET.account or request.GET.game_account or request.GET.city or request.GET.action_code or request.GET.node or request.GET.search %}
     <span class="filter-badge"></span>
     {% endif %}
@@ -39,25 +39,25 @@
        x-transition:leave-end="opacity-0 scale-95"
        @click.away="filterOpen = false"
        class="filter-panel right-0">
-    <h3 class="text-sm font-semibold text-ink mb-3">Filtros operacionais</h3>
+    <h3 class="text-sm font-semibold text-ink mb-3">{{ UI.jobs_page.operational_filters }}</h3>
     <input type="hidden" name="view" value="{{ job_view_mode }}">
     <div class="grid grid-cols-1 gap-3">
       <div>
-        <label class="filter-panel-label">Busca geral</label>
+        <label class="filter-panel-label">{{ UI.jobs_page.general_search }}</label>
         <input type="text" name="search"
                value="{{ request.GET.search|default:'' }}"
-               class="filter-input" placeholder="Conta, cidade, nó, texto..."
+               class="filter-input" placeholder="{{ UI.jobs_page.search_placeholder }}"
                hx-get="{{ request.path }}" hx-target="#table-content"
                hx-swap="innerHTML" hx-trigger="keyup changed delay:300ms"
                hx-include=".filter-panel [name]" hx-push-url="true">
       </div>
       <div>
-        <label class="filter-panel-label">Estado operacional</label>
+        <label class="filter-panel-label">{{ UI.jobs_page.operational_state }}</label>
         <select name="workflow_state" class="filter-select"
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
                 hx-include=".filter-panel [name]" hx-push-url="true">
-          <option value="">Todos</option>
+          <option value="">{{ UI.jobs_page.all }}</option>
           {% for value, label in filter.form.workflow_state.field.choices %}
             {% if value %}
             <option value="{{ value }}" {% if request.GET.workflow_state == value %}selected{% endif %}>{{ label }}</option>
@@ -66,12 +66,12 @@
         </select>
       </div>
       <div>
-        <label class="filter-panel-label">Tipo de workflow</label>
+        <label class="filter-panel-label">{{ UI.jobs_page.workflow_type }}</label>
         <select name="workflow_type" class="filter-select"
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
                 hx-include=".filter-panel [name]" hx-push-url="true">
-          <option value="">Todos</option>
+          <option value="">{{ UI.jobs_page.all }}</option>
           {% for value, label in filter.form.workflow_type.field.choices %}
             {% if value %}
             <option value="{{ value }}" {% if request.GET.workflow_type == value %}selected{% endif %}>{{ label }}</option>
@@ -80,36 +80,36 @@
         </select>
       </div>
       <div>
-        <label class="filter-panel-label">Categoria</label>
+        <label class="filter-panel-label">{{ UI.jobs_page.category }}</label>
         <select name="category" class="filter-select"
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
                 hx-include=".filter-panel [name]" hx-push-url="true">
-          <option value="">Todas</option>
+          <option value="">{{ UI.jobs_page.all_feminine }}</option>
           {% for category in category_filter_options %}
           <option value="{{ category.key }}" {% if request.GET.category == category.key %}selected{% endif %}>{{ category.label }}</option>
           {% endfor %}
         </select>
       </div>
       <div>
-        <label class="filter-panel-label">Conta</label>
+        <label class="filter-panel-label">{{ UI.jobs_page.account }}</label>
         <select name="account" class="filter-select"
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
                 hx-include=".filter-panel [name]" hx-push-url="true">
-          <option value="">Todas</option>
+          <option value="">{{ UI.jobs_page.all_feminine }}</option>
           {% for account in filter.form.account.field.queryset %}
           <option value="{{ account.pk }}" {% if request.GET.account == account.pk|stringformat:"s" %}selected{% endif %}>{{ account.label }}</option>
           {% endfor %}
         </select>
       </div>
       <div>
-        <label class="filter-panel-label">Subconta</label>
+        <label class="filter-panel-label">{{ UI.jobs_page.subaccount }}</label>
         <select name="game_account" class="filter-select"
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
                 hx-include=".filter-panel [name]" hx-push-url="true">
-          <option value="">Todas</option>
+          <option value="">{{ UI.jobs_page.all_feminine }}</option>
           {% for ga in filter.form.game_account.field.queryset %}
           <option value="{{ ga.pk }}" {% if request.GET.game_account == ga.pk|stringformat:"s" %}selected{% endif %}>
             {{ ga.name|default:ga.server_id }}
@@ -118,21 +118,21 @@
         </select>
       </div>
       <div>
-        <label class="filter-panel-label">Cidade</label>
+        <label class="filter-panel-label">{{ UI.jobs_page.city }}</label>
         <input type="text" name="city"
                value="{{ request.GET.city|default:'' }}"
-               class="filter-input" placeholder="Cidade..."
+               class="filter-input" placeholder="City..."
                hx-get="{{ request.path }}" hx-target="#table-content"
                hx-swap="innerHTML" hx-trigger="keyup changed delay:300ms"
                hx-include=".filter-panel [name]" hx-push-url="true">
       </div>
       <div>
-        <label class="filter-panel-label">Ação</label>
+        <label class="filter-panel-label">{{ UI.jobs_page.action }}</label>
         <select name="action_code" class="filter-select"
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
                 hx-include=".filter-panel [name]" hx-push-url="true">
-          <option value="">Todas</option>
+          <option value="">{{ UI.jobs_page.all_feminine }}</option>
           {% for action in action_filter_options %}
           <option value="{{ action.code }}" {% if request.GET.action_code == action.code|stringformat:"s" %}selected{% endif %}>
             {{ action.label }}
@@ -141,12 +141,12 @@
         </select>
       </div>
       <div>
-        <label class="filter-panel-label">Status técnico</label>
+        <label class="filter-panel-label">{{ UI.jobs_page.technical_status }}</label>
         <select name="status" class="filter-select"
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
                 hx-include=".filter-panel [name]" hx-push-url="true">
-          <option value="">Todos</option>
+          <option value="">{{ UI.jobs_page.all }}</option>
           {% for value, label in filter.form.status.field.choices %}
             {% if value %}
             <option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>
@@ -155,12 +155,12 @@
         </select>
       </div>
       <div>
-        <label class="filter-panel-label">Nó</label>
+        <label class="filter-panel-label">{{ UI.jobs_page.node }}</label>
         <select name="node" class="filter-select"
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
                 hx-include=".filter-panel [name]" hx-push-url="true">
-          <option value="">Todos</option>
+          <option value="">{{ UI.jobs_page.all }}</option>
           {% for node in filter.form.node.field.queryset %}
           <option value="{{ node.pk }}" {% if request.GET.node == node.pk|stringformat:"s" %}selected{% endif %}>{{ node.name }}</option>
           {% endfor %}
@@ -168,8 +168,8 @@
       </div>
     </div>
     <div class="flex justify-between items-center mt-4 pt-3" style="border-top: 1px solid var(--ik-line);">
-      <a href="{{ request.path }}" class="text-sm text-muted hover:text-ink">Limpar filtros</a>
-      <button type="button" @click="filterOpen = false" class="btn btn-primary btn-sm">Fechar</button>
+      <a href="{{ request.path }}" class="text-sm text-muted hover:text-ink">{{ UI.jobs_page.clear_filters }}</a>
+      <button type="button" @click="filterOpen = false" class="btn btn-primary btn-sm">{{ UI.jobs_page.close }}</button>
     </div>
   </div>
 </div>

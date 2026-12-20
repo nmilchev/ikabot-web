@@ -23,7 +23,7 @@
              class="badge badge-secondary hover:opacity-80 cursor-pointer">{{ row.category_label }}</a>
           {% endif %}
           {% if row.recurring %}
-          <span class="badge badge-info" style="gap: 5px;" title="Ação recorrente: se repete sozinha até ser pausada"><i class="bi bi-arrow-repeat"></i><span>recorrente</span></span>
+          <span class="badge badge-info" style="gap: 5px;" title="Action recorrente: se repete sozinha até ser pausada"><i class="bi bi-arrow-repeat"></i><span>recorrente</span></span>
           {% endif %}
           <span data-wf-badge class="badge {{ row.status|status_badge_class }}">{{ row.status_label }}</span>
         </div>
@@ -103,12 +103,12 @@
       </a>
 
       <button type="button"
-              class="btn btn-secondary btn-sm text-muted" title="Arquivar"
+              class="btn btn-secondary btn-sm text-muted" title="Archive"
               @click="$dispatch('confirm', {
-                title: 'Arquivar workflow',
-                message: 'Arquivar {{ row.title|escapejs }}? Ficará oculto da lista principal. Pode restaurar depois.',
+                title: 'Archive workflow',
+                message: 'Archive {{ row.title|escapejs }}? Ficará oculto da lista principal. Pode restaurar depois.',
                 style: 'primary',
-                confirmLabel: 'Arquivar',
+                confirmLabel: 'Archive',
                 onConfirm: () => {
                   const csrf = JSON.parse(document.body.getAttribute('hx-headers')||'{}')['X-CSRFToken']||'';
                   fetch('{% url 'jobs:workflow-archive' row.workflow.pk %}', {method:'POST',body:new URLSearchParams({csrfmiddlewaretoken:csrf}),headers:{'X-CSRFToken':csrf}})

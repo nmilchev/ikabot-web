@@ -1,13 +1,13 @@
 {% extends base_template|default:"base.html" %}
 {% load static hub_tags %}
 
-{% block title %}Preferências de avisos{% endblock %}
+{% block title %}Preferences de avisos{% endblock %}
 
 {% block breadcrumb_items %}
   <span class="mx-1">/</span>
   <a href="{% url 'notifications:center' %}" class="hover:text-ink">Avisos</a>
   <span class="mx-1">/</span>
-  <span class="text-ink">Preferências</span>
+  <span class="text-ink">Preferences</span>
 {% endblock %}
 
 {% block content %}
@@ -64,7 +64,7 @@
       {% if not email_ready %}<i class="bi bi-exclamation-circle"></i> Envio de e-mail desligado no hub.{% elif not email %}<i class="bi bi-exclamation-circle"></i> Sua conta não tem e-mail.{% else %}<i class="bi bi-envelope"></i> {{ email }}{% endif %}
       · Telegram: <a href="/organizacao/telegram/" class="link-sea">ajustar na página do Telegram</a>
     </p>
-    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check-lg"></i> Salvar</button>
+    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check-lg"></i> Save</button>
   </div>
 </form>
 {% endblock %}

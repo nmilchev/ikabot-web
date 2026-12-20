@@ -1,7 +1,7 @@
 {% load static hub_tags %}
 
 {% if action_code == 37 %}
-{# N-293: Cineteatro em loop — cidade, recompensas e ritmo dos vídeos #}
+{# N-293: Cineteatro em loop — city, recompensas e ritmo dos vídeos #}
 {{ daily_login_ui.cities|json_script:"cinema-cities-data" }}
 <div class="mb-5 rounded-[24px] border shadow-[0_12px_36px_rgba(60,45,18,0.10)]"
      style="border-color: var(--ik-line); background:
@@ -26,7 +26,7 @@
        },
        selectedName() {
          const city = this.cities.find(c => String(c.id) === String(this.cityId || ''));
-         return city ? city.name : 'Primeira cidade';
+         return city ? city.name : 'Primeira city';
        }
      }"
      x-init="cities = JSON.parse(document.getElementById('cinema-cities-data')?.textContent || '[]')">
@@ -67,10 +67,10 @@
                style="border-color: rgba(122,84,160,0.20); background: linear-gradient(180deg, rgba(122,84,160,0.06), rgba(255,255,255,0.82));">
         <div class="mb-3 flex items-center justify-between gap-3">
           <div class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: #7a54a0;">Cidade</div>
-          <input type="text" x-model="query" class="form-input text-sm" style="max-width: 14rem;" placeholder="Buscar cidade">
+          <input type="text" x-model="query" class="form-input text-sm" style="max-width: 14rem;" placeholder="Buscar city">
         </div>
         <div class="grid max-h-[22rem] grid-cols-2 gap-2 overflow-y-auto p-1 xl:grid-cols-3">
-          {# vazio = primeira cidade da conta #}
+          {# vazio = primeira city da conta #}
           <button type="button" @click="cityId = ''"
                   class="relative rounded-[18px] border p-3 text-left transition-all duration-150"
                   :class="!cityId ? 'ring-2 shadow-[0_10px_28px_rgba(79,134,185,0.18)] -translate-y-[1px]' : 'hover:-translate-y-[1px]'"
@@ -82,7 +82,7 @@
                 <i class="bi bi-1-circle text-xl" style="color: #7a54a0;"></i>
               </span>
               <div class="min-w-0">
-                <div class="text-sm font-semibold text-ink">Primeira cidade</div>
+                <div class="text-sm font-semibold text-ink">Primeira city</div>
                 <div class="mt-0.5 text-[11px] text-muted">da conta</div>
               </div>
             </div>
@@ -120,7 +120,7 @@
              style="border-color: rgba(201,156,78,0.24); background: linear-gradient(180deg, rgba(201,156,78,0.10), rgba(255,255,255,0.84));">
           <div class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: var(--ik-gold-dark);">Recompensas</div>
           <div class="mt-3 grid grid-cols-2 gap-2">
-            {% with field=form.collect_resource key="resource" title="Produção" detail="+10% por 12 h" %}
+            {% with field=form.collect_resource key="resource" title="Production" detail="+10% por 12 h" %}
             <label class="relative cursor-pointer rounded-[18px] border p-3 transition-all duration-150"
                    :class="rewards.{{ key }} ? 'ring-2 ring-[var(--ik-good)] -translate-y-[1px]' : 'opacity-70'"
                    :style="rewards.{{ key }} ? 'border-color: var(--ik-good); background: linear-gradient(180deg, #fff, rgba(95,140,78,0.08));' : 'border-color: rgba(219,201,167,0.9); background: rgba(255,255,255,0.8);'">
@@ -209,7 +209,7 @@
               {% for error in form.video_max_seconds.errors %}<p class="form-error mt-1"><i class="bi bi-exclamation-circle text-[10px]"></i> {{ error }}</p>{% endfor %}
             </div>
             <div>
-              <div class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-ink"><i class="bi bi-pause-circle" style="color: var(--ik-sea);"></i> Pausa entre vídeos (s)</div>
+              <div class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-ink"><i class="bi bi-pause-circle" style="color: var(--ik-sea);"></i> Pause between videos (s)</div>
               <div class="grid items-center gap-2" style="grid-template-columns: 1fr auto 1fr;">
                 {{ form.pause_min_seconds }}<span class="text-muted">–</span>{{ form.pause_max_seconds }}
               </div>
@@ -218,12 +218,12 @@
             </div>
             <div class="grid grid-cols-2 gap-3">
               <div>
-                <div class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-ink"><i class="bi bi-shuffle" style="color: var(--ik-good);"></i> Atraso da próxima (min)</div>
+                <div class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-ink"><i class="bi bi-shuffle" style="color: var(--ik-good);"></i> Next delay (min)</div>
                 {{ form.next_random_minutes }}
                 {% for error in form.next_random_minutes.errors %}<p class="form-error mt-1"><i class="bi bi-exclamation-circle text-[10px]"></i> {{ error }}</p>{% endfor %}
               </div>
               <div>
-                <div class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-ink"><i class="bi bi-clock-history" style="color: var(--ik-muted);"></i> Sem horário do jogo (h)</div>
+                <div class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold text-ink"><i class="bi bi-clock-history" style="color: var(--ik-muted);"></i> No game schedule (h)</div>
                 {{ form.fallback_interval_hours }}
                 {% for error in form.fallback_interval_hours.errors %}<p class="form-error mt-1"><i class="bi bi-exclamation-circle text-[10px]"></i> {{ error }}</p>{% endfor %}
               </div>

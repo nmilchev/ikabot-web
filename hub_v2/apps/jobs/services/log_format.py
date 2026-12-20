@@ -23,6 +23,7 @@ from datetime import timedelta
 from django.templatetags.static import static
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import get_language
 
 LEVELS = {
     "error": {"label": "Erro", "icon": "bi-x-circle-fill", "color": "var(--ik-bad)", "rank": 3},
@@ -362,6 +363,39 @@ def _translate(message: str) -> str:
     for pattern, replacement in PHRASES:
         message = pattern.sub(replacement, message)
     return message
+
+
+_EN_LOG_TEXT = {
+    "Erro": "Error", "Aviso": "Warning", "Execução iniciada": "Execution started",
+    "Próxima execução agendada": "Next execution scheduled", "Login no jogo": "Game login",
+    "Login concluído": "Login completed", "Sessão reaproveitada, sem novo login": "Reused session, no new login",
+    "Coletando o bônus diário de login": "Collecting the daily login bonus", "Agente": "Agent",
+    "Servidor": "Server", "Conta": "Account", "Proxy": "Proxy", "Daqui a": "In",
+    "Quando": "When", "Duração": "Duration", "Etapa": "Step", "Cidade": "City",
+    "Cidades": "Cities", "Cidade alvo": "Target city", "Origem": "Origin", "Destino": "Destination",
+    "Obra concluída": "Construction completed", "Obra iniciada": "Construction started",
+    "Promovendo próxima etapa no mesmo ciclo": "Promoting the next step in the same cycle",
+    "Vinho em obra": "Wine production in progress", "Plano de Construção": "Construction plan",
+    "Construção concluída": "Construction completed", "Pesquisa concluída": "Research completed",
+    "Status concluído": "Status completed", "concluído": "completed", "Concluído": "Completed",
+    "iniciada(s) neste ciclo": "started in this cycle", "próxima verificação": "next check",
+    "Madeira": "Wood", "Vinho": "Wine", "Mármore": "Marble", "Cristal": "Crystal",
+    "Enxofre": "Sulfur", "Ouro": "Gold", "Recurso": "Resource", "Quantidade": "Amount",
+    "Nível": "Level", "Edifício": "Building", "Prédio": "Building", "Login": "Login",
+    "abrir a espionagem": "open espionage", "relatórios de espionagem do alvo": "target espionage reports",
+}
+
+
+def _english_text(value: str) -> str:
+    """Translate the presentation vocabulary without changing stored log text."""
+    text = str(value or "")
+    for source, target in sorted(_EN_LOG_TEXT.items(), key=lambda item: len(item[0]), reverse=True):
+        text = text.replace(source, target)
+    return text
+
+
+def _english_ui() -> bool:
+    return (get_language() or "pt").lower().startswith("en")
 
 
 class LogContext:
@@ -769,9 +803,21 @@ def format_log(level: str, message: str, *, context: LogContext | None = None, m
         image_url = built[0]        # a obra de um predio: a imagem do predio
     if level in ("error", "warn"):
         icon, image_url = LEVELS[level]["icon"], ""   # um problema e um problema, qualquer que seja o assunto
+    if _english_ui():
+        title = _english_text(title or raw)
+        fields = [
+            {
+                **field,
+                "label": _english_text(field.get("label", "")),
+                "value": _english_text(field.get("value", "")),
+                "title": _english_text(field.get("title", "")),
+            }
+            for field in fields
+        ]
+        tags = [_english_text(tag) for tag in tags]
     return {
         "level": level,
-        "level_label": LEVELS[level]["label"],
+        "level_label": _english_text(LEVELS[level]["label"]) if _english_ui() else LEVELS[level]["label"],
         "color": LEVELS[level]["color"],
         "icon": icon,
         "image_url": image_url,

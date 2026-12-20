@@ -1,10 +1,10 @@
 {% extends base_template|default:"base.html" %}
 
-{% block title %}Dashboard{% endblock %}
+{% block title %}{{ UI.dashboard.title }}{% endblock %}
 
 {% block breadcrumb %}
 <nav class="text-sm text-muted">
-  <span class="text-ink font-medium">Dashboard</span>
+  <span class="text-ink font-medium">{{ UI.dashboard.title }}</span>
 </nav>
 {% endblock %}
 

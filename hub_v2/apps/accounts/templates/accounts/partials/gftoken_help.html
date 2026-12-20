@@ -1,36 +1,36 @@
-{# N-126: como pegar o gf-token-production — sempre visível ao lado do campo, e o tour aponta para cá #}
+{# N-126: how to get gf-token-production — always visible beside the field #}
 <div data-tour="gf-help" x-data="{ copied: false, cmd: `copy(document.cookie.split('; ').find(c => c.startsWith('gf-token-production='))); 'Token copiado'` }"
      style="margin-top: .6rem; border: 1px solid var(--ik-line); border-radius: .75rem; background: var(--ik-paper); padding: .8rem .9rem;">
   <div style="display: flex; align-items: center; gap: .45rem; font-size: .8rem; font-weight: 700; color: var(--ik-ink); margin-bottom: .6rem;">
-    <i class="bi bi-cookie" style="color: #c99c4e;"></i> Como pegar o token
+    <i class="bi bi-cookie" style="color: #c99c4e;"></i> How to get the token
   </div>
   <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: .55rem;">
     <div style="display: flex; gap: .55rem; align-items: flex-start;">
       <span style="flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: rgba(201,156,78,.2); color: #7a5618; font-size: .72rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;">1</span>
-      <span class="text-xs" style="color: var(--ik-ink); line-height: 1.4;">Entre no <a href="https://lobby.ikariam.gameforge.com/pt_BR/" target="_blank" rel="noopener" hx-boost="false" class="link-sea font-semibold">lobby do Ikariam</a> com a conta</span>
+      <span class="text-xs" style="color: var(--ik-ink); line-height: 1.4;">Open the <a href="https://lobby.ikariam.gameforge.com/" target="_blank" rel="noopener" hx-boost="false" class="link-sea font-semibold">Ikariam lobby</a> and sign in</span>
     </div>
     <div style="display: flex; gap: .55rem; align-items: flex-start;">
       <span style="flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: rgba(201,156,78,.2); color: #7a5618; font-size: .72rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;">2</span>
-      <span class="text-xs" style="color: var(--ik-ink); line-height: 1.4;"><b>F12</b> → aba <b>Console</b> → cole o comando e tecle Enter</span>
+      <span class="text-xs" style="color: var(--ik-ink); line-height: 1.4;"><b>F12</b> → <b>Console</b> tab → paste the command and press Enter</span>
     </div>
     <div style="display: flex; gap: .55rem; align-items: flex-start;">
       <span style="flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: rgba(201,156,78,.2); color: #7a5618; font-size: .72rem; font-weight: 700; display: inline-flex; align-items: center; justify-content: center;">3</span>
-      <span class="text-xs" style="color: var(--ik-ink); line-height: 1.4;">O token já fica copiado: cole no campo acima (pode colar como vier)</span>
+      <span class="text-xs" style="color: var(--ik-ink); line-height: 1.4;">The token is copied: paste it in the field above (in any format)</span>
     </div>
   </div>
   {# N-318: one button copies the command; the command itself only on request, wrapped instead of cut #}
   <div style="display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-top: .7rem;">
     <button type="button" class="btn btn-primary btn-sm"
             @click="navigator.clipboard.writeText(cmd).then(() => { copied = true; setTimeout(() => copied = false, 1800) })">
-      <i class="bi" :class="copied ? 'bi-check2' : 'bi-clipboard'"></i> <span x-text="copied ? 'Comando copiado' : 'Copiar comando'"></span>
+      <i class="bi" :class="copied ? 'bi-check2' : 'bi-clipboard'"></i> <span x-text="copied ? 'Command copied' : 'Copy command'"></span>
     </button>
     <details style="flex: 1; min-width: 12rem;">
-      <summary class="text-xs text-muted" style="cursor: pointer;">ver comando</summary>
+      <summary class="text-xs text-muted" style="cursor: pointer;">view command</summary>
       <code x-text="cmd" style="display: block; margin-top: .4rem; padding: .5rem .6rem; border-radius: .5rem; background: #2b2620; color: #a6e3a1; font-size: .68rem; white-space: pre-wrap; word-break: break-all;"></code>
     </details>
   </div>
   <p class="text-xs text-muted" style="margin: .5rem 0 0; line-height: 1.4;">
-    Se o Chrome pedir, digite <code>allow pasting</code> no Console antes de colar. Sem o comando: F12 → Aplicação → Cookies → <code>gf-token-production</code>.
-    O token vale como uma senha: não envie para ninguém.
+    If Chrome asks, type <code>allow pasting</code> in the Console before pasting. Without the command: F12 → Application → Cookies → <code>gf-token-production</code>.
+    Treat the token like a password: never share it.
   </p>
 </div>

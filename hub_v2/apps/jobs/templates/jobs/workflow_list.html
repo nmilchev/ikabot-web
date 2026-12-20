@@ -7,7 +7,7 @@
 {% endblock %}
 
 {% block page_title %}Workflows{% endblock %}
-{% block page_subtitle %}Operação por workflow persistido, runs e jobs técnicos{% endblock %}
+{% block page_subtitle %}Operation by persisted workflow, runs, and technical jobs{% endblock %}
 
 {% block page_actions %}
 <div class="flex items-center gap-2">
@@ -15,7 +15,7 @@
     <i class="bi bi-kanban"></i> Operacional
   </a>
   <a href="?{% if querystring_without_page %}{{ querystring_without_page }}&{% endif %}view=tech" class="btn btn-sm btn-secondary">
-    <i class="bi bi-braces"></i> Técnica
+    <i class="bi bi-braces"></i> Technical
   </a>
 </div>
 {% endblock %}
@@ -110,7 +110,7 @@
                hx-include=".filter-panel [name]" hx-push-url="true">
       </div>
       <div>
-        <label class="filter-panel-label">Nó</label>
+        <label class="filter-panel-label">Node</label>
         <select name="node" class="filter-select"
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
@@ -274,10 +274,10 @@ x-data="{
     const count = this.selectAllFiltered ? this.filteredCount : this.selected.length;
     window.dispatchEvent(new CustomEvent('confirm', {
       detail: {
-        title: 'Arquivar workflows',
-        message: 'Arquivar ' + count + ' workflow(s)? Poderá restaurar depois.',
+        title: 'Archive workflows',
+        message: 'Archive ' + count + ' workflow(s)? Poderá restaurar depois.',
         style: 'primary',
-        confirmLabel: 'Arquivar',
+        confirmLabel: 'Archive',
         onConfirm: () => self._doArchive()
       }
     }));
@@ -300,10 +300,10 @@ x-data="{
     const count = this.selectAllFiltered ? this.filteredCount : this.selected.length;
     window.dispatchEvent(new CustomEvent('confirm', {
       detail: {
-        title: 'Excluir workflows',
-        message: 'Excluir ' + count + ' workflow(s)? Jobs ativos serão cancelados primeiro. Esta ação não pode ser desfeita.',
+        title: 'Delete workflows',
+        message: 'Delete ' + count + ' workflow(s)? Active jobs will be cancelled first. This action cannot be undone.',
         style: 'danger',
-        confirmLabel: 'Excluir',
+        confirmLabel: 'Delete',
         onConfirm: () => self._doDelete()
       }
     }));

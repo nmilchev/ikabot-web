@@ -5,7 +5,7 @@
 {{ spy_missions|json_script:"ws-missions-data" }}
 {{ spy_cities|json_script:"ws-cities-data" }}
 
-{# Missões player-scope (resultado global ao jogador, uma cidade basta) #}
+{# Missions player-scope (resultado global ao jogador, uma city basta) #}
 {% comment %}IDs: 3,7,10,21,24,25,26,27{% endcomment %}
 
 <script>
@@ -160,7 +160,7 @@ function worldSpyForm() {
       <div class="flex items-center gap-2 text-[10px]">
         <span class="text-muted" x-text="selectedCityIds.length + ' de ' + cities.length + ' selecionada(s)'"></span>
         <button type="button" @click="selectedCityIds = cities.map(c => String(c.city_value || c.id))"
-                class="text-sea hover:underline font-semibold">Todas</button>
+                class="text-sea hover:underline font-semibold">All</button>
         <span class="text-muted">·</span>
         <button type="button" @click="selectedCityIds = []"
                 class="text-muted hover:text-ink">Nenhuma</button>
@@ -229,7 +229,7 @@ function worldSpyForm() {
       {% else %}
       <p class="text-sm text-muted py-2">
         <i class="bi bi-exclamation-triangle text-[var(--ik-warn)] mr-1"></i>
-        Nenhuma cidade com Guilda dos Ladrões. Execute snapshots primeiro.
+        Nenhuma city com Guilda dos Ladrões. Execute snapshots primeiro.
       </p>
       {% endif %}
     </div>
@@ -245,8 +245,8 @@ function worldSpyForm() {
          style="border-color:rgba(219,201,167,0.7);background:linear-gradient(180deg,rgba(255,255,255,0.6),transparent);">
       <h3 class="text-sm font-bold text-ink">O que espionar?</h3>
       <p class="text-[10px] text-muted mt-0.5">
-        Infiltração é automática. <span style="color:var(--ik-sea);">Azul = por jogador</span> (basta espiionar uma cidade) ·
-        <span class="text-muted">Cinza = por cidade</span>
+        Infiltração é automática. <span style="color:var(--ik-sea);">Azul = por jogador</span> (basta espiionar uma city) ·
+        <span class="text-muted">Cinza = por city</span>
       </p>
     </div>
 
@@ -263,7 +263,7 @@ function worldSpyForm() {
               class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-semibold"
               style="background:rgba(219,201,167,0.3);color:var(--ik-text);">
           <i class="bi bi-building text-[9px]"></i>
-          <span x-text="cityMissions().length + ' por cidade'"></span>
+          <span x-text="cityMissions().length + ' por city'"></span>
         </span>
         <span x-show="intelMissionIds.length === 0" class="text-muted italic">nenhuma selecionada</span>
       </div>
@@ -295,7 +295,7 @@ function worldSpyForm() {
               {% else %}
               <span class="text-[9px] font-bold rounded-full px-1.5 py-0.5"
                     style="background:rgba(219,201,167,0.4);color:var(--ik-muted);">
-                <i class="bi bi-building text-[8px]"></i> por cidade
+                <i class="bi bi-building text-[8px]"></i> por city
               </span>
               {% endif %}
             </div>
@@ -326,7 +326,7 @@ function worldSpyForm() {
 
     <div class="border-b px-5 py-3"
          style="border-color:rgba(219,201,167,0.7);background:linear-gradient(180deg,rgba(255,255,255,0.6),transparent);">
-      <h3 class="text-sm font-bold text-ink">Região e filtros de alvo</h3>
+      <h3 class="text-sm font-bold text-ink">Region and target filters</h3>
     </div>
 
     <div class="px-5 py-4 space-y-5">
@@ -341,7 +341,7 @@ function worldSpyForm() {
             </div>
             <i class="bi bi-arrow-right text-muted text-sm mt-4 shrink-0"></i>
             <div class="flex-1">
-              <label class="text-[10px] text-muted mb-1 block">Máximo</label>
+              <label class="text-[10px] text-muted mb-1 block">Maximum</label>
               <input type="number" min="0" max="99" x-model.number="xMax" class="form-input !text-sm w-full text-center" placeholder="99">
             </div>
           </div>
@@ -355,7 +355,7 @@ function worldSpyForm() {
             </div>
             <i class="bi bi-arrow-right text-muted text-sm mt-4 shrink-0"></i>
             <div class="flex-1">
-              <label class="text-[10px] text-muted mb-1 block">Máximo</label>
+              <label class="text-[10px] text-muted mb-1 block">Maximum</label>
               <input type="number" min="0" max="99" x-model.number="yMax" class="form-input !text-sm w-full text-center" placeholder="99">
             </div>
           </div>
@@ -372,7 +372,7 @@ function worldSpyForm() {
              @click.prevent="onlyInactive = !onlyInactive">
         <div>
           <div class="text-xs font-semibold text-ink">Apenas jogadores inativos</div>
-          <div class="text-[10px] text-muted">Modo férias não pode ser espionado — recomendado manter ativo</div>
+          <div class="text-[10px] text-muted">Vacation mode não pode ser espionado — recomendado manter ativo</div>
         </div>
         <span class="relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200"
               :class="onlyInactive ? 'bg-[var(--ik-sea)]' : 'bg-gray-200'">
@@ -385,13 +385,13 @@ function worldSpyForm() {
       <div class="grid grid-cols-2 gap-4">
         <div>
           <label class="text-[10px] text-muted font-semibold uppercase tracking-wider mb-1.5 block">
-            <i class="bi bi-trophy mr-1"></i>Pontuação total máxima
+            <i class="bi bi-trophy mr-1"></i>Maximum total score
           </label>
           <input type="number" min="0" x-model.number="maxTotalScore" class="form-input !text-sm w-full" placeholder="0 = sem limite">
         </div>
         <div>
           <label class="text-[10px] text-muted font-semibold uppercase tracking-wider mb-1.5 block">
-            <i class="bi bi-shield-fill mr-1"></i>Pontuação de generais máxima
+            <i class="bi bi-shield-fill mr-1"></i>Maximum generals score
           </label>
           <input type="number" min="0" x-model.number="maxArmyScore" class="form-input !text-sm w-full" placeholder="0 = sem limite">
         </div>
@@ -407,14 +407,14 @@ function worldSpyForm() {
 
     <div class="border-b px-5 py-3"
          style="border-color:rgba(219,201,167,0.7);background:linear-gradient(180deg,rgba(255,255,255,0.6),transparent);">
-      <h3 class="text-sm font-bold text-ink">Configurações do ciclo</h3>
+      <h3 class="text-sm font-bold text-ink">Cycle settings</h3>
     </div>
 
     <div class="px-5 py-4 space-y-4">
       {# Risco #}
       <div>
         <label class="text-[10px] font-semibold uppercase tracking-wider text-muted mb-2 block">
-          <i class="bi bi-shield-half mr-1"></i>Risco máximo aceito
+          <i class="bi bi-shield-half mr-1"></i>Maximum accepted risk
         </label>
         <div class="flex items-center gap-3">
           <input type="range" min="5" max="90" step="5" x-model.number="maxRisk" class="flex-1 accent-[var(--ik-sea)]">
@@ -471,7 +471,7 @@ function worldSpyForm() {
          style="border-color:rgba(219,201,167,0.7);background:linear-gradient(180deg,rgba(255,255,255,0.6),transparent);">
       <div>
         <h3 class="text-sm font-bold text-ink">🏴‍☠️ Alerta de raid via Telegram</h3>
-        <p class="text-[10px] text-muted mt-0.5">Notifica quando encontrar recursos acima do threshold — com força recomendada e ETA</p>
+        <p class="text-[10px] text-muted mt-0.5">Notifica quando encontrar recursos acima do threshold — com strength recomendada e ETA</p>
       </div>
       <label class="cursor-pointer" @click.prevent="raidAlertEnabled = !raidAlertEnabled">
         <span class="relative inline-flex h-6 w-11 shrink-0 rounded-full border-2 border-transparent transition-colors duration-200"
@@ -507,23 +507,23 @@ function worldSpyForm() {
         <p class="text-[10px] text-muted mt-1">Cidade com tropas que vai roubar quando alertado. Vazio = runner escolhe automaticamente.</p>
       </div>
 
-      {# Configuração de viagens #}
+      {# Configuration de viagens #}
       <div class="grid grid-cols-2 gap-4">
         <div>
           <label class="text-[10px] font-semibold uppercase tracking-wider text-muted mb-1.5 block">Navios mercantes</label>
           <input type="number" min="0" x-model.number="raidTransporters" class="form-input !text-sm w-full" placeholder="0 = todos">
-          <p class="text-[10px] text-muted mt-1">0 = usa todos disponíveis</p>
+          <p class="text-[10px] text-muted mt-1">0 = usa todos dispolevels</p>
         </div>
         <div>
-          <label class="text-[10px] font-semibold uppercase tracking-wider text-muted mb-1.5 block">Máx. viagens por raid</label>
+          <label class="text-[10px] font-semibold uppercase tracking-wider text-muted mb-1.5 block">Max trips per raid</label>
           <input type="number" min="1" max="50" x-model.number="raidMaxTrips" class="form-input !text-sm w-full" placeholder="5">
         </div>
       </div>
 
       <div class="rounded-[14px] border border-[rgba(187,81,67,0.2)] bg-[rgba(187,81,67,0.04)] px-4 py-2.5 text-[10px] text-muted">
         <i class="bi bi-info-circle text-[var(--ik-bad)] mr-1"></i>
-        Requer missão 5 (Inspecionar armazém) nas missões selecionadas para detectar recursos.
-        A notificação Telegram inclui força recomendada baseada nas tropas e invenções espionadas.
+        Requer missão 5 (Inspecionar armazém) nas missions selecionadas para detectar recursos.
+        A notificação Telegram inclui strength recomendada baseada nas tropas e invenções espionadas.
       </div>
     </div>
 

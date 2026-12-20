@@ -24,7 +24,7 @@
         </div>
         <div class="min-w-0 flex-1">
           <div class="text-[11px] font-semibold uppercase tracking-[0.18em]" style="color: var(--ik-sea);">Expansão e reserva</div>
-          <div class="mt-1 text-base font-semibold text-ink">Fundar colônia manualmente</div>
+          <div class="mt-1 text-base font-semibold text-ink">Found a colony manually</div>
           <p class="mt-1 text-xs leading-relaxed text-muted">
             Serve tanto para expansão direta quanto para abrir espaço estratégico em ilhas que você quer preservar.
             O runner automático de verificação de ilhas pode reutilizar esta mesma ação depois.
@@ -43,7 +43,7 @@
         <div class="mt-1 text-xl font-semibold text-ink">Lv {{ colonize_ui.palace_level|default:0 }}</div>
       </div>
       <div class="rounded-[18px] border px-4 py-3" style="border-color: {% if colonize_ui.can_found_now %}rgba(95,140,78,0.30){% else %}rgba(204,107,74,0.24){% endif %}; background: rgba(255,255,255,0.72);">
-        <div class="text-[10px] uppercase tracking-[0.16em] text-muted">Capacidade</div>
+        <div class="text-[10px] uppercase tracking-[0.16em] text-muted">Capacity</div>
         <div class="mt-1 text-sm font-semibold" style="color: {% if colonize_ui.can_found_now %}var(--ik-good){% else %}var(--ik-bad){% endif %};">
           {% if colonize_ui.can_found_now %}
           Pode fundar agora
@@ -61,7 +61,7 @@
        style="border-color: rgba(219,201,167,0.86); background: rgba(255,255,255,0.84);">
     <div class="border-b px-4 py-3" style="border-color: rgba(219,201,167,0.82);">
       <div class="text-sm font-semibold text-ink">Cidade de origem</div>
-      <p class="mt-1 text-xs text-muted">Escolha a cidade que vai enviar os recursos iniciais e o navio de colônia.</p>
+      <p class="mt-1 text-xs text-muted">Escolha a city que vai enviar os recursos iniciais e o navio de colony.</p>
     </div>
     <div class="grid gap-3 px-4 py-4 lg:grid-cols-2">
       {% for city in colonize_ui.source_cities %}
@@ -140,7 +140,7 @@
         </div>
         <span class="rounded-full border px-3 py-1 text-[10px] font-semibold uppercase tracking-[0.14em]"
               style="border-color: rgba(201,156,78,0.24); color: var(--ik-gold); background: rgba(201,156,78,0.08);">
-          Cidade: <span x-text="selectedCityLabel || 'não selecionada'"></span>
+          Cidade: <span x-text="selectedCityLabel || 'not selected'"></span>
         </span>
       </div>
       <div class="mt-4 grid gap-3 sm:grid-cols-2">
@@ -153,15 +153,15 @@
           <div class="flex items-center gap-3 rounded-lg border px-3 py-2"
                style="border-color: var(--ik-line); background: var(--ik-sand-light);">
             {% if field.name == "wood" %}
-            <img src="{% static 'game/resources/icon_wood.png' %}" alt="Madeira" class="h-5 w-5">
+            <img src="{% static 'game/resources/icon_wood.png' %}" alt="Wood" class="h-5 w-5">
             {% elif field.name == "wine" %}
-            <img src="{% static 'game/resources/icon_wine.png' %}" alt="Vinho" class="h-5 w-5">
+            <img src="{% static 'game/resources/icon_wine.png' %}" alt="Wine" class="h-5 w-5">
             {% elif field.name == "marble" %}
-            <img src="{% static 'game/resources/icon_marble.png' %}" alt="Mármore" class="h-5 w-5">
+            <img src="{% static 'game/resources/icon_marble.png' %}" alt="Marble" class="h-5 w-5">
             {% elif field.name == "crystal" %}
-            <img src="{% static 'game/resources/icon_glass.png' %}" alt="Cristal" class="h-5 w-5">
+            <img src="{% static 'game/resources/icon_glass.png' %}" alt="Crystal" class="h-5 w-5">
             {% elif field.name == "sulfur" %}
-            <img src="{% static 'game/resources/icon_sulfur.png' %}" alt="Enxofre" class="h-5 w-5">
+            <img src="{% static 'game/resources/icon_sulfur.png' %}" alt="Sulfur" class="h-5 w-5">
             {% endif %}
             <div class="min-w-0 flex-1">
               <div class="text-[11px] font-medium text-ink">{{ field.label }}</div>

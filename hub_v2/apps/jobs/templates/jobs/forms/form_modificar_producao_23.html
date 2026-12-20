@@ -45,7 +45,7 @@
            style="border-color: rgba(219,201,167,0.82); background: linear-gradient(180deg, rgba(255,255,255,0.52), rgba(255,255,255,0));">
         <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div class="max-w-2xl">
-            <div class="text-[11px] font-semibold uppercase tracking-[0.18em]" style="color: var(--ik-sea);">Alterar produção</div>
+            <div class="text-[11px] font-semibold uppercase tracking-[0.18em]" style="color: var(--ik-sea);">Change production</div>
             <div class="mt-1 text-sm font-semibold text-ink">Ajuste serraria e luxo com o mesmo layout dos fluxos novos</div>
             <p class="mt-1 text-xs leading-relaxed text-muted">Defina a porcentagem de trabalhadores da serraria e do luxo; cada luxo pode ter a sua (ex.: cristal 150%, enxofre 35%).</p>
           </div>
@@ -71,7 +71,7 @@
             <div class="mb-2 flex items-center justify-between gap-3">
               <div>
                 <div class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: var(--ik-sea);">Cidades</div>
-                <div class="text-xs text-muted">Nenhuma marcada = todas as cidades.</div>
+                <div class="text-xs text-muted">Nenhuma marcada = todas as citys.</div>
               </div>
               <div class="flex gap-2 text-[11px]">
                 <button type="button" class="link-sea" @click="selectAll()">Selecionar todas</button>
@@ -172,11 +172,11 @@
                       :style="row.own ? 'border-color: var(--ik-sea); background: rgba(79,134,185,0.08);' : 'border-color: rgba(219,201,167,0.9); background: rgba(255,255,255,0.8);'"
                       x-show="isPreset || row.cities">
                   <b class="text-ink" x-text="row.name"></b>
-                  <span class="text-muted" x-text="row.percent + (row.percent === '—' ? '' : '%') + (isPreset ? '' : ' · ' + row.cities + (row.cities === 1 ? ' cidade' : ' cidades'))"></span>
+                  <span class="text-muted" x-text="row.percent + (row.percent === '—' ? '' : '%') + (isPreset ? '' : ' · ' + row.cities + (row.cities === 1 ? ' city' : ' citys'))"></span>
                 </span>
               </template>
             </div>
-            <p class="mt-2 text-[11px] text-muted">{% if preset %}Vale para todas as cidades de cada conta do preset; cada cidade usa o percentual do luxo que produz.{% else %}Cada cidade usa o percentual do luxo que produz; em branco = o geral.{% endif %}</p>
+            <p class="mt-2 text-[11px] text-muted">{% if preset %}Vale para todas as citys de cada conta do preset; cada city usa o percentual do luxo que produz.{% else %}Cada city usa o percentual do luxo que produz; em branco = o geral.{% endif %}</p>
           </section>
         </div>
       </div>

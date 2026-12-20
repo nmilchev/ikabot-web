@@ -7,8 +7,8 @@
   <div class="mk-facts">
     <div><small>{% if story.kind == "sobra" %}Vendido{% else %}Entregue{% endif %}</small><b class="num">{{ story.delivered|intcomma }}</b> <small style="display:inline">{% if story.kind == "sobra" %}sobra {% else %}de {% endif %}{{ story.amount|intcomma }}</small>{% if story.sea %}<small style="color:var(--ik-sea-dark)">{{ story.sea|intcomma }} a caminho</small>{% endif %}</div>
     <div><small>Ouro</small><b class="num">{{ story.gold|intcomma }}</b></div>
-    <div><small>Preço médio</small><b class="num">{{ story.price|default:"—" }}</b></div>
-    <div><small>Situação</small><span class="mk-tag {{ story.state }}">{{ story.state_label }}</span></div>
+    <div><small>Average price</small><b class="num">{{ story.price|default:"—" }}</b></div>
+    <div><small>Status</small><span class="mk-tag {{ story.state }}">{{ story.state_label }}</span></div>
   </div>
   <div class="mk-tl">
     {% for step in story.steps %}
@@ -21,5 +21,5 @@
   {% if story.kind == "interno" %}<div style="padding:0 16px 14px"><a class="btn btn-secondary btn-sm" href="{% url 'market:order-detail' story.pk %}">Abrir ordem</a></div>{% endif %}
 </aside>
 {% else %}
-<aside class="mk-drawer mk-empty">Compra não encontrada.</aside>
+<aside class="mk-drawer mk-empty">Purchase not found.</aside>
 {% endif %}

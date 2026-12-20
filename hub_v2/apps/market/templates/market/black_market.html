@@ -1,13 +1,13 @@
 {% extends base_template|default:"base.html" %}
 {% load static humanize hub_tags %}
 
-{% block title %}Mercado Negro{% endblock %}
+{% block title %}Black Market{% endblock %}
 
 {% block breadcrumb_items %}
   <span class="mx-1">/</span>
-  <a href="{% url 'market:dashboard' %}" class="hover:text-ink transition-colors">Mercado</a>
+  <a href="{% url 'market:dashboard' %}" class="hover:text-ink transition-colors">Market</a>
   <span class="mx-1">/</span>
-  <span class="text-ink">Mercado Negro</span>
+  <span class="text-ink">Black Market</span>
 {% endblock %}
 
 {% block content %}
@@ -16,29 +16,29 @@
   {# Header #}
   <div>
     <h1 class="text-xl font-bold text-ink flex items-center gap-2">
-      <i class="bi bi-shield-exclamation text-[var(--ik-sea)]"></i> Mercado Negro
+      <i class="bi bi-shield-exclamation text-[var(--ik-sea)]"></i> Black Market
     </h1>
-    <p class="mt-0.5 text-sm text-muted">Ofertas ativas, histórico e faixas de preço capturadas pelo agente.</p>
+    <p class="mt-0.5 text-sm text-muted">Active offers, history, and price ranges captured by the agent.</p>
   </div>
 
   {# Stats bar #}
   <div class="grid grid-cols-3 gap-4">
     <div class="rounded-2xl border border-[var(--ik-line)] bg-paper px-4 py-4 shadow-sm">
-      <div class="text-[11px] uppercase tracking-wide text-muted">Ofertas ativas</div>
+      <div class="text-[11px] uppercase tracking-wide text-muted">Active offers</div>
       <div class="mt-2 flex items-end justify-between">
         <div class="text-3xl font-bold text-ink">{{ active_count }}</div>
         <i class="bi bi-tag text-xl text-amber-500"></i>
       </div>
     </div>
     <div class="rounded-2xl border border-[var(--ik-line)] bg-paper px-4 py-4 shadow-sm">
-      <div class="text-[11px] uppercase tracking-wide text-muted">Vendidas (total)</div>
+      <div class="text-[11px] uppercase tracking-wide text-muted">Sold (total)</div>
       <div class="mt-2 flex items-end justify-between">
         <div class="text-3xl font-bold text-ink">{{ sold_count }}</div>
         <i class="bi bi-check-circle text-xl text-emerald-600"></i>
       </div>
     </div>
     <div class="rounded-2xl border border-[var(--ik-line)] bg-paper px-4 py-4 shadow-sm">
-      <div class="text-[11px] uppercase tracking-wide text-muted">Unidades catalogadas</div>
+      <div class="text-[11px] uppercase tracking-wide text-muted">Cataloged units</div>
       <div class="mt-2 flex items-end justify-between">
         <div class="text-3xl font-bold text-ink">{{ quotes_count }}</div>
         <i class="bi bi-bar-chart text-xl text-[var(--ik-sea)]"></i>
@@ -53,20 +53,20 @@
               @click="tab='active'"
               :class="tab==='active' ? 'border-b-2 border-[var(--ik-sea)] text-[var(--ik-sea)] font-semibold' : 'text-muted hover:text-ink'"
               class="px-4 py-2 text-sm transition-colors">
-        <i class="bi bi-tag me-1"></i> Ofertas Ativas
+        <i class="bi bi-tag me-1"></i> Active Offers
         {% if active_count %}<span class="ml-1 rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-700">{{ active_count }}</span>{% endif %}
       </button>
       <button type="button"
               @click="tab='history'"
               :class="tab==='history' ? 'border-b-2 border-[var(--ik-sea)] text-[var(--ik-sea)] font-semibold' : 'text-muted hover:text-ink'"
               class="px-4 py-2 text-sm transition-colors">
-        <i class="bi bi-clock-history me-1"></i> Histórico
+        <i class="bi bi-clock-history me-1"></i> History
       </button>
       <button type="button"
               @click="tab='prices'"
               :class="tab==='prices' ? 'border-b-2 border-[var(--ik-sea)] text-[var(--ik-sea)] font-semibold' : 'text-muted hover:text-ink'"
               class="px-4 py-2 text-sm transition-colors">
-        <i class="bi bi-bar-chart me-1"></i> Faixas de Preço
+        <i class="bi bi-bar-chart me-1"></i> Price Ranges
         {% if quotes_count %}<span class="ml-1 rounded-full bg-[var(--ik-sea)]/10 px-1.5 py-0.5 text-[10px] font-bold text-[var(--ik-sea)]">{{ quotes_count }}</span>{% endif %}
       </button>
     </div>
@@ -78,14 +78,14 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th>Conta / Cidade</th>
-              <th>Unidade</th>
+              <th>Account / City</th>
+              <th>Unit</th>
               <th class="text-right">Qtd.</th>
-              <th class="text-right">Preço/un.</th>
-              <th class="text-right">Total est.</th>
-              <th>Listada em</th>
+              <th class="text-right">Price/unit</th>
+              <th class="text-right">Est. total</th>
+              <th>Listed</th>
               <th>Job</th>
-              <th class="w-24 text-right">Ações</th>
+              <th class="w-24 text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -126,9 +126,9 @@
                         hx-on::after-request="if(event.detail.successful) location.reload()">
                     {% csrf_token %}
                     <button type="submit"
-                            title="Remover apenas da lista ativa do hub"
+                            title="Remove only from the Hub's active list"
                             class="btn btn-secondary btn-sm text-[11px]"
-                            onclick="return confirm('Marcar esta oferta como removida somente no hub? Use quando ela não existe mais no jogo.')">
+                            onclick="return confirm('Mark this offer as removed only in the Hub? Use when it no longer exists in the game.')">
                       <i class="bi bi-archive"></i>
                     </button>
                   </form>
@@ -138,9 +138,9 @@
                         hx-push-url="false">
                     {% csrf_token %}
                     <button type="submit"
-                            title="Retirar oferta do jogo (cria job ac=8031)"
+                            title="Remove offer from the game (creates job ac=8031)"
                             class="btn btn-danger btn-sm text-[11px]"
-                            onclick="return confirm('Retirar {{ offer.unit_name }} do Mercado Negro no jogo?')">
+                            onclick="return confirm('Remove {{ offer.unit_name }} from the in-game Black Market?')">
                       <i class="bi bi-x-circle"></i>
                     </button>
                   </form>
@@ -153,14 +153,14 @@
       </div>
       <p class="mt-2 text-[11px] text-muted">
         <i class="bi bi-info-circle"></i>
-        Botão cinza remove somente da lista ativa do hub quando a oferta já não existe no jogo.
-        Botão vermelho retira a oferta do jogo via job ac=8031 (executado pelo agente).
+        The gray button removes the offer only from the Hub's active list when it no longer exists in the game.
+        The red button removes the offer from the game through job ac=8031 (run by the agent).
       </p>
       {% else %}
       <div class="card flex flex-col items-center justify-center py-12 text-center">
         <i class="bi bi-tag text-4xl text-muted mb-3"></i>
-        <p class="text-sm font-medium text-ink">Nenhuma oferta ativa</p>
-        <p class="text-xs text-muted mt-1">Execute um job ac=803 (Vender no Mercado Negro) para listar unidades.</p>
+        <p class="text-sm font-medium text-ink">No active offers</p>
+        <p class="text-xs text-muted mt-1">Run job ac=803 (Sell on Black Market) to list units.</p>
       </div>
       {% endif %}
     </div>
@@ -172,10 +172,10 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th>Conta / Cidade</th>
-              <th>Unidade</th>
+              <th>Account / City</th>
+              <th>Unit</th>
               <th class="text-right">Qtd.</th>
-              <th class="text-right">Preço/un.</th>
+              <th class="text-right">Price/unit</th>
               <th>Status</th>
               <th>Encerrada em</th>
             </tr>
@@ -218,7 +218,7 @@
       {% else %}
       <div class="card flex flex-col items-center justify-center py-12 text-center">
         <i class="bi bi-clock-history text-4xl text-muted mb-3"></i>
-        <p class="text-sm font-medium text-ink">Sem histórico ainda</p>
+        <p class="text-sm font-medium text-ink">No history yet</p>
       </div>
       {% endif %}
     </div>
@@ -230,11 +230,11 @@
         <table class="data-table">
           <thead>
             <tr>
-              <th>Unidade</th>
-              <th class="text-right">Mín.</th>
-              <th class="text-right">Máx.</th>
+              <th>Unit</th>
+              <th class="text-right">Min.</th>
+              <th class="text-right">Max.</th>
               <th class="w-28">Faixa</th>
-              <th class="text-right">Disponível</th>
+              <th class="text-right">Available</th>
               <th class="text-right">Oferta ativa</th>
               <th>Capturado</th>
             </tr>
@@ -282,8 +282,8 @@
       {% else %}
       <div class="card flex flex-col items-center justify-center py-12 text-center">
         <i class="bi bi-bar-chart text-4xl text-muted mb-3"></i>
-        <p class="text-sm font-medium text-ink">Sem dados de preço ainda</p>
-        <p class="text-xs text-muted mt-1">Faixas são capturadas automaticamente ao executar jobs ac=803.</p>
+        <p class="text-sm font-medium text-ink">No price data yet</p>
+        <p class="text-xs text-muted mt-1">Ranges are captured automatically when jobs ac=803 run.</p>
       </div>
       {% endif %}
     </div>

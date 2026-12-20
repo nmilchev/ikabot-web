@@ -24,13 +24,13 @@
     <h3 class="mt-2 text-xl font-bold text-ink">Use um item do inventário ou troque recursos no negociante</h3>
     <p class="mt-2 text-sm leading-relaxed text-muted">
       Os itens vem do inventário lido no Verificar Status. Por ora aparecem apenas os
-      <b>usáveis direto</b> (não pedem cidade nem deus). Nada é usado sem você escolher e confirmar a criação do job.
+      <b>usáveis direto</b> (não pedem city nem deus). Nada é usado sem você escolher e confirmar a criação do job.
     </p>
 
     {% if not premium_ui.has_data %}
     <div class="mt-4 rounded-xl border px-3 py-2.5 text-sm"
          style="background: rgba(201,156,78,0.08); border-color: rgba(201,156,78,0.25); color: var(--ik-gold);">
-      <i class="bi bi-info-circle"></i> Sem dados de inventário ainda. Rode um <b>Verificar Status</b> nesta conta primeiro.
+      <i class="bi bi-info-circle"></i> No data de inventário ainda. Rode um <b>Verificar Status</b> nesta conta primeiro.
     </div>
     {% endif %}
 
@@ -132,7 +132,7 @@
     </label>
 
     <div x-show="!currentCity()" class="rounded-xl border px-3 py-4 text-sm text-muted"
-         style="border-color: var(--ik-line); background: rgba(255,255,255,0.7);">Selecione uma cidade.</div>
+         style="border-color: var(--ik-line); background: rgba(255,255,255,0.7);">Selecione uma city.</div>
 
     {# Resumo do pool #}
     <div x-show="currentCity()" class="mb-4 flex flex-wrap items-center gap-3 rounded-xl border px-4 py-2.5"
@@ -279,7 +279,7 @@ function premiumForm() {
       if (!elig.length) return;
       let per = Math.floor(remaining / elig.length);
       elig.forEach(r => { const give = Math.min(per, this.freeSpace(r.key)); this.receiveAmt[r.key] = give; remaining -= give; });
-      // sobra
+      // sbuilding
       for (const r of elig) { if (remaining <= 0) break; const room = Math.min(this.freeSpace(r.key) - this.receiveAmt[r.key], remaining); this.receiveAmt[r.key] += room; remaining -= room; }
     },
   };

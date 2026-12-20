@@ -1,18 +1,18 @@
 {% extends "base_list.html" %}
 
-{% block title %}Mercado Interno{% endblock %}
+{% block title %}Internal Market{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <span class="text-ink">Mercado Interno</span>
+  <span class="mx-1">/</span> <span class="text-ink">Internal Market</span>
 {% endblock %}
 
-{% block page_title %}Mercado Interno{% endblock %}
-{% block page_subtitle %}Ordens de troca de recursos entre contas{% endblock %}
+{% block page_title %}Internal Market{% endblock %}
+{% block page_subtitle %}Resource exchange orders between accounts{% endblock %}
 
 {% block filter_dropdown %}
 <div x-data="{ filterOpen: false }" class="relative">
   <button @click="filterOpen = !filterOpen" class="btn btn-secondary btn-sm relative" type="button">
-    <i class="bi bi-funnel"></i> Filtros
+    <i class="bi bi-funnel"></i> Filters
     {% if request.GET.resource_idx or request.GET.status %}
     <span class="filter-badge"></span>
     {% endif %}
@@ -26,15 +26,15 @@
        x-transition:leave-end="opacity-0 scale-95"
        @click.away="filterOpen = false"
        class="filter-panel right-0">
-    <h3 class="text-sm font-semibold text-ink mb-3">Filtros</h3>
+    <h3 class="text-sm font-semibold text-ink mb-3">Filters</h3>
     <div class="grid grid-cols-1 gap-3">
       <div>
-        <label class="filter-panel-label">Recurso</label>
+        <label class="filter-panel-label">Resource</label>
         <select name="resource_idx" class="filter-select"
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
                 hx-include=".filter-panel [name]" hx-push-url="true">
-          <option value="">Todos</option>
+          <option value="">All</option>
           {% for value, label in filter.form.resource_idx.field.choices %}
             {% if value != "" %}
             <option value="{{ value }}" {% if request.GET.resource_idx == value|stringformat:"s" %}selected{% endif %}>{{ label }}</option>
@@ -48,7 +48,7 @@
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
                 hx-include=".filter-panel [name]" hx-push-url="true">
-          <option value="">Todos</option>
+          <option value="">All</option>
           {% for value, label in filter.form.status.field.choices %}
             {% if value %}
             <option value="{{ value }}" {% if request.GET.status == value %}selected{% endif %}>{{ label }}</option>
@@ -58,8 +58,8 @@
       </div>
     </div>
     <div class="flex justify-between items-center mt-4 pt-3" style="border-top: 1px solid var(--ik-line);">
-      <a href="{{ request.path }}" class="text-sm text-muted hover:text-ink">Limpar filtros</a>
-      <button type="button" @click="filterOpen = false" class="btn btn-primary btn-sm">Fechar</button>
+      <a href="{{ request.path }}" class="text-sm text-muted hover:text-ink">Clear filters</a>
+      <button type="button" @click="filterOpen = false" class="btn btn-primary btn-sm">Close</button>
     </div>
   </div>
 </div>

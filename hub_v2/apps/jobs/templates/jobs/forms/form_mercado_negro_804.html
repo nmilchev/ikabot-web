@@ -221,9 +221,9 @@
            style="border-color: rgba(79,134,185,0.18); background: rgba(255,255,255,0.78);">
         <div class="text-[10px] uppercase tracking-[0.16em] text-muted">Cidade compradora</div>
         <div class="mt-2 text-sm font-semibold text-ink"
-             x-text="selectedCity() ? selectedCity().name : 'Nenhuma cidade selecionada'"></div>
+             x-text="selectedCity() ? selectedCity().name : 'Nenhuma city selecionada'"></div>
         <div class="mt-1 text-[11px] text-muted"
-             x-text="selectedCity() ? `Branch Office pos ${selectedCity().branch_office_pos}` : 'Selecione uma cidade com Branch Office'"></div>
+             x-text="selectedCity() ? `Branch Office pos ${selectedCity().branch_office_pos}` : 'Selecione uma city com Branch Office'"></div>
         <template x-if="scannedAt()">
           <div class="mt-1.5 flex items-center gap-1 text-[10px]" style="color: var(--ik-good);">
             <i class="bi bi-clock-history"></i>
@@ -242,13 +242,13 @@
                 style="background: var(--ik-sea);">1</span>
           Cidade compradora
         </div>
-        <p class="mt-1 text-[11px] text-muted">Somente cidades com Branch Office aparecem aqui.</p>
+        <p class="mt-1 text-[11px] text-muted">Somente citys com Branch Office aparecem aqui.</p>
       </div>
 
       <template x-if="!cities.length">
         <div class="rounded-[18px] border border-dashed border-[rgba(79,134,185,0.35)] bg-[rgba(79,134,185,0.04)] px-4 py-5 text-center">
           <i class="bi bi-building-x text-xl" style="color: var(--ik-sea); opacity: 0.5;"></i>
-          <p class="mt-2 text-sm font-semibold text-ink">Nenhuma cidade com Branch Office</p>
+          <p class="mt-2 text-sm font-semibold text-ink">Nenhuma city com Branch Office</p>
           <p class="mt-1 text-xs text-muted">Construa o Branch Office e rode o Check Status.</p>
         </div>
       </template>
@@ -308,7 +308,7 @@
         <div class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: var(--ik-sea);">
           <span class="mr-1.5 inline-flex h-5 w-5 items-center justify-center rounded-full text-[9px] font-bold text-white"
                 style="background: var(--ik-sea);">2</span>
-          Unidade disponível
+          Unidade dispolevel
         </div>
         <template x-if="scannedAt()">
           <div class="flex items-center gap-2">
@@ -330,7 +330,7 @@
             </svg>
           </div>
           <p class="text-sm font-semibold text-ink">Escaneando Branch Office...</p>
-          <p class="mt-1 text-xs text-muted">Aguarde enquanto o agente verifica as ofertas disponíveis.</p>
+          <p class="mt-1 text-xs text-muted">Aguarde enquanto o agente verifica as ofertas dispolevels.</p>
         </div>
       </template>
 
@@ -338,10 +338,10 @@
         <div class="rounded-[18px] border border-dashed px-4 py-5 text-center"
              style="border-color: rgba(79,134,185,0.3); background: rgba(79,134,185,0.04);">
           <i class="bi bi-search text-xl" style="color: var(--ik-sea); opacity: 0.45;"></i>
-          <p class="mt-2 text-sm font-semibold text-ink">Nenhuma oferta escaneada para esta cidade</p>
+          <p class="mt-2 text-sm font-semibold text-ink">Nenhuma oferta escaneada para esta city</p>
           <template x-if="!scanError">
             <p class="mt-1 text-xs text-muted">
-              Clique em <strong>Escanear agora</strong> para verificar as ofertas disponíveis no Branch Office.
+              Clique em <strong>Escanear agora</strong> para verificar as ofertas dispolevels no Branch Office.
             </p>
           </template>
           <template x-if="scanError">
@@ -446,7 +446,7 @@
                  x-text="selectedUnit() ? (selectedUnit().unit_name || `ID ${selectedUnitId}`) : `Unidade ID ${selectedUnitId}`"></div>
             <template x-if="selectedUnit()">
               <div class="mt-0.5 text-[10px] text-muted"
-                   x-text="`${selectedUnit().total_amount} disponíveis no total`"></div>
+                   x-text="`${selectedUnit().total_amount} dispolevels no total`"></div>
             </template>
           </div>
           <div class="flex items-center gap-2">
@@ -466,7 +466,7 @@
           <template x-if="selectedUnit() && quantity > selectedUnit().total_amount">
             <div class="mt-2 text-[10px]" style="color: var(--ik-warn);">
               <i class="bi bi-exclamation-triangle"></i>
-              Quantidade acima do disponível. O mercado só consegue atender
+              Quantidade acima do dispolevel. O mercado só consegue atender
               <span x-text="selectedUnit().total_amount"></span>.
             </div>
           </template>
@@ -528,7 +528,7 @@
            style="border-color: rgba(219,201,167,0.9); background: rgba(255,255,255,0.82);">
         <div class="mb-3 flex items-center justify-between gap-2">
           <div>
-            <div class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Composição do custo</div>
+            <div class="text-[11px] font-semibold uppercase tracking-[0.14em] text-muted">Composition do custo</div>
             <div class="mt-0.5 text-sm font-bold text-ink">Escadinha por vendedor</div>
           </div>
           <div class="text-right text-[10px] text-muted">

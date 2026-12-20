@@ -67,7 +67,7 @@
       <input type="hidden" name="{{ form.save_reports.html_name }}" :value="saveReports ? 'true' : 'false'">
       <input type="hidden" name="{{ form.delete_after_save.html_name }}" value="false">
 
-      {# Alvo — picker de cidades do alvo (do dump) ou input manual #}
+      {# Alvo — picker de citys do alvo (do dump) ou input manual #}
       {% if spy_target_cities %}
       {{ spy_target_cities|json_script:"spy-target-cities-data" }}
       <div class="card !p-4"
@@ -89,7 +89,7 @@
             Cidade alvo —
             {% if form.target_owner.value %}<span class="font-semibold">{{ form.target_owner.value }}</span>{% endif %}
           </label>
-          <span class="text-[10px] text-muted">{{ spy_target_cities|length }} cidades no dump</span>
+          <span class="text-[10px] text-muted">{{ spy_target_cities|length }} citys no dump</span>
         </div>
         {# Ring fix: p-1 -m-1 gives space all sides for outline #}
         <div class="max-h-52 overflow-y-auto" style="margin:-4px; padding:4px;">
@@ -154,7 +154,7 @@
         <p class="text-xs text-muted mb-3">Use o botão 🔭 na Inteligência Mundial para pré-preencher, ou informe manualmente.</p>
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label class="form-label text-[11px] mb-1 block">ID da cidade alvo <span class="text-[var(--ik-bad)]">*</span></label>
+            <label class="form-label text-[11px] mb-1 block">ID da city alvo <span class="text-[var(--ik-bad)]">*</span></label>
             <input type="number" name="{{ form.target_city_id.html_name }}" value="{{ form.target_city_id.value|default:'' }}"
                    x-model="targetCityId" class="form-input !text-sm w-full" placeholder="ex: 37430" required>
           </div>
@@ -214,7 +214,7 @@
           {% endfor %}
         </div>
         {% else %}
-        <p class="text-sm text-muted">Nenhuma cidade com Casa de Espionagem no snapshot. Execute um snapshot primeiro.</p>
+        <p class="text-sm text-muted">Nenhuma city com Casa de Espionagem no snapshot. Execute um snapshot primeiro.</p>
         {% endif %}
       </div>
 
@@ -255,14 +255,14 @@
           {% endfor %}
         </div>
         <div x-show="intelMissionIds.length === 0" class="mt-2 text-[11px] text-muted italic">
-          <i class="bi bi-info-circle mr-1"></i>Sem missões selecionadas — só infiltração (espião fica estacionado aguardando).
+          <i class="bi bi-info-circle mr-1"></i>Sem missions selecionadas — só infiltração (espião fica estacionado aguardando).
         </div>
       </div>
 
-      {# Configuração de risco e agentes #}
+      {# Configuration de risco e agentes #}
       {# Risco máximo #}
       <div class="card !p-4">
-        <label class="form-label text-xs mb-1 block"><i class="bi bi-shield-half text-sea mr-1"></i>Risco máximo aceito</label>
+        <label class="form-label text-xs mb-1 block"><i class="bi bi-shield-half text-sea mr-1"></i>Maximum accepted risk</label>
         <p class="text-[10px] text-muted mb-3">
           Agentes calculados automaticamente para ficar <strong>abaixo</strong> deste risco.
           Menor risco = mais agentes necessários. Chamarizes adicionados quando ajudam.

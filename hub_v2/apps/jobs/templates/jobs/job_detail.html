@@ -21,7 +21,7 @@
   {% if is_stuck %}
   <span class="ml-2 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide"
         style="background: var(--ik-gold); color: white;">
-    <i class="bi bi-exclamation-triangle-fill"></i> Travado
+    <i class="bi bi-exclamation-triangle-fill"></i> Stuck
   </span>
   {% endif %}
 {% endblock %}
@@ -33,7 +33,7 @@
   <form method="post" action="{% url 'jobs:job-restart' object.pk %}">
     {% csrf_token %}
     <button type="submit" class="btn btn-primary btn-sm">
-      <i class="bi bi-arrow-counterclockwise"></i> Recomeçar
+      <i class="bi bi-arrow-counterclockwise"></i> Restart
     </button>
   </form>
   {% endif %}
@@ -43,12 +43,12 @@
           hx-target="#job-modal-body"
           hx-swap="innerHTML"
           onclick="event.stopPropagation(); this.dispatchEvent(new CustomEvent('open-modal-jobcreate', {bubbles: true}));">
-    <i class="bi bi-pencil-square"></i> Editar parâmetros
+    <i class="bi bi-pencil-square"></i> Edit parameters
   </button>
   {% endif %}
   {% if is_stuck %}
   <button @click="showUnstuck = true" type="button" class="btn btn-gold btn-sm">
-    <i class="bi bi-wrench-adjustable"></i> Destravar
+    <i class="bi bi-wrench-adjustable"></i> Unstick
   </button>
   <template x-if="showUnstuck">
     <div class="fixed inset-0 z-50 flex items-center justify-center" @keydown.escape.window="showUnstuck = false">
@@ -60,26 +60,26 @@
             <i class="bi bi-wrench-adjustable text-lg text-white"></i>
           </div>
           <div class="flex-1 min-w-0">
-            <h3 class="text-sm font-bold text-ink">Destravar job</h3>
-            <p class="mt-0.5 text-[11px] text-muted">Cancela execução parada e reagenda como novo job.</p>
+            <h3 class="text-sm font-bold text-ink">Unstick job</h3>
+            <p class="mt-0.5 text-[11px] text-muted">Cancels the stalled execution and schedules a new job.</p>
           </div>
         </div>
         <form method="post" action="{% url 'jobs:job-unstuck' object.pk %}" class="px-5 py-4">
           {% csrf_token %}
           <div class="mb-3 rounded-lg p-2.5 text-[11px]" style="background: var(--ik-sand-light); border: 1px solid var(--ik-line);">
             <div class="flex items-center gap-1.5 font-semibold text-ink mb-1">
-              <i class="bi bi-info-circle"></i> Diagnóstico
+              <i class="bi bi-info-circle"></i> Diagnostics
             </div>
             <div class="text-muted">
               Job em <span class="font-semibold text-ink">running</span>
               {% if object.last_heartbeat_at %}
-              — último heartbeat <span class="font-semibold text-ink">{{ object.last_heartbeat_at|timesince }}</span> atrás
+              — last heartbeat <span class="font-semibold text-ink">{{ object.last_heartbeat_at|timesince }}</span> ago
               {% elif object.started_at %}
-              — iniciou <span class="font-semibold text-ink">{{ object.started_at|timesince }}</span> atrás, sem heartbeat
+              — started <span class="font-semibold text-ink">{{ object.started_at|timesince }}</span> ago, no heartbeat
               {% endif %}
             </div>
           </div>
-          <label class="block text-xs font-medium text-ink mb-1.5">Reagendar em (minutos):</label>
+          <label class="block text-xs font-medium text-ink mb-1.5">Reschedule in (minutes):</label>
           <div class="flex items-center gap-2 mb-4">
             <input type="number" name="delay_minutes" min="1" max="1440" x-model="unstuckDelay"
                    class="w-24 rounded-md border px-3 py-1.5 text-sm text-ink focus:outline-none focus:ring-2"
@@ -92,9 +92,9 @@
             </div>
           </div>
           <div class="flex justify-end gap-2">
-            <button @click="showUnstuck = false" type="button" class="btn btn-secondary btn-sm">Voltar</button>
+            <button @click="showUnstuck = false" type="button" class="btn btn-secondary btn-sm">Back</button>
             <button type="submit" class="btn btn-gold btn-sm">
-              <i class="bi bi-wrench-adjustable"></i> Destravar e reagendar
+              <i class="bi bi-wrench-adjustable"></i> Unstick and reschedule
             </button>
           </div>
         </form>
@@ -114,13 +114,13 @@
   <form method="post" action="{% url 'jobs:job-run-now' object.pk %}">
     {% csrf_token %}
     <button type="submit" class="btn btn-primary btn-sm">
-      <i class="bi bi-lightning-charge"></i> Executar agora
+      <i class="bi bi-lightning-charge"></i> Run now
     </button>
   </form>
   {% endif %}
   {% if object.status == "queued" or object.status == "running" or object.status == "scheduled" %}
   <button @click="showCancel = true" class="btn btn-danger btn-sm">
-    <i class="bi bi-x-circle"></i> Cancelar
+    <i class="bi bi-x-circle"></i> Cancel
   </button>
   <template x-if="showCancel">
     <div class="fixed inset-0 z-50 flex items-center justify-center" @keydown.escape.window="showCancel = false">
@@ -131,16 +131,16 @@
             <i class="bi bi-exclamation-triangle-fill text-lg text-red-500"></i>
           </div>
           <div>
-            <h3 class="text-sm font-bold text-ink">Cancelar Job</h3>
-            <p class="mt-0.5 text-xs text-muted">Tem certeza que deseja cancelar este job?</p>
+            <h3 class="text-sm font-bold text-ink">Cancel job</h3>
+            <p class="mt-0.5 text-xs text-muted">Are you sure you want to cancel this job?</p>
           </div>
         </div>
         <div class="flex justify-end gap-2">
-          <button @click="showCancel = false" class="btn btn-secondary btn-sm">Voltar</button>
+          <button @click="showCancel = false" class="btn btn-secondary btn-sm">Back</button>
           <form method="post" action="{% url 'jobs:job-cancel' object.pk %}">
             {% csrf_token %}
             <button type="submit" class="btn btn-danger btn-sm">
-              <i class="bi bi-x-circle"></i> Confirmar cancelamento
+              <i class="bi bi-x-circle"></i> Confirm cancellation
             </button>
           </form>
         </div>
@@ -160,14 +160,14 @@
     {% with phases=object.created_at|date:"d/m H:i" %}
     <div class="flex flex-col items-center shrink-0">
       <div class="w-2.5 h-2.5 rounded-full bg-[var(--ik-sea)]"></div>
-      <div class="text-muted mt-1 whitespace-nowrap">Criado</div>
+      <div class="text-muted mt-1 whitespace-nowrap">Created</div>
       <div class="text-ink font-medium whitespace-nowrap">{{ object.created_at|date:"d/m H:i" }}</div>
     </div>
     {% if object.scheduled_for %}
     <div class="flex-1 h-px bg-[var(--ik-line)] min-w-[20px]"></div>
     <div class="flex flex-col items-center shrink-0">
       <div class="w-2.5 h-2.5 rounded-full bg-purple-400"></div>
-      <div class="text-muted mt-1 whitespace-nowrap">Agendado</div>
+      <div class="text-muted mt-1 whitespace-nowrap">Scheduled</div>
       <div class="text-ink font-medium whitespace-nowrap">{{ object.scheduled_for|date:"d/m H:i" }}</div>
     </div>
     {% endif %}
@@ -175,7 +175,7 @@
     <div class="flex-1 h-px bg-[var(--ik-line)] min-w-[20px]"></div>
     <div class="flex flex-col items-center shrink-0">
       <div class="w-2.5 h-2.5 rounded-full bg-amber-400"></div>
-      <div class="text-muted mt-1 whitespace-nowrap">Iniciou</div>
+      <div class="text-muted mt-1 whitespace-nowrap">Started</div>
       <div class="text-ink font-medium whitespace-nowrap">{{ object.started_at|date:"d/m H:i" }}</div>
     </div>
     {% endif %}
@@ -183,7 +183,7 @@
     <div class="flex-1 h-px bg-[var(--ik-line)] min-w-[20px]"></div>
     <div class="flex flex-col items-center shrink-0">
       <div class="w-2.5 h-2.5 rounded-full {% if object.status == 'finished' %}bg-[var(--ik-good)]{% elif object.status == 'error' %}bg-[var(--ik-bad)]{% else %}bg-[var(--ik-muted)]{% endif %}"></div>
-      <div class="text-muted mt-1 whitespace-nowrap">Finalizou</div>
+      <div class="text-muted mt-1 whitespace-nowrap">Finished</div>
       <div class="text-ink font-medium whitespace-nowrap">{{ object.finished_at|date:"d/m H:i" }}</div>
       {% if object.started_at %}
       <div class="text-[10px] text-muted whitespace-nowrap">{{ object.started_at|timesince:object.finished_at }}</div>
@@ -196,7 +196,7 @@
 {% endif %}
 
 <div class="card">
-  <h3 class="mb-3 text-sm font-semibold text-ink">Informações</h3>
+  <h3 class="mb-3 text-sm font-semibold text-ink">Information</h3>
   <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
     <div {% if object.status == "running" or object.status == "queued" or object.status == "scheduled" %}
          hx-get="{% url 'jobs:job-detail' object.pk %}"
@@ -212,7 +212,7 @@
       </dd>
     </div>
     <div>
-      <dt class="text-muted">Conta</dt>
+      <dt class="text-muted">Account</dt>
       <dd class="mt-0.5">
         <a href="{% url 'accounts:account-detail' object.account.pk %}" class="link-sea">
           {{ object.account.label }}
@@ -221,7 +221,7 @@
     </div>
     {% if object.game_account %}
     <div>
-      <dt class="text-muted">Conta de jogo</dt>
+      <dt class="text-muted">Game account</dt>
       <dd class="mt-0.5">{{ object.game_account.name|default:object.game_account.server_id }}</dd>
     </div>
     {% endif %}
@@ -235,7 +235,7 @@
     </div>
     {% endif %}
     <div>
-      <dt class="text-muted">Nó</dt>
+      <dt class="text-muted">Node</dt>
       <dd class="mt-0.5">
         <a href="{% url 'accounts:node-detail' object.node.pk %}" class="link-sea">
           {{ object.node.name }}
@@ -243,7 +243,7 @@
       </dd>
     </div>
     <div>
-      <dt class="text-muted">Ação</dt>
+      <dt class="text-muted">Action</dt>
       <dd class="mt-0.5">{{ action_name|default:"—" }} <span class="text-xs text-muted">({{ object.action_code }})</span></dd>
     </div>
     <div>
@@ -264,7 +264,7 @@
       </dd>
     </div>
     <div>
-      <dt class="text-muted">Agendado para</dt>
+      <dt class="text-muted">Scheduled for</dt>
       <dd class="mt-0.5">{{ object.scheduled_for|localtime_format|default:"—" }}</dd>
     </div>
     <div>
@@ -272,7 +272,7 @@
       <dd class="mt-0.5 font-mono text-xs">{{ object.agent|default:"—" }}</dd>
     </div>
     <div>
-      <dt class="text-muted">Criado em</dt>
+      <dt class="text-muted">Created</dt>
       <dd class="mt-0.5">{{ object.created_at|localtime_format }}</dd>
     </div>
     <div>
@@ -300,7 +300,7 @@
         {% if transport_display.load_label %}
         <span class="badge badge-secondary">Carga {{ transport_display.load_label }}</span>
         {% endif %}
-        <span class="badge badge-secondary">Confirmar chegada: {{ transport_display.confirm_arrival }}</span>
+        <span class="badge badge-secondary">Confirm arrival: {{ transport_display.confirm_arrival }}</span>
       </div>
       {% if transport_display.confirmation_margin_minutes %}
       <div class="mt-2 text-xs text-muted">Margem da confirmação: {{ transport_display.confirmation_margin_minutes }} min</div>
@@ -334,7 +334,7 @@
       <div class="mt-1 text-base font-semibold text-ink">{{ transport_display.pending_total|intcomma|default:"0" }}</div>
     </div>
     <div class="rounded-lg border border-[var(--ik-line)] px-3 py-2">
-      <div class="text-[11px] text-muted uppercase tracking-wide">Próximo check</div>
+      <div class="text-[11px] text-muted uppercase tracking-wide">Next check</div>
       <div class="mt-1 text-base font-semibold text-ink">{{ transport_display.next_check_human|default:"—" }}</div>
     </div>
   </div>
@@ -356,10 +356,10 @@
 
 {% if donation_display %}
 <div class="card">
-  <h3 class="mb-3 text-sm font-semibold text-ink">Doação</h3>
+  <h3 class="mb-3 text-sm font-semibold text-ink">Donation</h3>
   <div class="grid grid-cols-1 gap-4 md:grid-cols-2">
     <div>
-      <div class="text-xs text-muted">{% if donation_display.is_loop %}Cidades participantes{% else %}Cidade{% endif %}</div>
+      <div class="text-xs text-muted">{% if donation_display.is_loop %}Participating cities{% else %}City{% endif %}</div>
       <div class="mt-1 text-sm font-medium text-ink">{{ donation_display.city_summary|default:"—" }}</div>
       {% if donation_display.cities|length > 1 %}
       <div class="mt-2 flex flex-wrap gap-2">
@@ -390,14 +390,14 @@
   <div class="mt-4 grid grid-cols-1 gap-4 md:grid-cols-3">
     {% if donation_display.is_loop %}
     <div class="rounded-lg border border-[var(--ik-line)] px-3 py-2">
-      <div class="text-[11px] text-muted uppercase tracking-wide">Método</div>
+      <div class="text-[11px] text-muted uppercase tracking-wide">Method</div>
       <div class="mt-1 text-base font-semibold text-ink">{{ donation_display.method_label|default:"—" }}</div>
       {% if donation_display.method_value %}
       <div class="mt-1 text-xs text-muted">Valor: {{ donation_display.method_value }}</div>
       {% endif %}
     </div>
     <div class="rounded-lg border border-[var(--ik-line)] px-3 py-2">
-      <div class="text-[11px] text-muted uppercase tracking-wide">Cadência</div>
+      <div class="text-[11px] text-muted uppercase tracking-wide">Cadence</div>
       <div class="mt-1 text-base font-semibold text-ink">
         {{ donation_display.interval_minutes|default:"0" }} min
       </div>
@@ -406,17 +406,17 @@
     <div class="rounded-lg border border-[var(--ik-line)] px-3 py-2">
       <div class="text-[11px] text-muted uppercase tracking-wide">Carry Over</div>
       <div class="mt-1 text-base font-semibold text-ink">{{ donation_display.carry_over_amount|intcomma|default:"0" }}</div>
-      <div class="mt-1 text-xs text-muted">Próximo ciclo: {{ donation_display.next_check_human|default:"—" }}</div>
+      <div class="mt-1 text-xs text-muted">Next ciclo: {{ donation_display.next_check_human|default:"—" }}</div>
     </div>
     <div class="rounded-lg border border-[var(--ik-line)] px-3 py-2">
-      <div class="text-[11px] text-muted uppercase tracking-wide">Parar no nível</div>
+      <div class="text-[11px] text-muted uppercase tracking-wide">Stop at level</div>
       <div class="mt-1 text-base font-semibold text-ink">
         {% if donation_display.target_level %}{{ donation_display.target_level }}{% else %}Infinito{% endif %}
       </div>
       <div class="mt-1 text-xs text-muted">Vazio no modal mantém o loop ativo.</div>
     </div>
     <div class="rounded-lg border border-[var(--ik-line)] px-3 py-2">
-      <div class="text-[11px] text-muted uppercase tracking-wide">Pós-doação</div>
+      <div class="text-[11px] text-muted uppercase tracking-wide">After donation</div>
       <div class="mt-1 text-base font-semibold text-ink">{{ donation_display.post_production_mode_label|default:"—" }}</div>
       {% if donation_display.post_production_mode_label == "Usar % customizada" %}
       <div class="mt-1 text-xs text-muted">Serraria {{ donation_display.post_sawmill_percent }}% · Luxo {{ donation_display.post_luxury_percent }}%</div>
@@ -432,7 +432,7 @@
 
   {% if donation_display.modify_job_id %}
   <div class="mt-4 rounded-lg border border-[var(--ik-line)] bg-[var(--ik-sand-light)] px-3 py-2">
-    <div class="text-[11px] text-muted uppercase tracking-wide">Ajuste de Produção</div>
+    <div class="text-[11px] text-muted uppercase tracking-wide">Production Adjustment</div>
     <div class="mt-1 text-sm font-medium text-ink">
       Job agendado:
       <a href="{% url 'jobs:job-detail' donation_display.modify_job_id %}" class="link-sea font-mono text-xs">
@@ -464,10 +464,10 @@
           <th class="py-1.5 px-2 text-right text-muted">Atual</th>
           <th class="py-1.5 px-2 text-right text-muted">Faltam</th>
           <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_population.png' %}" class="h-4 w-4 inline" title="Cidadãos que o treino do que falta consome"></th>
-          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_wood.png' %}" class="h-4 w-4 inline" title="Madeira"></th>
-          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_sulfur.png' %}" class="h-4 w-4 inline" title="Enxofre"></th>
-          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_wine.png' %}" class="h-4 w-4 inline" title="Vinho"></th>
-          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_glass.png' %}" class="h-4 w-4 inline" title="Cristal"></th>
+          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_wood.png' %}" class="h-4 w-4 inline" title="Wood"></th>
+          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_sulfur.png' %}" class="h-4 w-4 inline" title="Sulfur"></th>
+          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_wine.png' %}" class="h-4 w-4 inline" title="Wine"></th>
+          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_glass.png' %}" class="h-4 w-4 inline" title="Crystal"></th>
           <th class="py-1.5 px-2 text-right text-muted" title="Manutenção ouro/hora do alvo total"><i class="bi bi-arrow-repeat text-amber-600"></i>/h</th>
           <th class="py-1.5 px-2 text-right text-muted" title="População ocupada pelo alvo total"><img src="{% static 'game/resources/icon_population.png' %}" class="h-4 w-4 inline"> alvo</th>
         </tr>
@@ -507,7 +507,7 @@
       </tfoot>
     </table>
   </div>
-  <p class="text-[11px] text-muted mb-3"><i class="bi bi-info-circle"></i> Atual = guarnição das cidades no último snapshot. O custo é o do que falta treinar e a manutenção é a do alvo total (valores base, sem reduções de pesquisa).{% if train_display.citizens_known %} Cidadãos livres agora nas cidades: {{ train_display.free_citizens|intcomma }}.{% else %} A população aparece depois da primeira rodada do job (lida no quartel).{% endif %}</p>
+  <p class="text-[11px] text-muted mb-3"><i class="bi bi-info-circle"></i> Current = the garrison in the cities from the last snapshot. Cost is based on what remains to be trained, and maintenance is based on the total target (base values, without research reductions).{% if train_display.citizens_known %} Free citizens in the cities now: {{ train_display.free_citizens|intcomma }}.{% else %} Population appears after the job's first run (read from the barracks).{% endif %}</p>
   {% endif %}
   {% if train_display.maintain_scope == 'selected_custom' and train_display.city_breakdown %}
   <p class="text-[10px] text-muted mb-3">Alvos customizados por cidade — o runner treina o déficit em cada uma periodicamente.</p>
@@ -535,10 +535,10 @@
         <tr style="border-bottom:2px solid var(--ik-line);">
           <th class="py-1.5 px-2 text-left text-muted">Unidade</th>
           <th class="py-1.5 px-2 text-right text-muted">Qtd</th>
-          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_wood.png' %}" class="h-4 w-4 inline" title="Madeira"></th>
-          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_sulfur.png' %}" class="h-4 w-4 inline" title="Enxofre"></th>
-          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_wine.png' %}" class="h-4 w-4 inline" title="Vinho"></th>
-          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_glass.png' %}" class="h-4 w-4 inline" title="Cristal"></th>
+          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_wood.png' %}" class="h-4 w-4 inline" title="Wood"></th>
+          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_sulfur.png' %}" class="h-4 w-4 inline" title="Sulfur"></th>
+          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_wine.png' %}" class="h-4 w-4 inline" title="Wine"></th>
+          <th class="py-1.5 px-2 text-right text-muted"><img src="{% static 'game/resources/icon_glass.png' %}" class="h-4 w-4 inline" title="Crystal"></th>
           <th class="py-1.5 px-2 text-right text-muted" title="Manutenção ouro/hora"><i class="bi bi-arrow-repeat text-amber-600"></i>/h</th>
         </tr>
       </thead>
@@ -578,7 +578,7 @@
 {% if station_display and station_display.unit_rows %}
 <div class="card">
   <h3 class="mb-3 text-sm font-semibold text-ink">
-    <i class="bi bi-arrows-move text-sea"></i> Movimentação de Forças
+    <i class="bi bi-arrows-move text-sea"></i> Force Movement
   </h3>
   <div class="flex items-center gap-3 mb-3 text-sm">
     <span class="badge badge-secondary">De: cidade {{ station_display.from_city_id }}</span>
@@ -607,14 +607,14 @@
 <div class="card">
   <div class="flex items-start justify-between gap-4">
     <div>
-      <h3 class="text-sm font-semibold text-ink">Login Diário</h3>
-      <p class="mt-1 text-xs text-muted">Bônus, tasks e fonte de ambrosia no mesmo ciclo</p>
+      <h3 class="text-sm font-semibold text-ink">Daily Login</h3>
+      <p class="mt-1 text-xs text-muted">Bonus, tasks e fonte de ambrosia no mesmo ciclo</p>
     </div>
     <div class="flex flex-wrap justify-end gap-2">
       <span class="badge badge-secondary">Favor: {{ daily_login_display.collect_favor }}</span>
       <span class="badge badge-secondary">Fonte: {{ daily_login_display.collect_fountain }}</span>
       {% if daily_login_display.next_check_human %}
-      <span class="badge badge-info">Próximo check: {{ daily_login_display.next_check_human }}</span>
+      <span class="badge badge-info">Next check: {{ daily_login_display.next_check_human }}</span>
       {% endif %}
     </div>
   </div>
@@ -622,13 +622,13 @@
   <div class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.4fr)_minmax(18rem,0.9fr)]">
     <div>
       <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line); background: var(--ik-sand-light);">
-        <div class="text-xs text-muted">Cidade do bônus</div>
+      <div class="text-xs text-muted">Bonus city</div>
         <div class="mt-1 text-base font-semibold text-ink">{{ daily_login_display.city_name|default:"—" }}</div>
         <div class="mt-1 text-xs text-muted">Fallback: {{ daily_login_display.fallback_interval_hours }} h • margem: {{ daily_login_display.reschedule_margin_minutes }} min</div>
       </div>
 
       <div class="mt-4">
-        <div class="text-xs text-muted">Tasks recolhidas nesta execução</div>
+        <div class="text-xs text-muted">Tasks collected in this execution</div>
         {% if daily_login_display.collected_tasks %}
         <div class="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
           {% for task in daily_login_display.collected_tasks %}
@@ -639,7 +639,7 @@
           {% endfor %}
         </div>
         {% else %}
-        <div class="mt-1 text-sm text-muted">Nenhuma task recolhida neste ciclo.</div>
+        <div class="mt-1 text-sm text-muted">No tasks collected in this cycle.</div>
         {% endif %}
       </div>
     </div>
@@ -726,13 +726,13 @@
       {% endfor %}
     </div>
     {% else %}
-    <div class="mt-1 text-sm text-muted">Nenhum ataque novo detectado neste ciclo.</div>
+    <div class="mt-1 text-sm text-muted">No new attacks detected in this cycle.</div>
     {% endif %}
   </div>
 
   {% if attack_alert_display.last_error %}
   <div class="mt-4 rounded-xl border px-3 py-3" style="border-color: rgba(187,81,67,0.35); background: rgba(187,81,67,0.06);">
-    <div class="text-[11px] uppercase tracking-wide text-muted">Último erro</div>
+    <div class="text-[11px] uppercase tracking-wide text-muted">Last error</div>
     <div class="mt-1 text-sm font-medium text-ink">{{ attack_alert_display.last_error }}</div>
   </div>
   {% endif %}
@@ -753,7 +753,7 @@
     <div>
       <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line); background: var(--ik-sand-light);">
         <div class="text-sm font-semibold text-ink">Fila global de pesquisa</div>
-        <div class="mt-1 text-xs text-muted">Cidade de contexto: {{ research_display.city_name|default:"—" }}</div>
+        <div class="mt-1 text-xs text-muted">Context city: {{ research_display.city_name|default:"—" }}</div>
         {% if research_display.selected_branches %}
         <div class="mt-3 flex flex-wrap gap-2">
           {% for branch in research_display.selected_branches %}
@@ -769,15 +769,15 @@
 
       {% if research_display.discovered_name %}
       <div class="mt-4 rounded-xl border px-3 py-3" style="border-color: var(--ik-line); background: rgba(95,140,78,0.08);">
-        <div class="text-[11px] uppercase tracking-wide text-muted">Descoberta nesta execução</div>
+        <div class="text-[11px] uppercase tracking-wide text-muted">Discovered in this execution</div>
         <div class="mt-1 text-sm font-medium text-ink">{{ research_display.discovered_name }}</div>
         {% if research_display.next_name %}
-        <div class="mt-1 text-[11px] text-muted">Próxima da fila: {{ research_display.next_name }}</div>
+        <div class="mt-1 text-[11px] text-muted">Next in queue: {{ research_display.next_name }}</div>
         {% endif %}
       </div>
       {% else %}
       <div class="mt-4 rounded-xl border px-3 py-3" style="border-color: var(--ik-line); background: rgba(79,134,185,0.08);">
-        <div class="text-[11px] uppercase tracking-wide text-muted">Próxima prioridade</div>
+        <div class="text-[11px] uppercase tracking-wide text-muted">Next priority</div>
         <div class="mt-1 text-sm font-medium text-ink">{% if research_display.branch_name %}{{ research_display.branch_name }}{% else %}—{% endif %}</div>
         {% if research_display.next_name %}
         <div class="mt-1 text-[11px] text-muted">{{ research_display.next_name }}</div>
@@ -813,7 +813,7 @@
       </div>
       {% if research_display.next_check_human %}
       <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line); background: rgba(201,156,78,0.08);">
-        <div class="text-[11px] uppercase tracking-wide text-muted">Próximo check</div>
+        <div class="text-[11px] uppercase tracking-wide text-muted">Next check</div>
         <div class="mt-1 text-sm font-medium text-ink">{{ research_display.next_check_human }}</div>
       </div>
       {% endif %}
@@ -841,20 +841,20 @@
   <div class="mt-4 grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(18rem,0.9fr)]">
     <div>
       <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line); background: var(--ik-sand-light);">
-        <div class="text-xs text-muted">Cidade</div>
+        <div class="text-xs text-muted">City</div>
         <div class="mt-1 text-base font-semibold text-ink">{{ experiment_display.city_name|default:"—" }}</div>
         <div class="mt-1 text-xs text-muted">Pergaminho de Atena: {{ experiment_display.use_athena_scroll }} • Ambrosia: {{ experiment_display.pay_with_ambrosia }}</div>
       </div>
       {% if experiment_display.reason %}
       <div class="mt-4 rounded-xl border px-3 py-3" style="border-color: var(--ik-line); background: rgba(201,156,78,0.08);">
-        <div class="text-[11px] uppercase tracking-wide text-muted">Estado do experimento</div>
+        <div class="text-[11px] uppercase tracking-wide text-muted">Experiment status</div>
         <div class="mt-1 text-sm font-medium text-ink">{{ experiment_display.reason }}</div>
       </div>
       {% endif %}
     </div>
     <div class="grid grid-cols-2 gap-3">
       <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line);">
-        <div class="text-[11px] uppercase tracking-wide text-muted">Cristal antes</div>
+        <div class="text-[11px] uppercase tracking-wide text-muted">Crystal before</div>
         <div class="mt-1 text-base font-semibold text-ink">{{ experiment_display.crystal|intcomma|default:"—" }}</div>
       </div>
       <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line);">
@@ -866,7 +866,7 @@
         <div class="mt-1 text-base font-semibold text-ink">{{ experiment_display.points_gain|intcomma|default:"—" }} RP</div>
       </div>
       <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line);">
-        <div class="text-[11px] uppercase tracking-wide text-muted">Cristal depois</div>
+        <div class="text-[11px] uppercase tracking-wide text-muted">Crystal after</div>
         <div class="mt-1 text-base font-semibold text-ink">{% if experiment_display.crystal_after %}{{ experiment_display.crystal_after|intcomma }}{% else %}—{% endif %}</div>
       </div>
     </div>
@@ -894,7 +894,7 @@
 
       {% if scientists_display.changed %}
       <div class="mt-4">
-        <div class="text-xs text-muted">Cidades ajustadas</div>
+        <div class="text-xs text-muted">Adjusted cities</div>
         <div class="mt-2 grid grid-cols-1 gap-2 md:grid-cols-2">
           {% for item in scientists_display.changed %}
           <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line); background: rgba(95,140,78,0.08);">
@@ -922,7 +922,7 @@
 
     <div class="space-y-3">
       <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line);">
-        <div class="text-[11px] uppercase tracking-wide text-muted">Cidades pedidas</div>
+        <div class="text-[11px] uppercase tracking-wide text-muted">Requested cities</div>
         <div class="mt-1 text-base font-semibold text-ink">{% if scientists_display.requested_cities %}{{ scientists_display.requested_cities|length }}{% else %}Todas{% endif %}</div>
       </div>
       <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line);">
@@ -930,7 +930,7 @@
         <div class="mt-1 text-base font-semibold text-ink">{{ scientists_display.changed|length }}</div>
       </div>
       <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line);">
-        <div class="text-[11px] uppercase tracking-wide text-muted">Sem mudança</div>
+        <div class="text-[11px] uppercase tracking-wide text-muted">No change</div>
         <div class="mt-1 text-base font-semibold text-ink">{{ scientists_display.skipped|length }}</div>
       </div>
       <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line);">
@@ -950,7 +950,7 @@
       <p class="mt-1 text-xs text-muted">Leitura real do templo e ativação da maravilha da ilha</p>
     </div>
     {% if miracle_display.activate_state %}
-    <span class="badge badge-secondary">Estado: {{ miracle_display.activate_state }}</span>
+    <span class="badge badge-secondary">Status: {{ miracle_display.activate_state }}</span>
     {% endif %}
   </div>
 
@@ -990,13 +990,13 @@
 <div class="card">
   <div class="flex items-start justify-between gap-4">
     <div>
-      <h3 class="text-sm font-semibold text-ink">Santuário</h3>
+      <h3 class="text-sm font-semibold text-ink">Shrine</h3>
       <p class="mt-1 text-xs text-muted">{{ shrine_display.mode_label }}</p>
     </div>
     <div class="flex flex-wrap justify-end gap-2">
       <span class="badge badge-secondary">{{ shrine_display.selected_gods|length }} deus(es)</span>
       {% if shrine_display.next_check_human %}
-      <span class="badge badge-info">Próximo check: {{ shrine_display.next_check_human }}</span>
+      <span class="badge badge-info">Next check: {{ shrine_display.next_check_human }}</span>
       {% endif %}
     </div>
   </div>
@@ -1024,12 +1024,12 @@
         {% endfor %}
       </div>
       {% else %}
-      <div class="mt-1 text-sm text-muted">Nenhum deus selecionado.</div>
+      <div class="mt-1 text-sm text-muted">No gods selected.</div>
       {% endif %}
 
       {% if shrine_display.activated_names %}
       <div class="mt-4 rounded-xl border px-3 py-3" style="border-color: var(--ik-line); background: rgba(95,140,78,0.08);">
-        <div class="text-[11px] uppercase tracking-wide text-muted">Ativados nesta execução</div>
+        <div class="text-[11px] uppercase tracking-wide text-muted">Activated in this execution</div>
         <div class="mt-2 flex flex-wrap gap-2">
           {% for name in shrine_display.activated_names %}
           <span class="badge badge-secondary">{{ name }}</span>
@@ -1041,7 +1041,7 @@
 
     <div class="space-y-3">
       <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line);">
-        <div class="text-[11px] uppercase tracking-wide text-muted">Santuário detectado</div>
+        <div class="text-[11px] uppercase tracking-wide text-muted">Shrine detectado</div>
         <div class="mt-1 text-base font-semibold text-ink">{{ shrine_display.city_name|default:"—" }}</div>
         <div class="mt-1 text-xs text-muted">Nível {{ shrine_display.building_level|default:"—" }}{% if shrine_display.additional_cities %} • cidades extras: {{ shrine_display.additional_cities }}{% endif %}</div>
       </div>
@@ -1059,13 +1059,13 @@
           <div class="mt-1 text-base font-semibold text-ink">{{ shrine_display.favor_needed|default:"—" }}</div>
         </div>
         <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line);">
-          <div class="text-[11px] uppercase tracking-wide text-muted">{% if shrine_display.is_loop %}Ciclo{% else %}Recheck{% endif %}</div>
+          <div class="text-[11px] uppercase tracking-wide text-muted">{% if shrine_display.is_loop %}Cycle{% else %}Recheck{% endif %}</div>
           <div class="mt-1 text-base font-semibold text-ink">{% if shrine_display.is_loop %}{{ shrine_display.cycle_hours|default:"—" }} h{% else %}{{ shrine_display.favor_recheck_minutes|default:"—" }} min{% endif %}</div>
         </div>
       </div>
       {% if shrine_display.wait_reason %}
       <div class="rounded-xl border px-3 py-3" style="border-color: var(--ik-line); background: rgba(201,156,78,0.08);">
-        <div class="text-[11px] uppercase tracking-wide text-muted">Estado</div>
+        <div class="text-[11px] uppercase tracking-wide text-muted">Status</div>
         <div class="mt-1 text-sm font-medium text-ink">{{ shrine_display.wait_reason }}</div>
       </div>
       {% endif %}
@@ -1078,20 +1078,20 @@
 <div class="card">
   <div class="flex items-start justify-between gap-4 mb-4">
     <div>
-      <h3 class="text-sm font-semibold text-ink">Pirataria Automática</h3>
+      <h3 class="text-sm font-semibold text-ink">Automatic Piracy</h3>
       <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
         {% if piracy_display.fortress_level %}
         <span><i class="bi bi-shield-fill text-[10px]"></i> Fortaleza Nv {{ piracy_display.fortress_level }}</span>
         {% endif %}
         {% if piracy_display.in_mission %}
         <span class="font-medium" style="color: var(--ik-sea);">
-          <i class="bi bi-send text-[10px]"></i> Em missão · retorna em {{ piracy_display.time_remaining_human }}
+          <i class="bi bi-send text-[10px]"></i> On a mission · retorna em {{ piracy_display.time_remaining_human }}
         </span>
         {% else %}
         <span class="text-muted"><i class="bi bi-anchor text-[10px]"></i> Navio no porto</span>
         {% endif %}
         {% if piracy_display.total_missions %}
-        <span><i class="bi bi-flag text-[10px]"></i> {{ piracy_display.total_missions }} missões{% if piracy_display.stats_since %} desde {{ piracy_display.stats_since|date:"d/m" }}{% endif %}</span>
+        <span><i class="bi bi-flag text-[10px]"></i> {{ piracy_display.total_missions }} missions{% if piracy_display.stats_since %} desde {{ piracy_display.stats_since|date:"d/m" }}{% endif %}</span>
         {% endif %}
       </div>
     </div>
@@ -1110,7 +1110,7 @@
       {% endif %}
     </div>
     <div class="rounded-xl border border-[var(--ik-line)] px-3 py-2.5">
-      <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Força da tripulação</div>
+      <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Crew strength</div>
       {% if piracy_display.has_state %}
       <div class="text-lg font-bold text-ink">{{ piracy_display.complete_crew_points|intcomma }}</div>
       <div class="mt-1 h-1.5 rounded-full overflow-hidden" style="background: var(--ik-sand-light);" title="{{ piracy_display.crew_created_pct }}% criada por este job">
@@ -1123,7 +1123,7 @@
       {% endif %}
     </div>
     <div class="rounded-xl border border-[var(--ik-line)] px-3 py-2.5">
-      <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Força criada</div>
+      <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Created strength</div>
       <div class="flex items-baseline gap-2">
         <span class="text-lg font-bold {% if piracy_display.crew_created %}text-[var(--ik-sea)]{% else %}text-muted{% endif %}">{{ piracy_display.crew_created|intcomma }}</span>
         {% if piracy_display.crew_per_day %}<span class="text-[10px] text-muted">{{ piracy_display.crew_per_day|intcomma }}/dia</span>{% endif %}
@@ -1146,7 +1146,7 @@
       {% endif %}
     </div>
     <div class="rounded-xl border border-[var(--ik-line)] px-3 py-2.5">
-      <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Configuração</div>
+      <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Configuration</div>
       {% if piracy_display.schedule_by_time %}
       <div class="text-xs font-semibold text-ink">Dia: {{ piracy_display.day_level_label }}</div>
       <div class="text-[10px] text-muted">{{ piracy_display.day_hours }}</div>
@@ -1201,10 +1201,10 @@
   {% if piracy_display.enable_targeted_cycle or piracy_display.highscore_self.place %}
   <div class="rounded-xl border border-[var(--ik-line)] px-3 py-3" style="border-color: rgba(79,134,185,0.22); background: linear-gradient(180deg, rgba(79,134,185,0.04), transparent);">
     <div class="flex items-start justify-between gap-4">
-      {# Sua posição #}
+      {# Your position #}
       {% if piracy_display.highscore_self.place or piracy_display.highscore_self.score %}
       <div class="flex-shrink-0">
-        <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Sua posição</div>
+        <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Your position</div>
         <div class="flex items-baseline gap-2">
           <span class="text-xl font-bold text-ink">#{{ piracy_display.highscore_self.place|default:"—" }}</span>
           <span class="text-sm font-bold" style="color:var(--ik-sea);">{{ piracy_display.highscore_self.score|default:0|intcomma }}</span>
@@ -1219,7 +1219,7 @@
       {# Config do ciclo especial #}
       {% if piracy_display.enable_targeted_cycle %}
       <div class="flex-1 min-w-0">
-        <div class="text-[10px] uppercase tracking-wide text-muted mb-2">Ciclo especial ativo</div>
+        <div class="text-[10px] uppercase tracking-wide text-muted mb-2">Special cycle active</div>
         <div class="flex flex-wrap gap-2">
           <span class="inline-flex items-center gap-1 rounded-full border border-[var(--ik-line)] bg-white px-2.5 py-1 text-[10px] text-ink">
             <i class="bi bi-calendar-event text-[9px] text-muted"></i>
@@ -1243,7 +1243,7 @@
       </div>
       {% else %}
       <div class="flex-1 flex items-center">
-        <span class="text-[11px] text-muted">Ciclo especial desativado.</span>
+      <span class="text-[11px] text-muted">Special cycle disabled.</span>
       </div>
       {% endif %}
     </div>
@@ -1299,7 +1299,7 @@
     <div class="rounded-xl border border-[var(--ik-line)] px-3 py-2.5">
       <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Estacionados</div>
       <div class="text-lg font-bold text-ink">{{ spy_display.last_stationed }}</div>
-      <div class="text-[10px] text-muted">último ciclo</div>
+      <div class="text-[10px] text-muted">last cycle</div>
     </div>
     <div class="rounded-xl border border-[var(--ik-line)] px-3 py-2.5">
       <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Risco remanescente</div>
@@ -1309,9 +1309,9 @@
       <div class="text-[10px] text-muted">accumulated risk</div>
     </div>
     <div class="rounded-xl border border-[var(--ik-line)] px-3 py-2.5">
-      <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Missões</div>
+      <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Missions</div>
       <div class="text-lg font-bold text-ink">{{ spy_display.done_count }}/{{ spy_display.total_count }}</div>
-      <div class="text-[10px] text-muted">concluídas</div>
+      <div class="text-[10px] text-muted">completed</div>
     </div>
     <div class="rounded-xl border border-[var(--ik-line)] px-3 py-2.5">
       <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Sem progresso</div>
@@ -1326,7 +1326,7 @@
   {% if spy_display.total_count > 0 %}
   <div>
     <div class="flex items-center justify-between mb-1">
-      <span class="text-[11px] text-muted">Progresso das missões</span>
+      <span class="text-[11px] text-muted">Progresso das missions</span>
       <span class="text-[11px] font-semibold text-ink">{{ spy_display.done_count }}/{{ spy_display.total_count }}</span>
     </div>
     <div class="h-2 w-full rounded-full bg-[var(--ik-line)] overflow-hidden">
@@ -1338,13 +1338,13 @@
   </div>
   {% endif %}
 
-  {# ── ETA das missões de inteligência (quando ainda acumulando) ── #}
+  {# ── ETA das missions de inteligência (quando ainda acumulando) ── #}
   {% if spy_display.missions_eta_human %}
   <div class="rounded-xl border px-3 py-2.5 flex items-center gap-2.5"
        style="border-color:rgba(201,156,78,0.4);background:rgba(201,156,78,0.07);">
     <i class="bi bi-clock-history text-base" style="color:var(--ik-gold);"></i>
     <div class="flex-1 min-w-0">
-      <div class="text-xs font-semibold text-ink">Missões executam em {{ spy_display.missions_eta_human }}</div>
+      <div class="text-xs font-semibold text-ink">Missions executam em {{ spy_display.missions_eta_human }}</div>
       {% if spy_display.missions_eta_dt %}
       <div class="text-[10px] text-muted">{{ spy_display.missions_eta_dt }}</div>
       {% endif %}
@@ -1355,7 +1355,7 @@
   {# ── Mission rows ── #}
   {% if spy_display.mission_rows %}
   <div>
-    <div class="text-[11px] text-muted uppercase tracking-wide mb-2">Sequência de missões</div>
+    <div class="text-[11px] text-muted uppercase tracking-wide mb-2">Sequência de missions</div>
     <div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
       {% for m in spy_display.mission_rows %}
       <div class="rounded-xl border px-3 py-2
@@ -1409,7 +1409,7 @@
           {% endif %}
         </div>
         {% elif not m.is_infiltration and not m.is_recall and m.status == 'pending' and not m.risk %}
-        <div class="mt-1.5 text-[10px] text-muted italic">riscos calculados na próxima execução</div>
+        <div class="mt-1.5 text-[10px] text-muted italic">risks calculated on the next execution</div>
         {% endif %}
       </div>
       {% endfor %}
@@ -1423,7 +1423,7 @@
       <i class="bi bi-house text-[9px]"></i> Safehouse: cidade {{ spy_display.source_city_id }}
     </span>
     <span class="inline-flex items-center gap-1 rounded-full border border-[var(--ik-line)] bg-[var(--ik-sand-light)] px-2.5 py-1 text-ink">
-      <i class="bi bi-file-text text-[9px]"></i> Relatórios: {% if spy_display.save_reports %}Salvar{% else %}Não{% endif %}
+      <i class="bi bi-file-text text-[9px]"></i> Reports: {% if spy_display.save_reports %}Save{% else %}No{% endif %}
     </span>
   </div>
 
@@ -1434,7 +1434,7 @@
 <div class="card">
   <div class="flex items-start justify-between gap-4 mb-4">
     <div>
-      <h3 class="text-sm font-semibold text-ink">Abandono de Colônia</h3>
+      <h3 class="text-sm font-semibold text-ink">Colony Abandonment</h3>
       <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-muted">
         <span><i class="bi bi-house-dash text-[10px]"></i> {{ abandon_colony_display.city_name|default:"Cidade" }}</span>
         {% if abandon_colony_display.city_id %}
@@ -1447,12 +1447,12 @@
 
   <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
     <div class="rounded-xl border border-[var(--ik-line)] px-3 py-2.5">
-      <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Cidade alvo</div>
+      <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Target city</div>
       <div class="text-base font-bold text-ink">{{ abandon_colony_display.city_name|default:"—" }}</div>
     </div>
     <div class="rounded-xl border border-[var(--ik-line)] px-3 py-2.5">
       <div class="text-[10px] uppercase tracking-wide text-muted mb-1">Captcha via hub</div>
-      <div class="text-base font-bold text-ink">Sim</div>
+      <div class="text-base font-bold text-ink">Yes</div>
       <div class="text-[10px] text-muted">timeout {{ abandon_colony_display.captcha_timeout_sec }}s</div>
     </div>
     <div class="rounded-xl border border-[var(--ik-line)] px-3 py-2.5">
@@ -1482,16 +1482,16 @@
       <div class="min-w-0">
         <div class="flex items-center gap-2">
           <i class="bi bi-building-gear text-base" style="color: var(--ik-sea);"></i>
-          <h3 class="text-sm font-bold text-ink">Plano de Construção</h3>
+          <h3 class="text-sm font-bold text-ink">Construction Plan</h3>
         </div>
         <div class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-muted">
-          <span><i class="bi bi-hammer text-[10px]"></i> {{ construction_display.step_count }} obras</span>
+          <span><i class="bi bi-hammer text-[10px]"></i> {{ construction_display.step_count }} buildings</span>
           <span><i class="bi bi-buildings text-[10px]"></i> {{ construction_display.city_count }} cidade{% if construction_display.city_count != 1 %}s{% endif %}</span>
           <span class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5" style="border-color: rgba(79,134,185,0.3); color: var(--ik-sea); background: rgba(79,134,185,0.06);">
             <i class="bi bi-sort-down text-[10px]"></i> {{ construction_display.queue_strategy_label }}
           </span>
           {% if construction_display.auto_transport == "Sim" %}
-          <span class="text-[var(--ik-sea)]"><i class="bi bi-truck text-[10px]"></i> Transporte automático</span>
+          <span class="text-[var(--ik-sea)]"><i class="bi bi-truck text-[10px]"></i> Automatic transport</span>
           {% endif %}
         </div>
       </div>
@@ -1500,7 +1500,7 @@
         <div class="flex items-baseline justify-end gap-1.5">
           <span class="text-3xl font-bold leading-none text-ink">{{ construction_display.levels_progress_pct_all }}%</span>
         </div>
-        <div class="mt-1 text-[11px] text-muted">{{ construction_display.levels_done_all }}/{{ construction_display.levels_total_all }} níveis</div>
+        <div class="mt-1 text-[11px] text-muted">{{ construction_display.levels_done_all }}/{{ construction_display.levels_total_all }} levels</div>
         {% if construction_display.eta_remaining_all_seconds %}
         <div class="mt-0.5 text-[11px] text-muted"><i class="bi bi-hourglass-split"></i> {{ construction_display.eta_remaining_all_human }}</div>
         {% endif %}
@@ -1568,7 +1568,7 @@
         {% endfor %}
       </div>
       {% else %}
-      <div class="px-3 py-4 text-center text-[11px] text-muted"><i class="bi bi-pause-circle"></i> Nenhuma obra em execução no momento.</div>
+      <div class="px-3 py-4 text-center text-[11px] text-muted"><i class="bi bi-pause-circle"></i> No construction is currently running.</div>
       {% endif %}
     </div>
 
@@ -1576,7 +1576,7 @@
     <div class="overflow-hidden rounded-xl border" style="border-color: rgba(79,134,185,0.25); background: rgba(79,134,185,0.04);">
       <div class="flex items-center gap-2 border-b px-3 py-2" style="border-color: rgba(79,134,185,0.15); background: rgba(79,134,185,0.07);">
         <i class="bi bi-arrow-right-circle text-xs" style="color: var(--ik-sea);"></i>
-        <span class="text-[10px] font-bold uppercase tracking-wide" style="color: var(--ik-sea);">Próxima na fila</span>
+        <span class="text-[10px] font-bold uppercase tracking-wide" style="color: var(--ik-sea);">Next in queue</span>
         <span class="ml-auto text-[10px] text-muted">por cidade</span>
       </div>
       {% if construction_display.next_steps %}
@@ -1633,7 +1633,7 @@
             style="background: var(--ik-sand-light);">
       <i class="bi bi-list-nested text-sm" style="color: var(--ik-sea);"></i>
       <span class="text-xs font-semibold text-ink">Plano completo por cidade</span>
-      <span class="text-[10px] text-muted">{{ construction_display.step_count }} obras · {{ construction_display.levels_total_all }} níveis</span>
+      <span class="text-[10px] text-muted">{{ construction_display.step_count }} buildings · {{ construction_display.levels_total_all }} levels</span>
       <i class="bi ml-auto text-muted transition-transform" :class="showPlan ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
     </button>
     <div x-show="showPlan" x-cloak class="space-y-2 p-2">
@@ -1687,7 +1687,7 @@
         </div>
       </button>
 
-      {# Conteúdo: ordem de execução (intercalada) OU por edifício #}
+      {# Conteúdo: ordem de execução (intercalada) OU por building #}
       <div x-show="open" x-cloak>
 
         {# Toggle de visão #}
@@ -1701,7 +1701,7 @@
           <button type="button" @click="view='building'"
                   class="rounded-md px-2 py-0.5 text-[11px] font-semibold transition"
                   :style="view==='building' ? 'background: var(--ik-sea); color: white;' : 'color: var(--ik-sea);'">
-            <i class="bi bi-buildings"></i> Por edifício
+            <i class="bi bi-buildings"></i> By building
           </button>
         </div>
 
@@ -1710,11 +1710,11 @@
         <div class="flex items-start gap-1.5 px-3 py-2 text-[10px] text-muted" style="background: rgba(201,156,78,0.08);">
           <i class="bi bi-info-circle mt-0.5"></i>
           <span>
-            Menor <b>score</b> = construído primeiro.
+            Menor <b>score</b> = built primeiro.
             {% if construction_display.queue_strategy == 'smart' %}
             Score = <b>tempo</b> (base, s) + <b>falta</b>×2 + <b>penal. custo</b> (log₁₀(1+custo)×3600). Barato+rápido+que dá pra pagar agora ganha.
             {% elif construction_display.queue_strategy == 'fifo' %}
-            Ordem do plano (índice). Score = posição no plano.
+            Ordem do plano (índice). Score = position no plano.
             {% else %}
             Ordena por <b>falta</b> de recurso, depois <b>tempo</b> (base), depois <b>custo</b>. O nº é indicativo (tempo+penal. custo).
             {% endif %}
@@ -1747,22 +1747,22 @@
               {% if it.adjusted_duration %}<span class="text-[10px] text-muted">{{ it.adjusted_duration }}</span>{% endif %}
               <span class="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 font-mono text-[10px] font-semibold text-ink"
                     style="border-color: var(--ik-line); background: rgba(79,134,185,0.06);"
-                    title="Score {{ it.score }}{% if construction_display.queue_strategy == 'smart' %} = tempo {{ it.sc_base }}s + falta {{ it.sc_missing|intcomma }}×2 + penal.custo {{ it.sc_cost_pen }} (custo total {{ it.sc_cost|intcomma }}){% elif construction_display.queue_strategy == 'fifo' %} = posição no plano{% else %} indicativo: tempo {{ it.sc_base }}s + penal.custo {{ it.sc_cost_pen }}; ordena por falta {{ it.sc_missing|intcomma }} primeiro{% endif %}">
+                    title="Score {{ it.score }}{% if construction_display.queue_strategy == 'smart' %} = tempo {{ it.sc_base }}s + falta {{ it.sc_missing|intcomma }}×2 + penal.custo {{ it.sc_cost_pen }} (custo total {{ it.sc_cost|intcomma }}){% elif construction_display.queue_strategy == 'fifo' %} = position no plano{% else %} indicativo: tempo {{ it.sc_base }}s + penal.custo {{ it.sc_cost_pen }}; ordena por falta {{ it.sc_missing|intcomma }} primeiro{% endif %}">
                 <i class="bi bi-speedometer2 text-[9px]" style="color: var(--ik-sea);"></i> {{ it.score|intcomma }}
               </span>
             </div>
           </div>
           {% endfor %}
           {% if city.execution_order.truncated %}
-          <div class="px-3 py-2 text-center text-[10px] text-muted">Mostrando os primeiros {{ city.execution_order.items|length }} de {{ city.execution_order.total }} níveis</div>
+          <div class="px-3 py-2 text-center text-[10px] text-muted">Showing os first {{ city.execution_order.items|length }} de {{ city.execution_order.total }} levels</div>
           {% endif %}
         </div>{# /divide-y #}
         </div>{# /x-show view==='order' #}
 
-        {# ── POR EDIFÍCIO (agrupado, níveis de cada obra) ── #}
+        {# ── POR EDIFÍCIO (agrupado, levels de cada building) ── #}
         <div x-show="view==='building'" x-cloak>
         {% for step in city.steps %}
-        {# Step header — edifício + status + progress do step #}
+        {# Step header — building + status + progress do step #}
         <div class="flex items-center gap-2 border-t px-4 py-2
                     {% if step.status == 'done' %}opacity-60{% endif %}"
              style="border-color: var(--ik-line); background: var(--ik-sand-light);">
@@ -1784,7 +1784,7 @@
           </div>
           {% if step.status == 'done' %}
           <span class="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded" style="background: rgba(95,140,78,0.15); color: var(--ik-good);">
-            <i class="bi bi-check-circle-fill"></i> concluído
+            <i class="bi bi-check-circle-fill"></i> completed
           </span>
           {% elif step.status == 'blocked' %}
           <span class="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded" style="background: rgba(180,60,60,0.15); color: var(--ik-bad);">
@@ -1792,7 +1792,7 @@
           </span>
           {% elif step.status == 'active' %}
           <span class="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded" style="background: var(--ik-good); color: white;">
-            <i class="bi bi-hammer"></i> em obra
+            <i class="bi bi-hammer"></i> em building
           </span>
           {% else %}
           <span class="inline-flex items-center gap-1 text-[10px] text-muted px-1.5 py-0.5 rounded" style="background: rgba(219,201,167,0.3);">
@@ -1807,8 +1807,8 @@
                 class="flex w-full items-center gap-2 border-t px-6 py-1 text-[10px] text-muted transition-colors hover:bg-[var(--ik-sand)]"
                 style="border-color: rgba(219,201,167,0.35);">
           <i class="bi transition-transform" :class="showDone ? 'bi-chevron-down' : 'bi-chevron-right'"></i>
-          <span x-show="!showDone">Ver {{ step.levels_done }} nível(is) concluído(s)</span>
-          <span x-show="showDone" x-cloak>Esconder concluídos</span>
+          <span x-show="!showDone">Ver {{ step.levels_done }} nível(is) completed(s)</span>
+          <span x-show="showDone" x-cloak>Esconder completeds</span>
         </button>
         {% endif %}
 
@@ -1871,7 +1871,7 @@
             class="flex w-full items-center gap-2 px-4 py-2.5 text-left transition-colors hover:bg-[var(--ik-sand-light)]"
             style="background: var(--ik-sand-light);">
       <i class="bi bi-box-seam text-sm" style="color: var(--ik-gold-dark);"></i>
-      <span class="text-xs font-semibold text-ink">Recursos do plano</span>
+      <span class="text-xs font-semibold text-ink">Plan resources</span>
       {% if construction_display.missing_by_resource %}
       <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold" style="background: rgba(185,79,79,0.12); color:#b94f4f;"><i class="bi bi-exclamation-triangle-fill"></i> falta recurso</span>
       {% endif %}
@@ -1935,7 +1935,7 @@
 
 {% if construction_reservations and not construction_display %}
 <div class="card">
-  <h3 class="mb-3 text-sm font-semibold text-ink">Reservas de Recursos</h3>
+  <h3 class="mb-3 text-sm font-semibold text-ink">Resource reservations</h3>
   <div class="space-y-2">
     {% for item in construction_reservations %}
     <div class="rounded-lg border border-[var(--ik-line)] px-3 py-2">
@@ -1951,11 +1951,11 @@
 
 <div class="card">
   <div class="mb-3 flex items-center justify-between">
-    <h3 class="text-sm font-semibold text-ink">Logs de execução</h3>
+    <h3 class="text-sm font-semibold text-ink">Execution logs</h3>
     {% if object.status == "running" or object.status == "queued" or object.status == "scheduled" %}
     <span class="flex items-center gap-1 text-[10px] text-muted">
       <span class="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-green-500"></span>
-      Atualizando automaticamente
+      Updating automatically
     </span>
     {% endif %}
   </div>
@@ -1982,7 +1982,7 @@
     {% endif %}
     {% if object.root_job_id and object.root_job_id != object.pk %}
     <div class="text-xs text-muted">
-      <span>Posição na cadeia: </span>
+      <span>Position na cadeia: </span>
       {% if object.source_job_id == object.root_job_id %}filho direto do root
       {% else %}derivado
       {% endif %}
@@ -1995,7 +1995,7 @@
 {% endif %}
 
 <div class="card">
-  <h3 class="mb-3 text-sm font-semibold text-ink">Detalhes</h3>
+  <h3 class="mb-3 text-sm font-semibold text-ink">Details</h3>
   <dl class="space-y-2 text-sm">
     <div>
       <dt class="text-muted">ID</dt>
@@ -2027,7 +2027,7 @@
     </div>
     {% endif %}
     <div>
-      <dt class="text-muted">Próximos jobs</dt>
+      <dt class="text-muted">Next jobs</dt>
       <dd class="mt-1">
         {% if child_jobs %}
         <div class="space-y-1">

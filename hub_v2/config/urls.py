@@ -30,6 +30,8 @@ from apps.users.account_views import AccountView, AccountAvatarView, EmailConfir
 from core import pwa  # noqa: E402
 
 urlpatterns = [
+    # Django language selector (stores the choice in the session/cookie).
+    path("i18n/", include("django.conf.urls.i18n")),
     # Django admin
     path("django-admin/", admin.site.urls),
     # Authentication

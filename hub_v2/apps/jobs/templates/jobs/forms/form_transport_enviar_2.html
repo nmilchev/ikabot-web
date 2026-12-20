@@ -96,7 +96,7 @@
             <div class="text-[11px] font-semibold uppercase tracking-[0.18em]" style="color: var(--ik-sea);">Remessa Manual</div>
             <h3 class="mt-2 text-xl font-bold text-ink">Monte a rota e carregue a remessa com leitura rápida</h3>
             <p class="mt-2 text-sm leading-relaxed text-muted">
-              Escolha uma cidade de origem, uma cidade de destino e configure a carga por barco com confirmação de chegada.
+              Escolha uma city de origem, uma city de destino e configure a carga por barco com confirmação de chegada.
               O runner continua recebendo exatamente um par origem/destino por job.
             </p>
           </div>
@@ -137,7 +137,7 @@
               </div>
             </div>
             <label class="mb-3 block">
-              <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar cidades</span>
+              <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar citys</span>
               <input type="text" x-model="originQuery" class="form-input" placeholder="Buscar por nome, luxo ou coordenada">
             </label>
             <div class="grid max-h-[18rem] grid-cols-2 gap-2 overflow-y-auto p-1 xl:grid-cols-4">
@@ -214,7 +214,7 @@
               </div>
             </div>
             <label class="mb-3 block">
-              <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar cidades</span>
+              <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar citys</span>
               <input type="text" x-model="destinationQuery" class="form-input" placeholder="Buscar por nome, luxo ou coordenada">
             </label>
             <div class="grid max-h-[18rem] grid-cols-2 gap-2 overflow-y-auto p-1 xl:grid-cols-4">
@@ -313,7 +313,7 @@
                      class="rounded border-gray-300 text-[var(--ik-sea)] focus:ring-[var(--ik-sea)]">
               <span class="min-w-0 flex-1">
                 <span class="block text-xs font-semibold text-ink">Usar cargueiros</span>
-                <span class="block text-[10px] text-muted leading-tight">Maior capacidade — exige pesquisa naval</span>
+                <span class="block text-[10px] text-muted leading-tight">Maior capacity — exige pesquisa naval</span>
               </span>
             </label>
             {% for error in form.use_freighters.errors %}
@@ -375,9 +375,9 @@
           <div class="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-5">
             <div class="rounded-[20px] border px-3 py-3" data-load-key="wood" @input="loads.wood = Number($event.target.value || 0)" style="border-color: var(--ik-line); background: linear-gradient(180deg, rgba(247,241,229,0.72), rgba(255,255,255,0.92));">
               <div class="flex items-center gap-3">
-                <img src="{% static 'game/resources/icon_wood.png' %}" alt="Madeira" class="h-6 w-6">
+                <img src="{% static 'game/resources/icon_wood.png' %}" alt="Wood" class="h-6 w-6">
                 <div>
-                  <div class="text-sm font-semibold text-ink">Madeira</div>
+                  <div class="text-sm font-semibold text-ink">Wood</div>
                   <div class="text-[11px] text-muted">Carga base</div>
                 </div>
               </div>
@@ -394,9 +394,9 @@
             </div>
             <div class="rounded-[20px] border px-3 py-3" data-load-key="wine" @input="loads.wine = Number($event.target.value || 0)" style="border-color: var(--ik-line); background: linear-gradient(180deg, rgba(247,241,229,0.72), rgba(255,255,255,0.92));">
               <div class="flex items-center gap-3">
-                <img src="{% static 'game/resources/icon_wine.png' %}" alt="Vinho" class="h-6 w-6">
+                <img src="{% static 'game/resources/icon_wine.png' %}" alt="Wine" class="h-6 w-6">
                 <div>
-                  <div class="text-sm font-semibold text-ink">Vinho</div>
+                  <div class="text-sm font-semibold text-ink">Wine</div>
                   <div class="text-[11px] text-muted">Taverna, museu, apoio</div>
                 </div>
               </div>
@@ -413,9 +413,9 @@
             </div>
             <div class="rounded-[20px] border px-3 py-3" data-load-key="marble" @input="loads.marble = Number($event.target.value || 0)" style="border-color: var(--ik-line); background: linear-gradient(180deg, rgba(247,241,229,0.72), rgba(255,255,255,0.92));">
               <div class="flex items-center gap-3">
-                <img src="{% static 'game/resources/icon_marble.png' %}" alt="Mármore" class="h-6 w-6">
+                <img src="{% static 'game/resources/icon_marble.png' %}" alt="Marble" class="h-6 w-6">
                 <div>
-                  <div class="text-sm font-semibold text-ink">Mármore</div>
+                  <div class="text-sm font-semibold text-ink">Marble</div>
                   <div class="text-[11px] text-muted">Obras e upgrades</div>
                 </div>
               </div>
@@ -432,9 +432,9 @@
             </div>
             <div class="rounded-[20px] border px-3 py-3" data-load-key="crystal" @input="loads.crystal = Number($event.target.value || 0)" style="border-color: var(--ik-line); background: linear-gradient(180deg, rgba(247,241,229,0.72), rgba(255,255,255,0.92));">
               <div class="flex items-center gap-3">
-                <img src="{% static 'game/resources/icon_glass.png' %}" alt="Cristal" class="h-6 w-6">
+                <img src="{% static 'game/resources/icon_glass.png' %}" alt="Crystal" class="h-6 w-6">
                 <div>
-                  <div class="text-sm font-semibold text-ink">Cristal</div>
+                  <div class="text-sm font-semibold text-ink">Crystal</div>
                   <div class="text-[11px] text-muted">Pesquisa e upgrades</div>
                 </div>
               </div>
@@ -451,9 +451,9 @@
             </div>
             <div class="rounded-[20px] border px-3 py-3" data-load-key="sulfur" @input="loads.sulfur = Number($event.target.value || 0)" style="border-color: var(--ik-line); background: linear-gradient(180deg, rgba(247,241,229,0.72), rgba(255,255,255,0.92));">
               <div class="flex items-center gap-3">
-                <img src="{% static 'game/resources/icon_sulfur.png' %}" alt="Enxofre" class="h-6 w-6">
+                <img src="{% static 'game/resources/icon_sulfur.png' %}" alt="Sulfur" class="h-6 w-6">
                 <div>
-                  <div class="text-sm font-semibold text-ink">Enxofre</div>
+                  <div class="text-sm font-semibold text-ink">Sulfur</div>
                   <div class="text-[11px] text-muted">Militar e frota</div>
                 </div>
               </div>

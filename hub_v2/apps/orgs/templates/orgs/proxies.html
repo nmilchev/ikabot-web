@@ -7,7 +7,7 @@
 {% endblock %}
 
 {% block content %}
-{# N-129: os proxies da organização e o adicional de proxies da plataforma por conta GameForge #}
+{# N-129: os proxies da organization e o adicional de proxies da plataforma por account GameForge #}
 {% include "orgs/_org_head.html" %}
 
 {% for message in messages %}
@@ -22,29 +22,29 @@
   {% if not is_platform and agent_offered %}
   <div class="org-card">
     <span class="org-icon gold"><i class="bi bi-hdd-network"></i></span>
-    <span><span class="org-card-label">Agente da plataforma</span><span class="org-card-value" style="display: block;">{% if BILLING_OPEN %}{{ agent_price }} <small>/mês por conta</small>{% elif free_addons %}incluído{% else %}—{% endif %}</span>
+    <span><span class="org-card-label">Agent da plataforma</span><span class="org-card-value" style="display: block;">{% if BILLING_OPEN %}{{ agent_price }} <small>/mês por account</small>{% elif free_addons %}included{% else %}—{% endif %}</span>
       <span class="org-card-note">sem PC ligado · sempre por proxy · {% if agent_slots %}{{ agent_slots }} vaga(s){% else %}esgotado{% endif %}</span></span>
   </div>
   {% endif %}
   {% if not is_platform %}
   <div class="org-card">
     <span class="org-icon gold"><i class="bi bi-globe2"></i></span>
-    <span><span class="org-card-label">Proxies da plataforma</span><span class="org-card-value" style="display: block;">{% if BILLING_OPEN %}{{ addon_price }} <small>/mês por conta</small>{% elif free_addons %}incluído{% else %}—{% endif %}</span>
+    <span><span class="org-card-label">Proxies da plataforma</span><span class="org-card-value" style="display: block;">{% if BILLING_OPEN %}{{ addon_price }} <small>/mês por account</small>{% elif free_addons %}included{% else %}—{% endif %}</span>
       <span class="org-card-note">3 exclusivos · {% if available %}{{ available }} vaga(s){% else %}esgotados no momento{% endif %}</span></span>
   </div>
   {% endif %}
 </div>
 
 <div class="org-panel" style="margin-bottom: 1rem;">
-  <h3><i class="bi bi-controller"></i> Por conta GameForge</h3>
+  <h3><i class="bi bi-controller"></i> Por account GameForge</h3>
   {% for row in rows %}
   <div class="org-row">
-    <div class="main"><b>{{ row.account.label }}</b><span>{% if row.account.node %}nó {{ row.account.node.name }}{% else %}sem nó{% endif %}</span>
+    <div class="main"><b>{{ row.account.label }}</b><span>{% if row.account.node %}node {{ row.account.node.name }}{% else %}sem node{% endif %}</span>
       {% if row.slots %}<div style="display:flex; flex-wrap:wrap; gap:4px; margin-top:4px;">{% for s in row.slots %}<em class="org-chip {% if s.use == 'em uso' %}ok{% elif s.use == 'falha' %}bad{% else %}off{% endif %}" style="font-style: normal;" title="{{ s.use }}">{{ s.position }}º {{ s.label }} <small style="font-family: monospace; font-weight: 500;">{{ s.address }}</small></em>{% endfor %}</div>{% endif %}</div>
     {% if row.total %}<span class="org-chip {% if row.ok == row.total %}ok{% elif row.ok %}gold{% else %}bad{% endif %}">{{ row.ok }}/{{ row.total }} ok</span>
     {% else %}<span class="org-chip off">sem proxy</span>{% endif %}
     {% if not is_platform %}
-      {% if row.account.platform_proxies and row.account.platform_proxies_ends_at %}<span class="org-chip gold">plataforma até {{ row.account.platform_proxies_ends_at|date:"d/m" }}</span>
+      {% if row.account.platform_proxies and row.account.platform_proxies_ends_at %}<span class="org-chip gold">plataforma until {{ row.account.platform_proxies_ends_at|date:"d/m" }}</span>
       {% elif row.account.platform_proxies %}<span class="org-chip ok"><i class="bi bi-globe2"></i> plataforma</span>{% endif %}
       {% if is_owner %}
       <span class="org-chip off" title="Proxies da plataforma">proxies</span>
@@ -53,22 +53,22 @@
         <button type="submit" class="org-switch{% if row.proxies_on %} on{% endif %}"
                 title="Proxies da plataforma ({{ addon_price }}/mês)" aria-label="Proxies da plataforma para {{ row.account.label }}"
                 {% if not addons_allowed and not row.account.platform_proxies %}disabled{% endif %}
-                {% if row.proxies_on and not free_addons %}onclick="return confirm('Desligar os proxies da plataforma desta conta? Eles ficam até o fim do período pago.');"{% endif %}></button>
+                {% if row.proxies_on and not free_addons %}onclick="return confirm('Desligar os proxies da plataforma desta account? Eles ficam until o fim do período pago.');"{% endif %}></button>
       </form>
       {% endif %}
       {% if agent_offered %}
-        {% if row.agent.code == 'online' %}<span class="org-chip ok"><i class="bi bi-hdd-network"></i> agente online{% if row.agent.ends_at %} até {{ row.agent.ends_at|date:"d/m" }}{% endif %}</span>
-        {% elif row.agent.code == 'starting' %}<span class="org-chip gold"><i class="bi bi-hourglass-split"></i> agente subindo</span>
-        {% elif row.agent.code == 'failed' %}<span class="org-chip bad" title="{{ row.agent.message }}"><i class="bi bi-exclamation-triangle"></i> agente com erro</span>
-        {% elif row.agent.code == 'paying' %}<a class="org-chip gold" href="{{ row.agent.url }}" hx-boost="false" target="_blank" rel="noopener"><i class="bi bi-credit-card"></i> pagar o agente</a>{% endif %}
+        {% if row.agent.code == 'online' %}<span class="org-chip ok"><i class="bi bi-hdd-network"></i> agent online{% if row.agent.ends_at %} until {{ row.agent.ends_at|date:"d/m" }}{% endif %}</span>
+        {% elif row.agent.code == 'starting' %}<span class="org-chip gold"><i class="bi bi-hourglass-split"></i> agent subindo</span>
+        {% elif row.agent.code == 'failed' %}<span class="org-chip bad" title="{{ row.agent.message }}"><i class="bi bi-exclamation-triangle"></i> agent com erro</span>
+        {% elif row.agent.code == 'paying' %}<a class="org-chip gold" href="{{ row.agent.url }}" hx-boost="false" target="_blank" rel="noopener"><i class="bi bi-credit-card"></i> pagar o agent</a>{% endif %}
         {% if is_owner %}
-        <span class="org-chip off" title="Agente da plataforma ({{ agent_price }}/mês)">agente</span>
+        <span class="org-chip off" title="Agent da plataforma ({{ agent_price }}/mês)">agent</span>
         <form method="post" hx-boost="false">{% csrf_token %}<input type="hidden" name="action" value="agent"><input type="hidden" name="account" value="{{ row.account.pk }}">
           <input type="hidden" name="on" value="{% if row.agent_on %}0{% else %}1{% endif %}">
           <button type="submit" class="org-switch{% if row.agent_on %} on{% endif %}"
-                  title="Agente da plataforma ({{ agent_price }}/mês)" aria-label="Agente da plataforma para {{ row.account.label }}"
+                  title="Agent da plataforma ({{ agent_price }}/mês)" aria-label="Agent da plataforma para {{ row.account.label }}"
                   {% if not addons_allowed and row.agent.code == 'off' %}disabled{% endif %}
-                  {% if row.agent_on and not free_addons %}onclick="return confirm('Desligar o agente da plataforma desta conta? Ele fica até o fim do período já cobrado e depois a conta volta ao nó anterior.');"{% endif %}></button>
+                  {% if row.agent_on and not free_addons %}onclick="return confirm('Desligar o agent da plataforma desta account? Ele fica until o fim do período já cobrado e depois a account volta ao node anterior.');"{% endif %}></button>
         </form>
         {% endif %}
       {% endif %}
@@ -80,21 +80,21 @@
     <div class="org-empty-art" style="max-width: 220px;"><i class="bi bi-cloud-check"></i><span class="plus"><i class="bi bi-plus-lg"></i></span></div>
     <div>
       <h2>Jogue sem instalar nada</h2>
-      <p>O agente da plataforma joga pela sua conta, sempre por proxies exclusivos{% if free_addons %}, sem cobrança{% if free_why == 'teste' %} durante o teste{% endif %}{% endif %}.</p>
+      <p>O agent da plataforma joga pela sua account, sempre por proxies exclusivos{% if free_addons %}, sem cobrança{% if free_why == 'teste' %} durante o teste{% endif %}{% endif %}.</p>
       <div class="acts">
         <form method="post" action="{% url 'accounts:node-platform' %}" hx-boost="false">{% csrf_token %}
-          <button type="submit" class="btn btn-primary"><i class="bi bi-cloud-plus"></i> Usar o agente da plataforma</button></form>
-        <a href="{% url 'accounts:node-create' %}" class="btn btn-secondary"><i class="bi bi-pc-display"></i> Meu agente</a>
+          <button type="submit" class="btn btn-primary"><i class="bi bi-cloud-plus"></i> Usar o agent da plataforma</button></form>
+        <a href="{% url 'accounts:node-create' %}" class="btn btn-secondary"><i class="bi bi-pc-display"></i> Meu agent</a>
       </div>
     </div>
   </div>
   {% else %}
-  <p class="text-sm text-muted" style="margin: 0;">Nenhuma conta GameForge ainda. <a href="/accounts/create/" class="link-sea font-semibold">Cadastrar conta</a></p>
+  <p class="text-sm text-muted" style="margin: 0;">No account GameForge ainda. <a href="/accounts/create/" class="link-sea font-semibold">Cadastrar account</a></p>
   {% endif %}
   {% endfor %}
-  {% if not is_platform and free_addons %}<p class="text-xs" style="margin: .7rem 0 0; color: #2f6b2f;"><i class="bi bi-gift"></i> Proxies e agente da plataforma sem cobrança{% if free_why == 'teste' %} durante o teste{% endif %}{% if free_until %} até {{ free_until|date:"d/m" }}{% endif %}.</p>
-  {% elif not is_platform and not subscribed %}<p class="text-xs text-muted" style="margin: .7rem 0 0;"><i class="bi bi-info-circle"></i> {% if BILLING_OPEN %}Os proxies da plataforma pedem uma assinatura ativa (Plano).{% else %}Para usar os proxies e o agente da plataforma, fale com o administrador.{% endif %}</p>{% endif %}
-  <p class="text-xs text-muted" style="margin: .4rem 0 0;"><i class="bi bi-diagram-2"></i> Uma conta GameForge por agente: cada conta sai sempre pelos seus próprios proxies.</p>
+  {% if not is_platform and free_addons %}<p class="text-xs" style="margin: .7rem 0 0; color: #2f6b2f;"><i class="bi bi-gift"></i> Proxies e agent da plataforma sem cobrança{% if free_why == 'teste' %} durante o teste{% endif %}{% if free_until %} until {{ free_until|date:"d/m" }}{% endif %}.</p>
+  {% elif not is_platform and not subscribed %}<p class="text-xs text-muted" style="margin: .7rem 0 0;"><i class="bi bi-info-circle"></i> {% if BILLING_OPEN %}Os proxies da plataforma pedem uma assinatura active (Plano).{% else %}Para usar os proxies e o agent da plataforma, fale com o administrador.{% endif %}</p>{% endif %}
+  <p class="text-xs text-muted" style="margin: .4rem 0 0;"><i class="bi bi-diagram-2"></i> Uma account GameForge por agent: cada account sai sempre pelos seus próprios proxies.</p>
 </div>
 
 <div class="org-cols">
@@ -121,14 +121,14 @@
       {% elif proxy.last_test_status is None %}<span class="org-chip off">não testado</span>
       {% else %}<span class="org-chip bad">falha</span>{% endif %}
       {% if can_run %}
-      <form method="post" onsubmit="return confirm('Remover este proxy?');">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="proxy" value="{{ proxy.pk }}">
-        <button class="btn btn-secondary btn-sm" type="submit" title="Remover"><i class="bi bi-trash"></i></button></form>
+      <form method="post" onsubmit="return confirm('Remove este proxy?');">{% csrf_token %}<input type="hidden" name="action" value="remove"><input type="hidden" name="proxy" value="{{ proxy.pk }}">
+        <button class="btn btn-secondary btn-sm" type="submit" title="Remove"><i class="bi bi-trash"></i></button></form>
       {% endif %}
     </div>
     {% empty %}
     <div style="text-align: center; padding: 1rem .5rem;"><i class="bi bi-hdd-stack" style="font-size: 2.2rem; color: #c99c4e;"></i>
-      <p class="text-sm" style="margin: .4rem 0 0; font-weight: 600; color: var(--ik-ink);">Nenhum proxy seu ainda</p>
-      <p class="text-xs text-muted" style="margin: .2rem 0 0;">Só precisa se for usar o seu próprio agente.</p></div>
+      <p class="text-sm" style="margin: .4rem 0 0; font-weight: 600; color: var(--ik-ink);">None proxy seu ainda</p>
+      <p class="text-xs text-muted" style="margin: .2rem 0 0;">Só precisa se for usar o seu próprio agent.</p></div>
     {% endfor %}
   </div>
 
@@ -140,7 +140,7 @@
       <textarea name="lines" rows="6" class="form-input w-full" style="font-family: monospace; font-size: .8rem;" placeholder="host:porta:usuário:senha&#10;usuário:senha@host:porta"></textarea>
       <div class="org-form" style="margin-top: .6rem; align-items: center;">
         <button class="btn btn-primary btn-sm" type="submit"><i class="bi bi-plus-lg"></i> Adicionar e testar</button>
-        <span class="org-chip off">um por linha · até 50</span>
+        <span class="org-chip off">um por linha · until 50</span>
       </div>
     </form>
   </div>

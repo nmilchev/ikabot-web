@@ -1,9 +1,9 @@
 {% extends base_template|default:"base.html" %}
 
-{% block title %}Ações do Jogo{% endblock %}
+{% block title %}{{ UI.actions.title }}{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <span class="text-ink">Ações do Jogo</span>
+  <span class="mx-1">/</span> <span class="text-ink">{{ UI.actions.title }}</span>
 {% endblock %}
 
 {% block content %}
@@ -11,8 +11,8 @@
 
   {# ── Header ── #}
   <div>
-    <h1 class="text-2xl font-bold text-ink">Catálogo de Ações</h1>
-    <p class="text-sm text-muted mt-1">{{ total_actions }} ações disponíveis para automação{% if total_presets %} · {{ total_presets }} preset{{ total_presets|pluralize }}{% endif %} — clique em uma ação para criar um job</p>
+    <h1 class="text-2xl font-bold text-ink">{{ UI.actions.catalog }}</h1>
+    <p class="text-sm text-muted mt-1">{{ total_actions }} {{ UI.actions.available }}{% if total_presets %} · {{ total_presets }} preset{{ total_presets|pluralize }}{% endif %} — {{ UI.actions.click_to_create }}</p>
   </div>
 
   {% include "game/_action_search.html" with action_groups=action_groups autofocus=True %}
@@ -54,9 +54,9 @@
               <span class="text-[9px] font-medium px-1.5 py-0.5 rounded-full" style="background: rgba(79,134,185,0.12); color: var(--ik-sea);">
                 <i class="bi bi-person text-[8px]"></i> {{ preset.accounts }} conta{{ preset.accounts|pluralize }}</span>
               <button type="button" class="ml-auto btn btn-primary btn-sm !py-0.5 !px-2 !text-[11px]"
-                      onclick="return openConfirm({title: 'Executar preset', message: 'Executar {{ preset.name|escapejs }} em {{ preset.accounts }} conta{{ preset.accounts|pluralize }}?', action: '{% url 'profiles:preset-execute' preset.pk %}?next={{ request.path|urlencode }}', method: 'post', confirmLabel: 'Executar', style: 'primary', busyMessage: 'Executando o preset {{ preset.name|escapejs }}…', stay: true})">
-                <i class="bi bi-play-fill"></i> Executar</button>
-              <a href="{% url 'profiles:preset-detail' preset.pk %}" class="text-muted hover:text-ink text-[12px]" title="Editar preset"><i class="bi bi-pencil"></i></a>
+                      onclick="return openConfirm({title: '{{ UI.actions.execute_preset|escapejs }}', message: '{{ UI.actions.execute_preset|escapejs }} {{ preset.name|escapejs }} em {{ preset.accounts }} conta{{ preset.accounts|pluralize }}?', action: '{% url 'profiles:preset-execute' preset.pk %}?next={{ request.path|urlencode }}', method: 'post', confirmLabel: '{{ UI.actions.execute|escapejs }}', style: 'primary', busyMessage: '{{ UI.actions.execute_preset|escapejs }} {{ preset.name|escapejs }}…', stay: true})">
+                <i class="bi bi-play-fill"></i> {{ UI.actions.execute }}</button>
+              <a href="{% url 'profiles:preset-detail' preset.pk %}" class="text-muted hover:text-ink text-[12px]" title="{{ UI.actions.edit_preset }}"><i class="bi bi-pencil"></i></a>
             </div>
           </div>
         </div>
@@ -89,7 +89,7 @@
               {% if not action.ready %}
               <span class="text-[9px] font-medium px-1.5 py-0.5 rounded-full"
                     style="background: rgba(0,0,0,0.06); color: var(--ik-muted);">
-                Em breve
+                {{ UI.actions.coming_soon }}
               </span>
               {% endif %}
             </div>
@@ -101,19 +101,19 @@
               {% if action.recurring %}
               <span class="text-[9px] font-medium px-1.5 py-0.5 rounded-full"
                     style="background: rgba(95,140,78,0.12); color: var(--ik-good);">
-                <i class="bi bi-arrow-repeat text-[8px]"></i> Loop
+                <i class="bi bi-arrow-repeat text-[8px]"></i> {{ UI.actions.loop }}
               </span>
               {% endif %}
               {% if action.long_running %}
               <span class="text-[9px] font-medium px-1.5 py-0.5 rounded-full"
                     style="background: rgba(79,134,185,0.12); color: var(--ik-sea);">
-                <i class="bi bi-clock text-[8px]"></i> Longa
+                <i class="bi bi-clock text-[8px]"></i> {{ UI.actions.long_running }}
               </span>
               {% endif %}
               {% if action.has_inputs %}
               <span class="text-[9px] font-medium px-1.5 py-0.5 rounded-full"
                     style="background: rgba(201,156,78,0.12); color: var(--ik-gold);">
-                <i class="bi bi-sliders text-[8px]"></i> Config
+                <i class="bi bi-sliders text-[8px]"></i> {{ UI.actions.config }}
               </span>
               {% endif %}
             </div>
@@ -132,7 +132,7 @@
   {% if not action_groups %}
   <div class="text-center py-12">
     <i class="bi bi-controller text-4xl text-muted opacity-40"></i>
-    <p class="mt-3 text-sm text-muted">Nenhuma ação configurada.</p>
+    <p class="mt-3 text-sm text-muted">{{ UI.actions.none }}</p>
   </div>
   {% endif %}
 

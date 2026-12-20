@@ -4,11 +4,11 @@
     <thead>
       <tr>
         <th>Label</th>
-        <th>Email</th>
-        <th>Nó</th>
-        <th>Sub-contas</th>
-        <th>Status</th>
-        <th class="text-right">Ações</th>
+        <th>{{ UI.accounts_page.email }}</th>
+        <th>{{ UI.accounts_page.node }}</th>
+        <th>{{ UI.accounts_page.subaccounts }}</th>
+        <th>{{ UI.accounts_page.status }}</th>
+        <th class="text-right">{{ UI.accounts_page.actions }}</th>
       </tr>
     </thead>
     <tbody>
@@ -28,28 +28,28 @@
         <td class="text-sm text-muted">{{ account.game_accounts.count }}</td>
         <td>
           {% if account.active %}
-            <span class="badge badge-success">Ativo</span>
+            <span class="badge badge-success">{{ UI.accounts_page.active }}</span>
           {% else %}
-            <span class="badge badge-secondary">Inativo</span>
+            <span class="badge badge-secondary">{{ UI.accounts_page.inactive }}</span>
           {% endif %}
         </td>
         <td class="text-right">
           <button type="button"
                   onclick="return openConfirm({
-                    title: '{% if account.active %}Desativar{% else %}Ativar{% endif %} conta',
-                    message: '{% if account.active %}Desativar{% else %}Ativar{% endif %} a conta {{ account.label|escapejs }}?',
+                    title: '{% if account.active %}{{ UI.accounts_page.disabled }}{% else %}{{ UI.accounts_page.enabled }}{% endif %} {{ UI.accounts_page.account }}',
+                    message: '{% if account.active %}{{ UI.accounts_page.disabled }}{% else %}{{ UI.accounts_page.enabled }}{% endif %} {{ UI.accounts_page.account }} {{ account.label|escapejs }}?',
                     style: '{% if account.active %}danger{% else %}primary{% endif %}',
-                    confirmLabel: '{% if account.active %}Desativar{% else %}Ativar{% endif %}',
+                    confirmLabel: '{% if account.active %}{{ UI.accounts_page.disabled }}{% else %}{{ UI.accounts_page.enabled }}{% endif %}',
                     onConfirm: () => htmx.ajax('POST', '{% url 'accounts:account-toggle' account.pk %}', {swap: 'none'})
                   })"
                   class="btn {% if account.active %}btn-secondary{% else %}btn-primary{% endif %} btn-sm"
-                  title="{% if account.active %}Desativar{% else %}Ativar{% endif %}">
+                  title="{% if account.active %}{{ UI.accounts_page.disabled }}{% else %}{{ UI.accounts_page.enabled }}{% endif %}">
             <i class="bi {% if account.active %}bi-pause-circle{% else %}bi-play-circle{% endif %}"></i>
           </button>
-          <a href="{% url 'accounts:account-detail' account.pk %}" class="btn btn-secondary btn-sm" title="Ver">
+          <a href="{% url 'accounts:account-detail' account.pk %}" class="btn btn-secondary btn-sm" title="{{ UI.accounts_page.view }}">
             <i class="bi bi-eye"></i>
           </a>
-          <a href="{% url 'accounts:account-edit' account.pk %}" class="btn btn-secondary btn-sm" title="Editar">
+          <a href="{% url 'accounts:account-edit' account.pk %}" class="btn btn-secondary btn-sm" title="{{ UI.accounts_page.edit }}">
             <i class="bi bi-pencil"></i>
           </a>
         </td>
@@ -58,7 +58,7 @@
       <tr>
         <td colspan="6" class="text-center py-8 text-muted">
           <i class="bi bi-person-badge text-2xl block mb-2"></i>
-          Nenhuma conta encontrada.
+          {{ UI.accounts_page.none_found }}
         </td>
       </tr>
       {% endfor %}
@@ -69,5 +69,5 @@
 {% include "components/table/pagination.html" %}
 
 {% else %}
-{% include "components/table/empty.html" with icon="bi-person-badge" message="Nenhuma conta cadastrada." action_url="/accounts/create/" action_label="Criar Conta" %}
+{% include "components/table/empty.html" with icon="bi-person-badge" message=UI.accounts_page.none_registered action_url="/accounts/create/" action_label=UI.accounts_page.create_account %}
 {% endif %}

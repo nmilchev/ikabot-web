@@ -24,13 +24,13 @@
   </div>
 
   <nav class="tg-tabs">
-    <button type="button" :class="tab === 'avisos' ? 'on' : ''" @click="go('avisos')"><i class="bi bi-bell"></i> Avisos</button>
-    <button type="button" :class="tab === 'mensagens' ? 'on' : ''" @click="go('mensagens')"><i class="bi bi-chat-square-text"></i> Mensagens</button>
-    <button type="button" :class="tab === 'conexao' ? 'on' : ''" @click="go('conexao')"><i class="bi bi-robot"></i> Conexão</button>
-    <a href="{% url 'telegram:audit' %}"><i class="bi bi-clock-history"></i> Histórico</a>
+    <button type="button" :class="tab === 'avisos' ? 'on' : ''" @click="go('avisos')"><i class="bi bi-bell"></i> Alerts</button>
+    <button type="button" :class="tab === 'mensagens' ? 'on' : ''" @click="go('mensagens')"><i class="bi bi-chat-square-text"></i> Messages</button>
+    <button type="button" :class="tab === 'conexao' ? 'on' : ''" @click="go('conexao')"><i class="bi bi-robot"></i> Connection</button>
+    <a href="{% url 'telegram:audit' %}"><i class="bi bi-clock-history"></i> History</a>
   </nav>
 
-  {# ── Avisos: what the bot tells, and the commands it answers ── #}
+  {# ── Alerts: what the bot tells, and the commands it answers ── #}
   <div x-show="tab === 'avisos'" class="space-y-6">
     <div id="global-notifications-area">
       {% include "telegram/partials/global_notifications.html" %}
@@ -40,7 +40,7 @@
     </div>
   </div>
 
-  {# ── Mensagens: the text of each notice ── #}
+  {# ── Messages: the text of each notice ── #}
   <div x-show="tab === 'mensagens'" x-cloak class="space-y-5">
     {% for group in template_groups %}
     {% if group.items %}
@@ -56,7 +56,7 @@
     {% endfor %}
   </div>
 
-  {# ── Conexão: the bot and the chat it writes to ── #}
+  {# ── Connection: the bot and the chat it writes to ── #}
   <div x-show="tab === 'conexao'" x-cloak>
     <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <div class="card">
@@ -81,7 +81,7 @@
       </div>
 
       <div class="card">
-        <h2 class="text-lg font-semibold text-ink mb-2"><i class="bi bi-telegram"></i> Chat global</h2>
+        <h2 class="text-lg font-semibold text-ink mb-2"><i class="bi bi-telegram"></i> Global chat</h2>
         <p class="text-xs text-muted mb-4">Os avisos vão para este chat. Uma conta pode ter um chat só dela.</p>
         <div id="global-link-area">
           {% include "telegram/partials/global_link_status.html" %}

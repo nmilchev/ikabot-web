@@ -1,18 +1,18 @@
 {% extends "base_list.html" %}
 
-{% block title %}Nós & Agents{% endblock %}
+{% block title %}Nodes and agents{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <span class="text-ink">Nós & Agents</span>
+  <span class="mx-1">/</span> <span class="text-ink">Nodes and agents</span>
 {% endblock %}
 
-{% block page_title %}Nós & Agents{% endblock %}
-{% block page_subtitle %}Gerenciar servidores que executam o agent{% endblock %}
+{% block page_title %}Nodes and agents{% endblock %}
+{% block page_subtitle %}Manage servers running the agent{% endblock %}
 
 {% block filter_dropdown %}
 <div x-data="{ filterOpen: false }" class="relative">
   <button @click="filterOpen = !filterOpen" class="btn btn-secondary btn-sm relative" type="button">
-    <i class="bi bi-funnel"></i> Filtros
+    <i class="bi bi-funnel"></i> Filters
     {% if request.GET.name or request.GET.active %}
     <span class="filter-badge"></span>
     {% endif %}
@@ -26,13 +26,13 @@
        x-transition:leave-end="opacity-0 scale-95"
        @click.away="filterOpen = false"
        class="filter-panel right-0">
-    <h3 class="text-sm font-semibold text-ink mb-3">Filtros</h3>
+    <h3 class="text-sm font-semibold text-ink mb-3">Filters</h3>
     <div class="grid grid-cols-1 gap-3">
       <div>
-        <label class="filter-panel-label">Nome</label>
+        <label class="filter-panel-label">Name</label>
         <input type="text" name="name"
                value="{{ request.GET.name|default:'' }}"
-               class="filter-input" placeholder="Buscar..."
+               class="filter-input" placeholder="Search..."
                hx-get="{{ request.path }}" hx-target="#table-content"
                hx-swap="innerHTML" hx-trigger="keyup changed delay:300ms"
                hx-include=".filter-panel [name]" hx-push-url="true">
@@ -43,15 +43,15 @@
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
                 hx-include=".filter-panel [name]" hx-push-url="true">
-          <option value="">Todos</option>
-          <option value="true" {% if request.GET.active == "true" %}selected{% endif %}>Ativo</option>
-          <option value="false" {% if request.GET.active == "false" %}selected{% endif %}>Inativo</option>
+          <option value="">All</option>
+          <option value="true" {% if request.GET.active == "true" %}selected{% endif %}>Active</option>
+          <option value="false" {% if request.GET.active == "false" %}selected{% endif %}>Inactive</option>
         </select>
       </div>
     </div>
     <div class="flex justify-between items-center mt-4 pt-3" style="border-top: 1px solid var(--ik-line);">
-      <a href="{{ request.path }}" class="text-sm text-muted hover:text-ink">Limpar filtros</a>
-      <button type="button" @click="filterOpen = false" class="btn btn-primary btn-sm">Fechar</button>
+      <a href="{{ request.path }}" class="text-sm text-muted hover:text-ink">Clear filters</a>
+      <button type="button" @click="filterOpen = false" class="btn btn-primary btn-sm">Close</button>
     </div>
   </div>
 </div>
@@ -61,12 +61,12 @@
 {% if user_is_staff %}<a href="{% url 'accounts:docker-host-list' %}" class="btn btn-secondary btn-sm"><i class="bi bi-hdd-rack"></i> Hosts Docker</a>{% endif %}
 {% if platform_offer.offered %}
 <form method="post" action="{% url 'accounts:node-platform' %}" hx-boost="false" style="display: inline;">{% csrf_token %}
-  <button type="submit" class="btn btn-primary btn-sm" title="O agente roda na plataforma: nada para instalar"><i class="bi bi-cloud-check"></i> Usar o agente da plataforma</button>
+  <button type="submit" class="btn btn-primary btn-sm" title="The agent runs on the platform: nothing to install"><i class="bi bi-cloud-check"></i> Use the platform agent</button>
 </form>
-<a href="{% url 'accounts:node-create' %}" class="btn btn-secondary btn-sm"><i class="bi bi-pc-display"></i> Meu agente</a>
+<a href="{% url 'accounts:node-create' %}" class="btn btn-secondary btn-sm"><i class="bi bi-pc-display"></i> My agent</a>
 {% else %}
 <a href="{% url 'accounts:node-create' %}" class="btn btn-primary btn-sm">
-  <i class="bi bi-plus-lg"></i> Novo Nó
+  <i class="bi bi-plus-lg"></i> New node
 </a>
 {% endif %}
 {% endblock %}

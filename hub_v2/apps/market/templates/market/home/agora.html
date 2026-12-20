@@ -2,21 +2,21 @@
 <div id="mk-agora" hx-get="{% url 'market:dashboard' %}" hx-trigger="every 60s, market-order-created from:window, market-attention-changed from:body" hx-select="#mk-agora" hx-target="#mk-agora" hx-swap="outerHTML" hx-push-url="false">
   <div class="mk-kpis">
     <a class="mk-kpi" href="#no-mar"><img src="{% static 'game/units/barco_mercante.png' %}" alt=""><div><b class="num">{{ kpis.trips }}</b><span>viagens no mar</span></div></a>
-    <a class="mk-kpi" href="#no-mar"><img src="{% static 'game/resources/icon_time.png' %}" alt=""><div><b class="num">{{ kpis.next_hour }}</b><span>chegam na próxima hora</span></div></a>
+    <a class="mk-kpi" href="#no-mar"><img src="{% static 'game/resources/icon_time.png' %}" alt=""><div><b class="num">{{ kpis.next_hour }}</b><span>arrive in the next hour</span></div></a>
     <a class="mk-kpi" href="{% url 'market:balance' %}?days=1"><img src="{% static 'game/resources/icon_gold.png' %}" alt=""><div><b class="num">{{ kpis.gold_day|intcomma }}</b><span>ouro gasto em 24 h</span></div></a>
-    <a class="mk-kpi {% if kpis.attention %}alert{% endif %}" href="#precisa"><img src="{% static 'game/premium/comerciante.png' %}" alt="" style="border-radius:8px"><div><b class="num">{{ kpis.attention }}</b><span>precisam de você</span></div></a>
+    <a class="mk-kpi {% if kpis.attention %}alert{% endif %}" href="#precisa"><img src="{% static 'game/premium/comerciante.png' %}" alt="" style="border-radius:8px"><div><b class="num">{{ kpis.attention }}</b><span>need your attention</span></div></a>
   </div>
 
   <div class="mk-main">
     <div id="no-mar">
-      <div class="mk-h2"><h2>Em andamento</h2><a href="{% url 'market:dashboard' %}?tab=historico">ver histórico</a></div>
+      <div class="mk-h2"><h2>In progress</h2><a href="{% url 'market:dashboard' %}?tab=historico">view history</a></div>
       {% for card in cards %}
       <div class="mk-order">
         <div class="mk-order-h">
           <img src="{% static card.icon %}" alt="">
           <div style="min-width:0">
             <div class="t">{{ card.title }}
-              <span class="mk-tag {{ card.kind }}" style="margin-left:6px">{% if card.kind == "geral" %}Mercado geral{% elif card.kind == "sobra" %}Venda da sobra{% else %}Entre as contas{% endif %}</span>
+              <span class="mk-tag {{ card.kind }}" style="margin-left:6px">{% if card.kind == "geral" %}General market{% elif card.kind == "sobra" %}Surplus sale{% else %}Between accounts{% endif %}</span>
             </div>
             <div class="s">
               <span><i class="bi bi-person"></i> {{ card.account }}</span>
@@ -45,45 +45,45 @@
         {% endfor %}
       </div>
       {% empty %}
-      <div class="mk-panel mk-empty"><img src="{% static 'game/units/barco_mercante.png' %}" alt="" style="width:46px;opacity:.6;display:block;margin:0 auto 6px">Nenhuma compra no mar agora.</div>
+          <div class="mk-panel mk-empty"><img src="{% static 'game/units/barco_mercante.png' %}" alt="" style="width:46px;opacity:.6;display:block;margin:0 auto 6px">No purchases at sea right now.</div>
       {% endfor %}
     </div>
 
     <div class="mk-side">
       <div id="precisa">
-        <div class="mk-h2"><h2>Precisa de você</h2></div>
+        <div class="mk-h2"><h2>Needs your attention</h2></div>
         <div class="mk-panel">
           {% for item in attention %}
           <div class="mk-q"><div class="mk-q-ic {{ item.tone }}"><i class="bi {{ item.icon }}"></i></div>
             <div><b>{{ item.title }}</b><p>{{ item.reason }}</p>
               <div style="display:flex;gap:14px;align-items:center"><a href="{{ item.link }}">{{ item.action }}</a>
-                <button type="button" class="mk-sw" style="color:var(--ik-good)" hx-post="{{ item.resolve }}" hx-swap="none" hx-push-url="false"><i class="bi bi-check2"></i> Resolvido</button></div></div></div>
+                <button type="button" class="mk-sw" style="color:var(--ik-good)" hx-post="{{ item.resolve }}" hx-swap="none" hx-push-url="false"><i class="bi bi-check2"></i> Resolved</button></div></div></div>
           {% empty %}
-          <div class="mk-empty"><i class="bi bi-check2-circle" style="font-size:20px;color:var(--ik-good)"></i><br>Nada pendente.</div>
+          <div class="mk-empty"><i class="bi bi-check2-circle" style="font-size:20px;color:var(--ik-good)"></i><br>Nothing pending.</div>
           {% endfor %}
         </div>
       </div>
 
       <div>
-        <div class="mk-h2"><h2>Menor preço agora</h2><a href="{% url 'market:public-market' %}">ofertas</a></div>
+        <div class="mk-h2"><h2>Lowest price now</h2><a href="{% url 'market:public-market' %}">offers</a></div>
         <div class="mk-panel">
           {% for item in prices %}
           <a class="mk-row" href="{% url 'market:public-market' %}?resource={{ item.idx }}"><img src="{% static resource_icons|get_item:item.idx %}" alt=""><span>{{ item.label }}</span>
             <div class="p"><b class="num">{{ item.best_price|default:"—" }}</b><small>{{ item.external_count }} oferta{{ item.external_count|pluralize }}</small></div></a>
           {% empty %}
-          <div class="mk-empty">Ofertas ainda não lidas.</div>
+          <div class="mk-empty">Offers have not been read yet.</div>
           {% endfor %}
         </div>
       </div>
 
       <div>
-        <div class="mk-h2"><h2>Chegou hoje</h2></div>
+        <div class="mk-h2"><h2>Arrived today</h2></div>
         <div class="mk-panel">
           {% for row in arrived %}
           <div class="mk-row"><img src="{% static row.icon %}" alt=""><span>{{ row.amount|intcomma }}{% if row.city %} em {{ row.city }}{% endif %}</span>
             <div class="p"><small>{{ row.account }} · {{ row.when|date:"H:i" }}</small></div></div>
           {% empty %}
-          <div class="mk-empty">Nada chegou hoje.</div>
+          <div class="mk-empty">Nothing arrived today.</div>
           {% endfor %}
         </div>
       </div>

@@ -3,9 +3,9 @@
 {% if page_obj.has_other_pages %}
 <nav class="flex items-center justify-between px-4 py-3" style="border-top: 1px solid var(--ik-line);">
   <div class="text-sm text-muted">
-    Mostrando <span class="font-medium">{{ page_obj.start_index }}</span>
-    a <span class="font-medium">{{ page_obj.end_index }}</span>
-    de <span class="font-medium">{{ page_obj.paginator.count }}</span> resultados
+    {{ UI.common.showing }} <span class="font-medium">{{ page_obj.start_index }}</span>
+    {{ UI.common.to }} <span class="font-medium">{{ page_obj.end_index }}</span>
+    {{ UI.common.of }} <span class="font-medium">{{ page_obj.paginator.count }}</span> {{ UI.common.results }}
   </div>
   <div class="flex gap-1">
     {% if page_obj.has_previous %}

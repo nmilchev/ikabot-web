@@ -3,27 +3,27 @@
 {% block title %}Deploy — {{ node.name }}{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <a href="{% url 'accounts:node-list' %}" class="hover:text-ink">Nós</a>
+  <span class="mx-1">/</span> <a href="{% url 'accounts:node-list' %}" class="hover:text-ink">Nodes</a>
   <span class="mx-1">/</span> <a href="{% url 'accounts:node-detail' node.pk %}" class="hover:text-ink">{{ node.name }}</a>
   <span class="mx-1">/</span> <span class="text-ink">Deploy</span>
 {% endblock %}
 
-{% block detail_title %}Deploy e atualização do Agent{% endblock %}
-{% block detail_subtitle %}{{ node.name }} — revise o nó antes de iniciar ou atualizar o container{% endblock %}
+{% block detail_title %}Agent deployment and update{% endblock %}
+{% block detail_subtitle %}{{ node.name }} — review the node before starting or updating the container{% endblock %}
 
 {% block detail_actions %}
 <a href="{% url 'accounts:node-detail' node.pk %}" class="btn btn-secondary btn-sm">
-  <i class="bi bi-arrow-left"></i> Voltar
+  <i class="bi bi-arrow-left"></i> Back
 </a>
 {% endblock %}
 
 {% block detail_main %}
 <div class="card" x-data="{ copiedUpdate: false }">
   <h3 class="text-sm font-semibold text-ink mb-3">
-    <i class="bi bi-cloud-download"></i> Atualizações futuras pelo Hub
+    <i class="bi bi-cloud-download"></i> Future updates through the Hub
   </h3>
   <p class="text-sm text-muted mb-3">
-    Com o supervisor online, use a tela Atualizações. O comando abaixo fica apenas como recuperação operacional manual.
+    With the supervisor online, use the Updates screen. The command below is provided only for manual operational recovery.
   </p>
   <div class="relative">
     <pre class="bg-gray-900 text-green-400 rounded-lg p-4 pr-24 text-sm font-mono overflow-x-auto"><code x-ref="updateCommand">{{ compose_update_command }}</code></pre>
@@ -31,8 +31,8 @@
       type="button"
       @click="navigator.clipboard.writeText($refs.updateCommand.textContent); copiedUpdate = true; setTimeout(() => copiedUpdate = false, 2000)"
       class="absolute top-2 right-2 px-2 py-1 bg-gray-700 hover:bg-gray-600 text-white rounded text-xs">
-      <span x-show="!copiedUpdate"><i class="bi bi-clipboard"></i> Copiar</span>
-      <span x-show="copiedUpdate" x-cloak><i class="bi bi-check"></i> Copiado!</span>
+      <span x-show="!copiedUpdate"><i class="bi bi-clipboard"></i> Copy</span>
+      <span x-show="copiedUpdate" x-cloak><i class="bi bi-check"></i> Copied!</span>
     </button>
   </div>
 </div>
@@ -40,10 +40,10 @@
 <!-- Deploy command -->
 <div class="card" x-data="{ copiedLinux: false, copiedWindows: false }">
   <h3 class="text-sm font-semibold text-ink mb-3">
-    <i class="bi bi-terminal"></i> Comando de Deploy
+    <i class="bi bi-terminal"></i> Deployment command
   </h3>
   <p class="text-sm text-muted mb-3">
-    Comando pronto para copiar no servidor do agent. A versão do agent é reportada pelo próprio container; não é necessário informar <code>AGENT_VERSION</code>.
+    Command ready to copy to the agent server. The agent version is reported by the container; you do not need to provide <code>AGENT_VERSION</code>.
   </p>
   <div class="mb-4">
     <div class="mb-2 flex items-center gap-2 text-xs font-semibold uppercase text-muted">
@@ -54,8 +54,8 @@
     <button
       @click="navigator.clipboard.writeText($refs.cmdLinux.textContent); copiedLinux = true; setTimeout(() => copiedLinux = false, 2000)"
       class="absolute top-2 right-2 px-2 py-1 bg-gray-700 hover:bg-gray-600 text-muted rounded text-xs">
-      <span x-show="!copiedLinux"><i class="bi bi-clipboard"></i> Copiar</span>
-      <span x-show="copiedLinux" x-cloak><i class="bi bi-check"></i> Copiado!</span>
+      <span x-show="!copiedLinux"><i class="bi bi-clipboard"></i> Copy</span>
+      <span x-show="copiedLinux" x-cloak><i class="bi bi-check"></i> Copied!</span>
     </button>
     <span x-ref="cmdLinux" class="hidden">{{ first_install_command }}</span>
     </div>
@@ -69,8 +69,8 @@
     <button
       @click="navigator.clipboard.writeText($refs.cmdWindows.textContent); copiedWindows = true; setTimeout(() => copiedWindows = false, 2000)"
       class="absolute top-2 right-2 px-2 py-1 bg-gray-700 hover:bg-gray-600 text-muted rounded text-xs">
-      <span x-show="!copiedWindows"><i class="bi bi-clipboard"></i> Copiar</span>
-      <span x-show="copiedWindows" x-cloak><i class="bi bi-check"></i> Copiado!</span>
+      <span x-show="!copiedWindows"><i class="bi bi-clipboard"></i> Copy</span>
+      <span x-show="copiedWindows" x-cloak><i class="bi bi-check"></i> Copied!</span>
     </button>
     <span x-ref="cmdWindows" class="hidden">{{ deploy_command_windows }}</span>
     </div>
@@ -79,7 +79,7 @@
 
 <div class="card">
   <h3 class="text-sm font-semibold text-ink mb-3">
-    <i class="bi bi-sliders"></i> Variáveis usadas
+    <i class="bi bi-sliders"></i> Variables used
   </h3>
   <dl class="grid gap-2 text-sm">
     <div>
@@ -91,7 +91,7 @@
       <dd class="font-mono break-all">{{ redis_url }}</dd>
     </div>
     <div>
-      <dt class="text-xs font-semibold uppercase text-muted">Imagem</dt>
+      <dt class="text-xs font-semibold uppercase text-muted">Image</dt>
       <dd class="font-mono break-all">{{ agent_image }}</dd>
     </div>
   </dl>
@@ -100,13 +100,13 @@
 <!-- Token info -->
 <div class="card">
   <h3 class="text-sm font-semibold text-ink mb-3">
-    <i class="bi bi-key"></i> Token do Agent
+    <i class="bi bi-key"></i> Agent token
   </h3>
   {% if new_token %}
-  <p class="text-sm mb-2" style="color: #8a6420;"><i class="bi bi-exclamation-triangle"></i> Copie agora: esta chave só aparece desta vez. O hub guarda apenas uma impressão dela.</p>
+  <p class="text-sm mb-2" style="color: #8a6420;"><i class="bi bi-exclamation-triangle"></i> Copy it now: this key is shown only once. The Hub stores only its fingerprint.</p>
   <code class="block bg-sand rounded px-3 py-2 text-sm font-mono text-ink break-all">{{ new_token }}</code>
   {% else %}
-  <p class="text-sm text-muted mb-3">A chave deste nó não fica guardada no hub e não pode ser mostrada de novo. Gerar uma nova desliga a atual: o agente precisa receber a nova.</p>
+  <p class="text-sm text-muted mb-3">This node key is not stored in the Hub and cannot be shown again. Generating a new one invalidates the current key; the agent must receive the new one.</p>
   <form method="post" action="{% url 'accounts:node-new-key' node.pk %}" onsubmit="return confirm('Gerar uma nova chave? A atual para de funcionar na hora.');">
     {% csrf_token %}
     <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-repeat"></i> Gerar nova chave</button>
@@ -116,64 +116,64 @@
 
 <div class="card">
   <h3 class="text-sm font-semibold text-ink mb-3">
-    <i class="bi bi-cookie"></i> Como pegar o gf-token-production
+    <i class="bi bi-cookie"></i> How to get gf-token-production
   </h3>
   <ol class="space-y-2 text-sm text-muted list-decimal list-inside">
-    <li>Entre normalmente na conta da Gameforge até chegar no lobby.</li>
-    <li>Abra as ferramentas de desenvolvedor do navegador com F12.</li>
-    <li>Abra a aba Console.</li>
-    <li>Cole o comando abaixo e pressione Enter.</li>
-    <li>Copie o valor exibido de <code>gf-token-production</code> para o cadastro da conta no hub.</li>
+    <li>Log in to Gameforge normally until you reach the lobby.</li>
+    <li>Open the browser developer tools with F12.</li>
+    <li>Open the Console tab.</li>
+    <li>Paste the command below and press Enter.</li>
+    <li>Copy the displayed <code>gf-token-production</code> value into the account form in the Hub.</li>
   </ol>
   <pre class="mt-3 bg-gray-900 text-green-400 rounded-lg p-3 text-xs font-mono overflow-x-auto"><code>document.cookie.split(';').forEach(x =&gt; { if (x.includes('production')) console.log(x.trim()) })</code></pre>
 </div>
 
 <div class="card" x-data="{ copiedUpdater: false }">
-  <h3 class="text-sm font-semibold text-ink mb-2"><i class="bi bi-shield-check"></i> Supervisor de atualizações</h3>
+  <h3 class="text-sm font-semibold text-ink mb-2"><i class="bi bi-shield-check"></i> Update supervisor</h3>
   {% if docker_host %}
-  <p class="text-sm text-muted mb-3">Um único supervisor atende todos os agents do host <strong>{{ docker_host.name }}</strong>. O comando é idempotente: se ele já existir, não cria outro.</p>
+  <p class="text-sm text-muted mb-3">A single supervisor serves all agents on host <strong>{{ docker_host.name }}</strong>. The command is idempotent: if it already exists, another one is not created.</p>
   <div class="relative">
     <pre class="bg-gray-900 text-green-400 rounded-lg p-4 pr-24 text-sm font-mono overflow-x-auto"><code x-ref="updaterCommand">{{ supervisor_command }}</code></pre>
     <button type="button" class="absolute right-3 top-3 rounded bg-gray-700 px-2 py-1 text-xs text-white" @click="navigator.clipboard.writeText($refs.updaterCommand.textContent); copiedUpdater = true; setTimeout(() => copiedUpdater = false, 2000)">
-      <span x-show="!copiedUpdater"><i class="bi bi-clipboard"></i> Copiar</span>
-      <span x-show="copiedUpdater" x-cloak><i class="bi bi-check"></i> Copiado</span>
+      <span x-show="!copiedUpdater"><i class="bi bi-clipboard"></i> Copy</span>
+      <span x-show="copiedUpdater" x-cloak><i class="bi bi-check"></i> Copied</span>
     </button>
   </div>
   {% if new_host_token %}
-  <p class="text-sm mt-3" style="color: #8a6420;"><i class="bi bi-exclamation-triangle"></i> Copie agora: a chave da máquina no comando acima só aparece desta vez.</p>
+  <p class="text-sm mt-3" style="color: #8a6420;"><i class="bi bi-exclamation-triangle"></i> Copy it now: the machine key in the command above is shown only once.</p>
   {% else %}
-  <form method="post" action="{% url 'accounts:docker-host-new-key' docker_host.pk %}" class="mt-3" onsubmit="return confirm('Gerar uma nova chave para o supervisor desta máquina? A atual para de funcionar na hora.');">
+  <form method="post" action="{% url 'accounts:docker-host-new-key' docker_host.pk %}" class="mt-3" onsubmit="return confirm('Generate a new key for this machine supervisor? The current key will stop working immediately.');">
     {% csrf_token %}
     <input type="hidden" name="next" value="{{ request.path }}">
-    <span class="text-sm text-muted mr-2">A chave da máquina não fica guardada no hub.</span>
-    <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-repeat"></i> Gerar nova chave da máquina</button>
+    <span class="text-sm text-muted mr-2">The machine key is not stored in the Hub.</span>
+    <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-repeat"></i> Generate new machine key</button>
   </form>
   {% endif %}
   <div class="mt-3 text-sm">
-    Estado: {% if docker_host.is_online %}<span class="badge badge-success">Supervisor online</span>{% else %}<span class="badge badge-warning">Aguardando instalação</span>{% endif %}
+    Status: {% if docker_host.is_online %}<span class="badge badge-success">Supervisor online</span>{% else %}<span class="badge badge-warning">Waiting for installation</span>{% endif %}
   </div>
   {% else %}
-    <p class="text-sm text-[var(--ik-bad)]">Este agent ainda não foi vinculado a um Host Docker. Edite o nó antes de gerar o deploy.</p>
-    <a href="{% url 'accounts:node-edit' node.pk %}" class="btn btn-secondary btn-sm mt-3">Vincular host</a>
+    <p class="text-sm text-[var(--ik-bad)]">This agent is not linked to a Docker host yet. Edit the node before generating the deployment command.</p>
+    <a href="{% url 'accounts:node-edit' node.pk %}" class="btn btn-secondary btn-sm mt-3">Link host</a>
   {% endif %}
 </div>
 
 <!-- Status check -->
 <div class="card" hx-get="{% url 'accounts:node-detail' node.pk %}" hx-trigger="every 10s" hx-select="#agent-status" hx-target="#agent-status" hx-swap="outerHTML">
   <h3 class="text-sm font-semibold text-ink mb-3">
-    <i class="bi bi-broadcast"></i> Status da Conexão
+    <i class="bi bi-broadcast"></i> Connection status
   </h3>
   <div id="agent-status">
     {% if node.is_online %}
       <div class="flex items-center gap-2 text-green-600">
         <i class="bi bi-check-circle-fill"></i>
-        <span class="text-sm font-medium">Agent conectado!</span>
+        <span class="text-sm font-medium">Agent connected!</span>
       </div>
     {% else %}
       <div class="flex items-center gap-2 text-yellow-600">
         <i class="bi bi-hourglass-split"></i>
-        <span class="text-sm">Aguardando conexão do agent...</span>
-        <span class="animate-pulse text-xs text-muted">(verificando a cada 10s)</span>
+        <span class="text-sm">Waiting for the agent to connect...</span>
+        <span class="animate-pulse text-xs text-muted">(checking every 10s)</span>
       </div>
     {% endif %}
   </div>
@@ -186,11 +186,11 @@
   <ul class="space-y-2 text-sm">
     <li class="flex items-center gap-2">
       <i class="bi bi-check-circle-fill text-green-500"></i>
-      <span>Nó criado</span>
+      <span>Node created</span>
     </li>
     <li class="flex items-center gap-2">
       <i class="bi bi-check-circle-fill text-green-500"></i>
-      <span>Token gerado</span>
+      <span>Token generated</span>
     </li>
     <li class="flex items-center gap-2">
       {% if node.is_online %}
@@ -198,7 +198,7 @@
       {% else %}
         <i class="bi bi-circle text-muted"></i>
       {% endif %}
-      <span>Agent conectado</span>
+      <span>Agent connected</span>
     </li>
     <li class="flex items-center gap-2">
       {% if node.accounts.count > 0 %}
@@ -206,19 +206,19 @@
       {% else %}
         <i class="bi bi-circle text-muted"></i>
       {% endif %}
-      <span>Conta vinculada</span>
+      <span>Account linked</span>
     </li>
   </ul>
 </div>
 
 <div class="card">
-  <h3 class="text-sm font-semibold text-ink mb-3">Próximos passos</h3>
+  <h3 class="text-sm font-semibold text-ink mb-3">Next steps</h3>
   <ol class="space-y-2 text-sm text-muted list-decimal list-inside">
-    <li>Execute o comando de deploy no servidor</li>
-    <li>Aguarde o agent se conectar</li>
-    <li>Cadastre ou atualize o gf-token-production da conta</li>
-    <li><a href="{% url 'accounts:account-create' %}?node={{ node.pk }}" class="link-sea">Vincule uma conta</a></li>
-    <li>Crie um job para testar</li>
+    <li>Run the deployment command on the server</li>
+    <li>Wait for the agent to connect</li>
+    <li>Add or update the account's gf-token-production</li>
+    <li><a href="{% url 'accounts:account-create' %}?node={{ node.pk }}" class="link-sea">Link an account</a></li>
+    <li>Create a job to test it</li>
   </ol>
 </div>
 {% endblock %}

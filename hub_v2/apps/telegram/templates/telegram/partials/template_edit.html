@@ -4,8 +4,8 @@
   <div class="tg-edit-head">
     <span class="tg-row-icon">{{ tpl.icon }}</span>
     <b>{{ item.label }}{% if item.account_name %} · {{ item.account_name }}{% endif %}</b>
-    {% if item.account_name %}<span class="tg-tag">texto só desta conta</span>{% else %}<span class="tg-tag muted">texto global</span>{% endif %}
-    {% if not item.emitted %}<span class="tg-tag muted" title="Existe a chave e o texto, mas nenhuma ação envia este aviso ainda">sem envio</span>{% endif %}
+    {% if item.account_name %}<span class="tg-tag">text for this account only</span>{% else %}<span class="tg-tag muted">global text</span>{% endif %}
+    {% if not item.emitted %}<span class="tg-tag muted" title="Existe a chave e o texto, mas nenhuma ação envia este aviso ainda">not sent</span>{% endif %}
   </div>
 
   {% if notice %}
@@ -13,7 +13,7 @@
   {% endif %}
   {% if unknown_vars %}
   <div class="tg-notice bad"><i class="bi bi-exclamation-triangle"></i>
-    Variável que este aviso não preenche (sai em branco): {% for name in unknown_vars %}<code>{{ "{" }}{{ name }}{{ "}" }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}
+    Variable not filled by this alert (will be blank): {% for name in unknown_vars %}<code>{{ "{" }}{{ name }}{{ "}" }}</code>{% if not forloop.last %}, {% endif %}{% endfor %}
   </div>
   {% endif %}
 
@@ -22,8 +22,8 @@
     <div class="tg-edit">
       <div style="min-width: 0;">
         <div class="tg-fields">
-          <label style="width: 4.5rem;"><span>Ícone</span>{{ form.icon }}</label>
-          <label style="flex: 1; min-width: 0;"><span>Título</span>{{ form.title_template }}</label>
+          <label style="width: 4.5rem;"><span>Icon</span>{{ form.icon }}</label>
+          <label style="flex: 1; min-width: 0;"><span>Title</span>{{ form.title_template }}</label>
         </div>
         <label class="tg-body"><span>Texto</span>{{ form.body_template }}</label>
         <div class="tg-vars">
@@ -31,7 +31,7 @@
         </div>
       </div>
       <div style="min-width: 0;">
-        <span class="tg-label">Como chega{% if preview_at %} · com o último aviso real, de {{ preview_at|date:"d/m H:i" }}{% else %} · com dados de exemplo{% endif %}</span>
+        <span class="tg-label">How it arrives{% if preview_at %} · com o último aviso real, de {{ preview_at|date:"d/m H:i" }}{% else %} · with sample data{% endif %}</span>
         <div class="tg-preview">{{ preview|safe }}</div>
         {% if preview_image %}<img class="tg-shot" src="data:image/jpeg;base64,{{ preview_image }}" alt="Imagem do campo de batalha que acompanha o aviso">{% endif %}
       </div>
@@ -39,9 +39,9 @@
 
     <div class="tg-actions">
       <button type="button" class="tg-link bad" hx-post="{% url 'telegram:template-reset' tpl.pk %}" hx-target="#tpl-row-{{ tpl.pk }}"
-              hx-swap="outerHTML" hx-push-url="false" hx-confirm="Restaurar o texto padrão deste aviso?"><i class="bi bi-arrow-counterclockwise"></i> Restaurar padrão</button>
+              hx-swap="outerHTML" hx-push-url="false" hx-confirm="Restaurar o texto padrão deste aviso?"><i class="bi bi-arrow-counterclockwise"></i> Restore default</button>
       <button type="button" class="tg-link" hx-post="{% url 'telegram:template-test' tpl.pk %}" hx-target="#tpl-row-{{ tpl.pk }}"
-              hx-swap="outerHTML" hx-push-url="false" title="Envia para o chat global o texto como está salvo agora"><i class="bi bi-send"></i> Enviar teste</button>
+              hx-swap="outerHTML" hx-push-url="false" title="Envia para o chat global o texto como está salvo agora"><i class="bi bi-send"></i> Send test</button>
       <span style="flex: 1;"></span>
       <button type="button" class="btn btn-secondary btn-sm" hx-get="{% url 'telegram:template-row' item.global_pk %}" hx-target="#tpl-row-{{ tpl.pk }}"
               hx-swap="outerHTML" hx-push-url="false">Fechar</button>
@@ -59,11 +59,11 @@
       <span>
         <button type="button" class="tg-link" hx-get="{% url 'telegram:template-edit' own.pk %}" hx-target="#tpl-row-{{ tpl.pk }}" hx-swap="outerHTML" hx-push-url="false"><i class="bi bi-pencil"></i> Editar</button>
         <button type="button" class="tg-link bad" hx-post="{% url 'telegram:template-account-delete' own.pk %}" hx-target="#tpl-row-{{ tpl.pk }}" hx-swap="outerHTML" hx-push-url="false"
-                hx-confirm="Esta conta volta a usar o texto global. Continuar?" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'><i class="bi bi-x-lg"></i> Voltar ao global</button>
+                hx-confirm="Esta conta volta a usar o global text. Continuar?" hx-headers='{"X-CSRFToken": "{{ csrf_token }}"}'><i class="bi bi-x-lg"></i> Voltar ao global</button>
       </span>
     </div>
     {% empty %}
-    <p class="tg-hint">Todas as contas usam o texto global.</p>
+    <p class="tg-hint">Todas as contas usam o global text.</p>
     {% endfor %}
     {% if free_accounts %}
     <form class="tg-add" hx-post="{% url 'telegram:template-account-create' tpl.pk %}" hx-target="#tpl-row-{{ tpl.pk }}" hx-swap="outerHTML" hx-push-url="false">
@@ -72,13 +72,13 @@
         <option value="">Escolha a conta…</option>
         {% for ga in free_accounts %}<option value="{{ ga.pk }}">{{ ga.name|default:ga.server_id }}</option>{% endfor %}
       </select>
-      <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-plus-lg"></i> Criar texto próprio</button>
+      <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-plus-lg"></i> Create custom text</button>
     </form>
     {% endif %}
   </div>
   {% else %}
   <div class="tg-accounts">
-    <button type="button" class="tg-link" hx-get="{% url 'telegram:template-edit' item.global_pk %}" hx-target="#tpl-row-{{ tpl.pk }}" hx-swap="outerHTML" hx-push-url="false"><i class="bi bi-arrow-left"></i> Voltar ao texto global</button>
+    <button type="button" class="tg-link" hx-get="{% url 'telegram:template-edit' item.global_pk %}" hx-target="#tpl-row-{{ tpl.pk }}" hx-swap="outerHTML" hx-push-url="false"><i class="bi bi-arrow-left"></i> Voltar ao global text</button>
   </div>
   {% endif %}
 </div>

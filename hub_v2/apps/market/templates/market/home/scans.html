@@ -2,21 +2,21 @@
 {% comment %}N-355: readings and reach of each market (was on the Mercado geral page).{% endcomment %}
   <div class="rounded-2xl border bg-paper shadow-sm" style="border-color: var(--ik-line);">
     <div class="flex items-center justify-between px-4 py-4" style="border-bottom: 1px solid var(--ik-line);">
-      <h3 class="text-sm font-semibold text-ink flex items-center gap-2"><i class="bi bi-broadcast text-sea"></i> Mercados e alcance</h3>
-      <span class="text-xs text-muted">O jogo não aumenta o alcance sozinho quando o mercado evolui; a varredura ajusta para o máximo</span>
+      <h3 class="text-sm font-semibold text-ink flex items-center gap-2"><i class="bi bi-broadcast text-sea"></i> Markets and reach</h3>
+      <span class="text-xs text-muted">The game does not increase reach automatically when the market levels up; scanning adjusts it to the maximum</span>
     </div>
     {% if scans %}
     <div class="overflow-x-auto">
       <table class="w-full text-xs">
         <thead>
           <tr style="border-bottom: 1px solid var(--ik-line);">
-            <th class="text-left py-2.5 px-3 text-muted font-semibold">Conta</th>
-            <th class="text-left py-2.5 px-3 text-muted font-semibold">Cidade</th>
-            <th class="text-right py-2.5 px-3 text-muted font-semibold whitespace-nowrap">Nível do mercado</th>
-            <th class="text-right py-2.5 px-3 text-muted font-semibold whitespace-nowrap">Alcance</th>
-            <th class="text-left py-2.5 px-3 text-muted font-semibold whitespace-nowrap">Alcance salvo antes</th>
-            <th class="text-right py-2.5 px-3 text-muted font-semibold">Ofertas vistas</th>
-            <th class="text-left py-2.5 px-3 text-muted font-semibold">Quando</th>
+            <th class="text-left py-2.5 px-3 text-muted font-semibold">Account</th>
+            <th class="text-left py-2.5 px-3 text-muted font-semibold">City</th>
+            <th class="text-right py-2.5 px-3 text-muted font-semibold whitespace-nowrap">Market level</th>
+            <th class="text-right py-2.5 px-3 text-muted font-semibold whitespace-nowrap">Reach</th>
+            <th class="text-left py-2.5 px-3 text-muted font-semibold whitespace-nowrap">Previous saved reach</th>
+            <th class="text-right py-2.5 px-3 text-muted font-semibold">Offers seen</th>
+            <th class="text-left py-2.5 px-3 text-muted font-semibold">When</th>
           </tr>
         </thead>
         <tbody>
@@ -29,20 +29,20 @@
             <td class="py-2 px-3">
               {% if scan.range_before and scan.max_range and scan.range_before != scan.max_range %}
               <span style="color: var(--ik-bad);">{{ scan.range_before }}</span> <i class="bi bi-arrow-right"></i> <span style="color: var(--ik-good);">{{ scan.max_range }}</span>
-              {% elif scan.range_before %}{{ scan.range_before }} <span class="text-muted">(já no máximo)</span>{% else %}-{% endif %}
+              {% elif scan.range_before %}{{ scan.range_before }} <span class="text-muted">(already at maximum)</span>{% else %}-{% endif %}
             </td>
-            <td class="py-2 px-3 text-right font-mono">{% if scan.kind == "full" %}{{ scan.offers_count }}{% else %}<span class="text-muted">só alcance</span>{% endif %}</td>
-            <td class="py-2 px-3 text-muted whitespace-nowrap" title="{{ scan.scanned_at|date:'d/m/Y H:i' }}">há {{ scan.scanned_at|timesince }}</td>
+            <td class="py-2 px-3 text-right font-mono">{% if scan.kind == "full" %}{{ scan.offers_count }}{% else %}<span class="text-muted">reach only</span>{% endif %}</td>
+            <td class="py-2 px-3 text-muted whitespace-nowrap" title="{{ scan.scanned_at|date:'d/m/Y H:i' }}">{{ scan.scanned_at|timesince }} ago</td>
           </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
     {% else %}
-    <div class="p-6 text-center text-sm text-muted">Nenhuma varredura feita ainda.</div>
+    <div class="p-6 text-center text-sm text-muted">No scans yet.</div>
     {% endif %}
     <div class="flex flex-wrap items-center gap-2 px-4 py-4" style="border-top: 1px solid var(--ik-line);">
-      <span class="text-xs text-muted">Varrer só uma conta (abre a ação no assistente de jobs):</span>
+      <span class="text-xs text-muted">Scan a single account (opens the action in the job assistant):</span>
       {% for ga in all_accounts %}
       <button type="button" class="btn btn-secondary btn-sm"
               hx-get="{% url 'jobs:job-form' %}?ga={{ ga.pk }}&action=810"

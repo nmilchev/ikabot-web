@@ -4,11 +4,11 @@
 {% block title %}Ordem {{ order.pk|truncatechars:8 }}{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <a href="{% url 'market:dashboard' %}" class="hover:text-ink">Mercado</a>
+  <span class="mx-1">/</span> <a href="{% url 'market:dashboard' %}" class="hover:text-ink">Market</a>
   <span class="mx-1">/</span> <span class="text-ink">Ordem {{ order.pk|truncatechars:8 }}</span>
 {% endblock %}
 
-{% block detail_title %}Ordem de Mercado{% endblock %}
+{% block detail_title %}Market order{% endblock %}
 {% block detail_subtitle %}{{ order.get_resource_idx_display }} - {{ order.amount|intcomma }} unidades{% endblock %}
 
 {% block detail_main %}
@@ -39,11 +39,11 @@
       <div class="mt-1 text-base font-semibold text-ink">{{ order.get_resource_idx_display }}</div>
     </div>
     <div class="rounded-xl border border-[var(--ik-line)] px-3 py-3">
-      <div class="text-[11px] uppercase tracking-wide text-muted">Quantidade</div>
+      <div class="text-[11px] uppercase tracking-wide text-muted">Quantity</div>
       <div class="mt-1 text-base font-semibold text-ink">{{ order.amount|intcomma }}</div>
     </div>
     <div class="rounded-xl border border-[var(--ik-line)] px-3 py-3">
-      <div class="text-[11px] uppercase tracking-wide text-muted">Preço/un.</div>
+      <div class="text-[11px] uppercase tracking-wide text-muted">Price/unit</div>
       <div class="mt-1 text-base font-semibold text-ink">{{ order.unit_price|intcomma }}</div>
       <div class="mt-1 text-xs text-muted">Min {{ order.price_min|intcomma }} / Max {{ order.price_max|intcomma }}</div>
     </div>
@@ -59,7 +59,7 @@
     <h3 class="mb-3 text-sm font-semibold text-ink">Comprador</h3>
     <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
       <div>
-        <dt class="text-muted">Conta</dt>
+        <dt class="text-muted">Account</dt>
         <dd class="mt-0.5"><a href="{% url 'accounts:account-detail' order.buyer_account.pk %}" class="link-sea">{{ order.buyer_account.label }}</a></dd>
       </div>
       <div>
@@ -71,9 +71,9 @@
         <dd class="mt-0.5"><a href="{% url 'accounts:node-detail' order.buyer_node.pk %}" class="link-sea">{{ order.buyer_node.name }}</a></dd>
       </div>
       <div>
-        <dt class="text-muted">Cidade</dt>
+        <dt class="text-muted">City</dt>
         <dd class="mt-0.5">
-          {% if buyer_city_name %}{{ buyer_city_name }}{% else %}Cidade {{ order.buyer_city_id|default:"-" }}{% endif %}
+          {% if buyer_city_name %}{{ buyer_city_name }}{% else %}City {{ order.buyer_city_id|default:"-" }}{% endif %}
           {% if order.buyer_city_id %}<span class="text-xs text-muted">(#{{ order.buyer_city_id }})</span>{% endif %}
         </dd>
       </div>
@@ -89,7 +89,7 @@
     {% if order.seller_account %}
     <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
       <div>
-        <dt class="text-muted">Conta</dt>
+        <dt class="text-muted">Account</dt>
         <dd class="mt-0.5"><a href="{% url 'accounts:account-detail' order.seller_account.pk %}" class="link-sea">{{ order.seller_account.label }}</a></dd>
       </div>
       <div>
@@ -103,9 +103,9 @@
         </dd>
       </div>
       <div>
-        <dt class="text-muted">Cidade</dt>
+        <dt class="text-muted">City</dt>
         <dd class="mt-0.5">
-          {% if seller_city_name %}{{ seller_city_name }}{% else %}Cidade {{ order.seller_city_id|default:"-" }}{% endif %}
+          {% if seller_city_name %}{{ seller_city_name }}{% else %}City {{ order.seller_city_id|default:"-" }}{% endif %}
           {% if order.seller_city_id %}<span class="text-xs text-muted">(#{{ order.seller_city_id }})</span>{% endif %}
         </dd>
       </div>
@@ -115,7 +115,7 @@
       </div>
     </dl>
     {% else %}
-    <p class="text-sm text-muted">Vendedor ainda não pareado.</p>
+    <p class="text-sm text-muted">Seller not paired yet.</p>
     {% endif %}
   </div>
 </div>
@@ -140,7 +140,7 @@
       </div>
     </div>
     <div class="rounded-xl border border-[var(--ik-line)] px-3 py-3">
-      <div class="text-[11px] uppercase tracking-wide text-muted">Redistribuição</div>
+      <div class="text-[11px] uppercase tracking-wide text-muted">Redistribution</div>
       <div class="mt-2">
         {% if order.redistribution_job %}
         <a href="{% url 'jobs:job-detail' order.redistribution_job.pk %}" class="link-sea font-mono text-xs">{{ order.redistribution_job.pk }}</a>
@@ -165,7 +165,7 @@
     </div>
     {% if order.source_action_code %}
     <div>
-      <dt class="text-muted">Ação de origem</dt>
+      <dt class="text-muted">Source action</dt>
       <dd class="mt-0.5 font-mono text-xs">{{ order.source_action_code }}</dd>
     </div>
     {% endif %}

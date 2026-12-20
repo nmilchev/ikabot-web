@@ -9,20 +9,20 @@
 
     {# ---- circular ---- #}
     <template x-if="modal === 'circular'"><div>
-      <header><h3><i class="bi bi-megaphone"></i> Mensagem circular</h3><button type="button" @click="close()" aria-label="Fechar"><i class="bi bi-x-lg"></i></button></header>
-      <p class="sub351">Para todos os membros de [{{ data.tag }}], enviada por <span class="ik-pv">{{ ga.name }}</span>.</p>
+      <header><h3><i class="bi bi-megaphone"></i> Alliance broadcast</h3><button type="button" @click="close()" aria-label="Close"><i class="bi bi-x-lg"></i></button></header>
+      <p class="sub351">For all members of [{{ data.tag }}], sent by <span class="ik-pv">{{ ga.name }}</span>.</p>
       <div x-show="step === 1">
         <label for="circ-text">Mensagem</label>
         <textarea id="circ-text" name="content" rows="8" maxlength="{{ circular_limit }}" x-model="draft"></textarea>
         <p class="sub351" x-text="draft.length + ' / {{ circular_limit }}'"></p>
       </div>
-      <div x-show="step === 2" class="review"><b>Enviar esta circular?</b><p style="white-space:pre-wrap;margin-top:8px" x-text="draft"></p></div>
+      <div x-show="step === 2" class="review"><b>Send this broadcast?</b><p style="white-space:pre-wrap;margin-top:8px" x-text="draft"></p></div>
     </div></template>
 
     {# ---- pages ---- #}
     {% for kind, label in page_kinds %}
     <template x-if="modal === '{{ kind }}'"><div>
-      <header><h3><i class="bi bi-pencil-square"></i> Editar {{ label }}</h3><button type="button" @click="close()" aria-label="Fechar"><i class="bi bi-x-lg"></i></button></header>
+      <header><h3><i class="bi bi-pencil-square"></i> Edit {{ label }}</h3><button type="button" @click="close()" aria-label="Close"><i class="bi bi-x-lg"></i></button></header>
       <div x-show="step === 1">
         <div class="tools">
           <button type="button" class="small351" @click="wrap('b')"><b>B</b></button>
@@ -33,19 +33,19 @@
           <button type="button" class="small351" @click="wrap('quote')"><i class="bi bi-quote"></i></button>
           <button type="button" class="small351" @click="wrap('align=center', 'align')"><i class="bi bi-text-center"></i></button>
           <button type="button" class="small351" @click="wrap('spoiler')">Spoiler</button>
-          <button type="button" class="small351" title="Vermelho" @click="wrap('color=\'#990000\'', 'color')" style="color:#990000"><i class="bi bi-fonts"></i></button>
-          <button type="button" class="small351" title="Verde" @click="wrap('color=\'#006600\'', 'color')" style="color:#006600"><i class="bi bi-fonts"></i></button>
-          <button type="button" class="small351" title="Azul" @click="wrap('color=\'#000099\'', 'color')" style="color:#000099"><i class="bi bi-fonts"></i></button>
+          <button type="button" class="small351" title="Red" @click="wrap('color=\'#990000\'', 'color')" style="color:#990000"><i class="bi bi-fonts"></i></button>
+          <button type="button" class="small351" title="Green" @click="wrap('color=\'#006600\'', 'color')" style="color:#006600"><i class="bi bi-fonts"></i></button>
+          <button type="button" class="small351" title="Blue" @click="wrap('color=\'#000099\'', 'color')" style="color:#000099"><i class="bi bi-fonts"></i></button>
           {% for n, f in page_icons %}<button type="button" class="small351" title="{{ n }}" @click="put('[img_{{ n }}]')"><img src="{% static 'game/resources/' %}{{ f }}.png" width="16" height="16" alt="{{ n }}"></button>{% endfor %}
         </div>
         <textarea id="page-text" name="text" rows="12" x-model="draft" x-ref="editor" style="font:14px/1.55 Consolas,monospace"></textarea>
-        <label for="page-home">Site da aliança</label>
+        <label for="page-home">Alliance website</label>
         <input id="page-home" name="homepage" type="url" x-model="home" placeholder="https://" style="width:100%">
-        <label>Prévia</label>
+        <label>Preview</label>
         <div class="reader" x-html="bb(draft)"></div>
       </div>
-      <div x-show="step === 2" class="review"><b>Salvar a {{ label }} no jogo?</b>
-        <p class="sub351" x-text="draft.length + ' caracteres' + (home ? ' · site ' + home : '')"></p>
+      <div x-show="step === 2" class="review"><b>Save {{ label }} in the game?</b>
+        <p class="sub351" x-text="draft.length + ' characters' + (home ? ' · website ' + home : '')"></p>
         <div class="reader" x-html="bb(draft)"></div></div>
     </div></template>
     {% endfor %}
@@ -59,72 +59,72 @@
           {% for c in o.candidates %}<option value="{{ c.id }}">{{ c.name }}</option>{% endfor %}
         </select>
         <input type="hidden" name="{{ o.office }}" :value="picks.{{ o.office }}">
-      {% empty %}<p class="sub351">Leia os cargos antes (Atualizar).</p>{% endfor %}
-      <div x-show="step === 2" class="review"><b>Aplicar esta distribuição?</b></div>
+      {% empty %}<p class="sub351">Read the offices first (Refresh).</p>{% endfor %}
+      <div x-show="step === 2" class="review"><b>Apply this assignment?</b></div>
     </div></template>
 
     {# ---- rank ---- #}
     <template x-if="modal === 'rank'"><div>
-      <header><h3><i class="bi bi-award"></i> Atribuir estatuto</h3><button type="button" @click="close()" aria-label="Fechar"><i class="bi bi-x-lg"></i></button></header>
+      <header><h3><i class="bi bi-award"></i> Assign rank</h3><button type="button" @click="close()" aria-label="Close"><i class="bi bi-x-lg"></i></button></header>
       <input type="hidden" name="with" :value="target && target.id">
-      <p>Membro: <b class="ik-pv" x-text="target && target.name"></b> <span class="sub351" x-text="target && ('atual: ' + (target.rank || 'Membro'))"></span></p>
+      <p>Member: <b class="ik-pv" x-text="target && target.name"></b> <span class="sub351" x-text="target && ('current: ' + (target.rank || 'Member'))"></span></p>
       {% if ranks %}
         <label for="rank-id">Estatuto</label>
         <select id="rank-id" x-model="rid" x-init="rid = rid || '{{ ranks.0.id }}'" style="width:100%" :disabled="step === 2">{% for r in ranks %}<option value="{{ r.id }}">{{ r.name }}</option>{% endfor %}</select>
         <input type="hidden" name="rid" :value="rid">
-      {% else %}<p class="sub351">Leia os estatutos antes (Atualizar).</p>{% endif %}
-      <div x-show="step === 2" class="review"><b>Atribuir este estatuto?</b></div>
+      {% else %}<p class="sub351">Read the ranks first (Refresh).</p>{% endif %}
+      <div x-show="step === 2" class="review"><b>Assign this rank?</b></div>
     </div></template>
 
     {# ---- new rank ---- #}
     <template x-if="modal === 'addrank'"><div>
-      <header><h3><i class="bi bi-plus-circle"></i> Criar estatuto</h3><button type="button" @click="close()" aria-label="Fechar"><i class="bi bi-x-lg"></i></button></header>
+      <header><h3><i class="bi bi-plus-circle"></i> Create rank</h3><button type="button" @click="close()" aria-label="Close"><i class="bi bi-x-lg"></i></button></header>
       <div x-show="step === 1">
         <label for="rank-name">Nome</label><input id="rank-name" name="rank_name" x-model="draft" maxlength="30" style="width:100%">
         <div class="row351" style="margin-top:10px">
-          <label class="row351"><input type="radio" name="mode" value="auto" x-model="home"> Promover ao passar de</label>
-          <input name="points" type="number" min="0" placeholder="pontos" style="width:8rem" :disabled="home !== 'auto'">
-          <label class="row351"><input type="radio" name="mode" value="special" x-model="home"> Estatuto especial</label>
+          <label class="row351"><input type="radio" name="mode" value="auto" x-model="home"> Promote after</label>
+          <input name="points" type="number" min="0" placeholder="points" style="width:8rem" :disabled="home !== 'auto'">
+          <label class="row351"><input type="radio" name="mode" value="special" x-model="home"> Special rank</label>
         </div>
-        <p style="margin-top:10px"><b>Permissões</b></p>
+        <p style="margin-top:10px"><b>Permissions</b></p>
         <div class="row351" style="flex-wrap:wrap">{% for k, label in rank_permissions.items %}<label class="power351"><input type="checkbox" name="permissions" value="{{ k }}"> {{ label }}</label>{% endfor %}</div>
-        <label for="rank-forum">Fórum</label>
+        <label for="rank-forum">Forum</label>
         <select id="rank-forum" name="forum">{% for k, label in forum_rights.items %}<option value="{{ k }}">{{ label }}</option>{% endfor %}</select>
       </div>
-      <div x-show="step === 2" class="review"><b>Criar o estatuto <span class="ik-pv" x-text="draft"></span>?</b></div>
+      <div x-show="step === 2" class="review"><b>Create the rank <span class="ik-pv" x-text="draft"></span>?</b></div>
     </div></template>
 
     {# ---- ally ---- #}
     <template x-if="modal === 'ally'"><div>
-      <header><h3><i class="bi bi-pencil-square"></i> Editar aliança</h3><button type="button" @click="close()" aria-label="Fechar"><i class="bi bi-x-lg"></i></button></header>
+      <header><h3><i class="bi bi-pencil-square"></i> Edit alliance</h3><button type="button" @click="close()" aria-label="Close"><i class="bi bi-x-lg"></i></button></header>
       <div x-show="step === 1">
         <label for="ally-name">Nome</label><input id="ally-name" name="name" value="{{ ally_form.name }}" maxlength="15" pattern="[A-Za-z0-9 ]+" style="width:100%">
         <label for="ally-tag">Tag</label><input id="ally-tag" name="tag" value="{{ ally_form.tag }}" maxlength="5" style="width:8rem">
-        <label for="ally-desc">Descrição curta</label><textarea id="ally-desc" name="shortdesc" rows="3" maxlength="300">{{ ally_form.shortdesc }}</textarea>
-        <p class="sub351">O jogo aceita só letras sem acento, números e espaços no nome e na descrição.</p>
+        <label for="ally-desc">Short description</label><textarea id="ally-desc" name="shortdesc" rows="3" maxlength="300">{{ ally_form.shortdesc }}</textarea>
+        <p class="sub351">The game accepts only unaccented letters, numbers and spaces in the name and description.</p>
       </div>
-      <div x-show="step === 2" class="review"><b>Salvar os dados da aliança no jogo?</b></div>
+      <div x-show="step === 2" class="review"><b>Save the alliance data in the game?</b></div>
     </div></template>
 
     {# ---- leader ---- #}
     <template x-if="modal === 'leader'"><div>
-      <header><h3 class="risk"><i class="bi bi-box-arrow-right"></i> Deixar a liderança</h3><button type="button" @click="close()" aria-label="Fechar"><i class="bi bi-x-lg"></i></button></header>
-      <label for="new-leader">Novo líder</label>
+      <header><h3 class="risk"><i class="bi bi-box-arrow-right"></i> Give up leadership</h3><button type="button" @click="close()" aria-label="Close"><i class="bi bi-x-lg"></i></button></header>
+      <label for="new-leader">New leader</label>
       <select id="new-leader" name="leader" style="width:100%" x-model="leader">
-        <option value="">Escolha um membro</option>
+        <option value="">Choose a member</option>
         <template x-for="m in members.filter(x => !x.own)" :key="m.id"><option :value="m.id" x-text="m.name"></option></template>
       </select>
-      <label for="leader-tag">Digite a tag <b>[{{ data.tag }}]</b> para confirmar</label>
+      <label for="leader-tag">Type the tag <b>[{{ data.tag }}]</b> to confirm</label>
       <input id="leader-tag" name="confirm_tag" x-model="typed" autocomplete="off" style="width:10rem">
-      <div x-show="step === 2" class="review risk"><b>Não tem volta.</b> <span class="ik-pv">{{ ga.name }}</span> deixa de ser líder.</div>
+      <div x-show="step === 2" class="review risk"><b>This cannot be undone.</b> <span class="ik-pv">{{ ga.name }}</span> will no longer be the leader.</div>
     </div></template>
 
     <div class="actions">
-      <button type="button" class="btn btn-secondary btn-sm" x-show="step === 2" @click="step = 1">Voltar</button>
-      <button type="button" class="btn btn-secondary btn-sm" @click="close()">Cancelar</button>
-      <button type="button" class="btn btn-primary btn-sm" x-show="step === 1" :disabled="!ready()" @click="step = 2">Revisar</button>
+      <button type="button" class="btn btn-secondary btn-sm" x-show="step === 2" @click="step = 1">Back</button>
+      <button type="button" class="btn btn-secondary btn-sm" @click="close()">Cancel</button>
+      <button type="button" class="btn btn-primary btn-sm" x-show="step === 1" :disabled="!ready()" @click="step = 2">Review</button>
       <button type="submit" class="btn btn-sm" :class="modal === 'leader' ? 'btn-danger' : 'btn-primary'" x-show="step === 2" :disabled="sending">
-        <i class="bi bi-send"></i> Confirmar e criar job</button>
+        <i class="bi bi-send"></i> Confirm and create job</button>
     </div>
   </form>
 </div>

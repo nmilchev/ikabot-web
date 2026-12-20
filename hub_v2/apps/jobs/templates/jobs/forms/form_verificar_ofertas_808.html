@@ -31,9 +31,9 @@
           </div>
           <div class="text-[11px] font-semibold uppercase tracking-[0.18em]" style="color: var(--ik-sea);">Mercado Negro</div>
         </div>
-        <h3 class="mt-2 text-xl font-bold text-ink">Verificar ofertas disponíveis</h3>
+        <h3 class="mt-2 text-xl font-bold text-ink">Check available offers</h3>
         <p class="mt-1.5 text-sm leading-relaxed text-muted">
-          Escaneia o Branch Office e salva as unidades disponíveis para compra.
+          Escaneia o Branch Office e salva as unidades dispolevels para compra.
           Use antes de criar um job de compra (808 → 804).
         </p>
       </div>
@@ -41,9 +41,9 @@
            style="border-color: rgba(79,134,185,0.18); background: rgba(255,255,255,0.78);">
         <div class="text-[10px] uppercase tracking-[0.16em] text-muted">Cidade selecionada</div>
         <div class="mt-2 text-sm font-semibold text-ink"
-             x-text="selectedCity() ? selectedCity().name : 'Nenhuma cidade selecionada'"></div>
+             x-text="selectedCity() ? selectedCity().name : 'Nenhuma city selecionada'"></div>
         <div class="mt-1 text-[11px] text-muted"
-             x-text="selectedCity() ? `Branch Office pos ${selectedCity().branch_office_pos}` : 'Selecione uma cidade com Branch Office'"></div>
+             x-text="selectedCity() ? `Branch Office pos ${selectedCity().branch_office_pos}` : 'Selecione uma city com Branch Office'"></div>
       </div>
     </div>
   </div>
@@ -59,13 +59,13 @@
                 style="background: var(--ik-sea);">1</span>
           Cidade compradora
         </div>
-        <p class="mt-1 text-[11px] text-muted">Somente cidades com Branch Office aparecem aqui.</p>
+        <p class="mt-1 text-[11px] text-muted">Somente citys com Branch Office aparecem aqui.</p>
       </div>
 
       <template x-if="!cities.length">
         <div class="rounded-[18px] border border-dashed border-[rgba(79,134,185,0.35)] bg-[rgba(79,134,185,0.04)] px-4 py-5 text-center">
           <i class="bi bi-building-x text-xl" style="color: var(--ik-sea); opacity: 0.5;"></i>
-          <p class="mt-2 text-sm font-semibold text-ink">Nenhuma cidade com Branch Office</p>
+          <p class="mt-2 text-sm font-semibold text-ink">Nenhuma city com Branch Office</p>
           <p class="mt-1 text-xs text-muted">Construa o Branch Office e rode o Check Status.</p>
         </div>
       </template>
@@ -131,7 +131,7 @@
       </div>
 
       <div class="grid grid-cols-3 gap-2">
-        <template x-for="opt in [{val:'0',label:'Todas',icon:'bi-grid-fill',desc:'Frotas e tropas'},{val:'444',label:'Frotas',icon:'bi-water',desc:'Unidades marítimas'},{val:'111',label:'Tropas',icon:'bi-shield-shaded',desc:'Unidades terrestres'}]"
+        <template x-for="opt in [{val:'0',label:'All',icon:'bi-grid-fill',desc:'Fleets e tropas'},{val:'444',label:'Fleets',icon:'bi-water',desc:'Naval units'},{val:'111',label:'Troops',icon:'bi-shield-shaded',desc:'Ground units'}]"
                   :key="opt.val">
           <button type="button" @click="unitCategory = opt.val"
                   class="relative rounded-[18px] border p-3 text-left transition-all duration-150"

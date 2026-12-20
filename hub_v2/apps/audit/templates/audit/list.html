@@ -7,7 +7,7 @@
 {% endblock %}
 
 {% block content %}
-{# N-120: quem fez o quê, quando e de onde #}
+{# N-120: who did what, when and from where #}
 <style>
   .au-bar { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin-bottom: 1rem; }
   .au-bar .form-input { width: auto; min-width: 9rem; padding-top: .35rem; padding-bottom: .35rem; font-size: .82rem; }
@@ -34,7 +34,7 @@
 
 <form method="get" class="au-bar" hx-get="{% url 'audit:list' %}" hx-trigger="change, keyup changed delay:400ms from:input[name=busca]" hx-target="#page-content" hx-push-url="true">
   <select name="periodo" class="form-input">
-    <option value="1" {% if filters.periodo == "1" %}selected{% endif %}>Últimas 24 h</option>
+    <option value="1" {% if filters.periodo == "1" %}selected{% endif %}>Last 24 hours</option>
     <option value="7" {% if filters.periodo == "7" %}selected{% endif %}>7 dias</option>
     <option value="30" {% if filters.periodo == "30" %}selected{% endif %}>30 dias</option>
     <option value="90" {% if filters.periodo == "90" %}selected{% endif %}>90 dias</option>
@@ -48,13 +48,13 @@
     <option value="">Todos</option>
     {% for person in people %}<option value="{{ person }}" {% if filters.quem == person %}selected{% endif %}>{{ person }}</option>{% endfor %}
   </select>
-  <input type="search" name="busca" value="{{ filters.busca }}" placeholder="Buscar conta, nó, IP…" class="form-input">
-  <label class="chk"><input type="checkbox" name="falhas" value="1" {% if filters.falhas %}checked{% endif %}> Só falhas</label>
+  <input type="search" name="busca" value="{{ filters.busca }}" placeholder="Search account, node, IP…" class="form-input">
+  <label class="chk"><input type="checkbox" name="falhas" value="1" {% if filters.falhas %}checked{% endif %}> Failures only</label>
 </form>
 
 <div class="card overflow-hidden p-0">
   <table class="data-table au-table">
-    <thead><tr><th>Quando</th><th>Quem</th><th>O quê</th><th>Em</th><th>De onde</th></tr></thead>
+    <thead><tr><th>When</th><th>Who</th><th>What</th><th>Target</th><th>From</th></tr></thead>
     <tbody>
       {% for event in page %}
       <tr>
@@ -71,7 +71,7 @@
         <td class="au-where">{{ event.ip|default:"—" }}<small title="{{ event.user_agent }}">{{ event.user_agent|truncatechars:38 }}</small></td>
       </tr>
       {% empty %}
-      <tr><td colspan="5" class="text-center py-8 text-muted"><i class="bi bi-clock-history text-2xl block mb-2"></i>Nada neste período.</td></tr>
+      <tr><td colspan="5" class="text-center py-8 text-muted"><i class="bi bi-clock-history text-2xl block mb-2"></i>Nothing in this period.</td></tr>
       {% endfor %}
     </tbody>
   </table>
@@ -79,7 +79,7 @@
 
 {% if page.paginator.num_pages > 1 %}
 <div class="au-pages">
-  <span>Página {{ page.number }} de {{ page.paginator.num_pages }}</span>
+  <span>Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
   <span class="flex gap-2">
     {% if page.has_previous %}<a class="btn btn-secondary btn-sm" href="?{{ querystring }}&page={{ page.previous_page_number }}"><i class="bi bi-chevron-left"></i></a>{% endif %}
     {% if page.has_next %}<a class="btn btn-secondary btn-sm" href="?{{ querystring }}&page={{ page.next_page_number }}"><i class="bi bi-chevron-right"></i></a>{% endif %}

@@ -2,7 +2,7 @@
 
     {% comment %}
     Mercado: comprar de um vendedor (8), publicar oferta (9) e vender para um pedido
-    de compra (811). Mesmo padrao de selecao do transporte: cartoes de cidade com arte,
+    de compra (811). Mesmo padrao de selecao do transporte: cartoes de city com arte,
     recurso de luxo e estoque; recurso em pills com icone; resumo ao vivo no topo.
     {% endcomment %}
     {% if action_code == 8 or action_code == 9 or action_code == 811 %}
@@ -21,7 +21,7 @@
            dryRun: {% if action_code == 811 and form.dry_run.value %}true{% else %}false{% endif %},
            cityQuery: '',
            resourceKeys: ['wood', 'wine', 'marble', 'crystal', 'sulfur'],
-           resourceNames: ['Madeira', 'Vinho', 'Mármore', 'Cristal', 'Enxofre'],
+           resourceNames: ['Wood', 'Wine', 'Marble', 'Crystal', 'Sulfur'],
            selectedCity() { return this.cities.find(city => String(city.id) === String(this.selectedCityId)); },
            resourceKey() { return this.resourceKeys[Number(this.selectedResource)] || 'wood'; },
            resourceName() { return this.resourceNames[Number(this.selectedResource)] || ''; },
@@ -57,11 +57,11 @@
             </h3>
             <p class="mt-2 text-sm leading-relaxed text-muted">
               {% if action_code == 8 %}
-              Escolha a cidade que recebe a carga, confira a oferta e defina quanto comprar. Se a oferta estiver acima do preço máximo na hora, nada é comprado.
+              Escolha a city que recebe a carga, confira a oferta e defina quanto comprar. Se a oferta estiver acima do preço máximo na hora, nada é comprado.
               {% elif action_code == 811 %}
-              Escolha a cidade de onde a carga sai, confira o pedido e defina quanto vender. O ouro entra quando os barcos chegam; se o comprador estiver pagando menos que o mínimo, nada é enviado.
+              Escolha a city de onde a carga sai, confira o pedido e defina quanto vender. O ouro entra quando os barcos chegam; se o comprador estiver pagando menos que o mínimo, nada é enviado.
               {% else %}
-              Escolha a cidade com mercado, o recurso e a quantidade. A posição do mercado é resolvida automaticamente.
+              Escolha a city com mercado, o recurso e a quantidade. A position do mercado é resolvida automaticamente.
               {% endif %}
             </p>
           </div>
@@ -75,7 +75,7 @@
               </span>
               <div class="min-w-0">
                 <div class="text-sm font-semibold text-ink"
-                     x-text="selectedCity() ? `${fmt(amount)} de ${resourceName()} • ${selectedCity().name}` : 'Selecione uma cidade'"></div>
+                     x-text="selectedCity() ? `${fmt(amount)} de ${resourceName()} • ${selectedCity().name}` : 'Selecione uma city'"></div>
                 <div class="text-[11px] text-muted">
                   <span x-show="Number(price) > 0 && Number(amount) > 0">
                     {% if action_code == 8 %}Custo de até{% elif action_code == 811 %}Receita mínima de{% else %}Valor total de{% endif %}
@@ -94,7 +94,7 @@
       <div class="px-5 py-5 md:px-6">
         <div class="grid grid-cols-1 gap-4">
 
-          {# ── cidade ── #}
+          {# ── city ── #}
           <section class="rounded-[22px] border p-4"
                    style="border-color: rgba(79,134,185,0.25); background: linear-gradient(180deg, rgba(79,134,185,0.08), rgba(255,255,255,0.78));">
             <div class="mb-3 flex items-center justify-between gap-3">
@@ -104,7 +104,7 @@
                 </div>
                 <div class="mt-1 text-sm font-semibold text-ink">
                   {% if action_code == 8 %}Onde a carga comprada chega{% elif action_code == 811 %}De onde a carga sai{% else %}Onde a oferta fica publicada{% endif %}
-                  <span class="font-normal text-muted">&middot; só cidades com mercado</span>
+                  <span class="font-normal text-muted">&middot; só citys com mercado</span>
                 </div>
               </div>
               <div class="inline-flex h-10 w-10 items-center justify-center rounded-2xl"
@@ -113,7 +113,7 @@
               </div>
             </div>
             <label class="mb-3 block" x-show="cities.length > 8">
-              <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar cidades</span>
+              <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar citys</span>
               <input type="text" x-model="cityQuery" class="form-input" placeholder="Buscar por nome, luxo ou coordenada">
             </label>
             <div class="grid max-h-[18rem] grid-cols-2 gap-2 overflow-y-auto p-1 xl:grid-cols-4">
@@ -171,7 +171,7 @@
                 </button>
               </template>
             </div>
-            <p class="mt-2 text-xs text-muted" x-show="!cities.length">Nenhuma cidade desta conta tem mercado no snapshot.</p>
+            <p class="mt-2 text-xs text-muted" x-show="!cities.length">Nenhuma city desta conta tem mercado no snapshot.</p>
             {% if action_code == 8 %}
             {% for error in form.buyer_city_id.errors %}<p class="form-error mt-2"><i class="bi bi-exclamation-circle text-[10px]"></i> {{ error }}</p>{% endfor %}
             {% else %}
@@ -208,11 +208,11 @@
                 {% endif %}
               </label>
               <label class="block">
-                <span class="mb-1 block text-[11px] uppercase tracking-[0.12em] text-muted">ID da cidade <span style="color: var(--ik-bad);">*</span></span>
+                <span class="mb-1 block text-[11px] uppercase tracking-[0.12em] text-muted">ID da city <span style="color: var(--ik-bad);">*</span></span>
                 {% if action_code == 8 %}
-                <input type="text" name="{{ form.seller_city_id.html_name }}" value="{{ form.seller_city_id.value|default:'' }}" class="form-input" placeholder="ID da cidade do vendedor">
+                <input type="text" name="{{ form.seller_city_id.html_name }}" value="{{ form.seller_city_id.value|default:'' }}" class="form-input" placeholder="ID da city do vendedor">
                 {% else %}
-                <input type="text" name="{{ form.buyer_city_id.html_name }}" value="{{ form.buyer_city_id.value|default:'' }}" class="form-input" placeholder="ID da cidade de quem pede">
+                <input type="text" name="{{ form.buyer_city_id.html_name }}" value="{{ form.buyer_city_id.value|default:'' }}" class="form-input" placeholder="ID da city de quem pede">
                 {% endif %}
               </label>
             </div>
@@ -252,8 +252,8 @@
                   <div class="min-w-0 flex-1">
                     <div class="text-[11px] font-medium text-ink" x-text="resourceName()"></div>
                     <div class="text-[10px] text-muted">
-                      <span x-show="selectedCity() && stockOf(selectedCity()) !== null">Na cidade: <span x-text="fmt(stockOf(selectedCity()))"></span></span>
-                      <span x-show="!(selectedCity() && stockOf(selectedCity()) !== null)">Selecione a cidade</span>
+                      <span x-show="selectedCity() && stockOf(selectedCity()) !== null">Na city: <span x-text="fmt(stockOf(selectedCity()))"></span></span>
+                      <span x-show="!(selectedCity() && stockOf(selectedCity()) !== null)">Selecione a city</span>
                     </div>
                   </div>
                   <div class="w-28 sm:w-32">
@@ -262,8 +262,8 @@
                 </div>
                 <p class="form-help">
                   {% if action_code == 8 %}Se a oferta ou os barcos livres não derem para tudo, compra o que der.
-                  {% elif action_code == 811 %}Limitada ao que o comprador pede, ao estoque da cidade e aos barcos livres.
-                  {% else %}Quanto fica em oferta no mercado da cidade.{% endif %}
+                  {% elif action_code == 811 %}Limitada ao que o comprador pede, ao estoque da city e aos barcos livres.
+                  {% else %}Quanto fica em oferta no mercado da city.{% endif %}
                 </p>
                 {% for error in form.amount.errors %}<p class="form-error mt-1"><i class="bi bi-exclamation-circle text-[10px]"></i> {{ error }}</p>{% endfor %}
               </div>
@@ -327,7 +327,7 @@
                   <span class="text-xs font-medium" :class="dryRun ? 'text-[var(--ik-sea)] font-semibold' : 'text-muted'">Simulação</span>
                 </button>
               </div>
-              <p class="form-help" x-show="dryRun">Só confere o pedido, o preço, o estoque e os barcos e mostra no log o que seria enviado. Nada sai da cidade.</p>
+              <p class="form-help" x-show="dryRun">Só confere o pedido, o preço, o estoque e os barcos e mostra no log o que seria enviado. Nada sai da city.</p>
               <p class="form-help" x-show="!dryRun">Os barcos saem com a carga assim que o job rodar.</p>
             </div>
             {% endif %}

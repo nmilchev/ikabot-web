@@ -82,14 +82,14 @@
     </form>
     {% if can_approve %}
     <form method="post" action="{% url 'combat:simulator-action' %}"
-          @submit.prevent="$dispatch('confirm', {title: 'Aprovar ajuste', message: 'O simulador passa a usar este ajuste em toda recomendação de tropa. Dá para retirar depois.', style: 'primary', confirmLabel: 'Aprovar', onConfirm: () => $el.submit()})">
+          @submit.prevent="$dispatch('confirm', {title: 'Approve adjustment', message: 'The simulator will use this adjustment for all troop recommendations. You can remove it later.', style: 'primary', confirmLabel: 'Approve', onConfirm: () => $el.submit()})">
       {% csrf_token %}<input type="hidden" name="action" value="approve">
       <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-check-lg"></i> Aprovar</button>
     </form>
     {% elif missing %}
-    <span class="sim-note">Faltam {{ missing }} combate{{ missing|pluralize }} para poder aprovar (mínimo {{ min_checks }}).</span>
+    <span class="sim-note">{{ missing }} more battle{{ missing|pluralize }} required for approval (minimum {{ min_checks }}).</span>
     {% elif proposal.samples and not proposal.better %}
-    <span class="sim-note">Nenhum ajuste melhora o que o simulador já faz.</span>
+    <span class="sim-note">No adjustment improves what the simulator already does.</span>
     {% endif %}
     {% if approved.approved_at %}
     <form method="post" action="{% url 'combat:simulator-action' %}">{% csrf_token %}<input type="hidden" name="action" value="revoke">
@@ -102,7 +102,7 @@
 {# N-197: what keeps differing from the game, round by round, read from every report by itself #}
 <div class="sim-learn">
   <div class="sim-learn-head">
-    <b><i class="bi bi-arrow-left-right"></i> Diferenças do jogo, rodada a rodada</b>
+    <b><i class="bi bi-arrow-left-right"></i> Game differences, round by round</b>
     <span class="cbt-state">{{ divergences|length }}</span>
   </div>
   {% for row in divergences %}

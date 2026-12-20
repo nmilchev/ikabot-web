@@ -1,11 +1,11 @@
 {% extends base_template|default:'base.html' %}
-{% block title %}Situação do serviço{% endblock %}
+{% block title %}Service status{% endblock %}
 {% block content %}{% include 'service_status/_style.html' %}
 <div class="sup-shell">
-  <header class="sup-hero"><div><h1><i class="bi bi-activity" aria-hidden="true"></i> Situação do serviço</h1><p>Avisos de incidentes e manutenções publicados pela equipe do Hub.</p></div><div class="sup-actions">{% if can_manage %}<a class="btn btn-secondary" href="{% url 'service-status:manage' %}">Gerenciar avisos</a>{% endif %}<a class="btn btn-secondary" href="{% url 'support:list' %}">Suporte</a></div></header>
-  <h2 class="text-lg font-semibold mb-4">Em acompanhamento</h2>
-  {% for incident in active_incidents %}{% include 'service_status/_card.html' %}{% empty %}<section class="sup-card"><h2>Nenhum incidente ou manutenção em acompanhamento</h2><p class="sup-muted">Não há avisos ativos publicados pela equipe. Esta página não representa monitoramento automático de todos os componentes.</p></section>{% endfor %}
-  <h2 class="text-lg font-semibold mb-4">Histórico</h2>
-  {% for incident in history %}{% include 'service_status/_card.html' %}{% empty %}<p class="sup-muted">Nenhum aviso encerrado foi publicado.</p>{% endfor %}
+  <header class="sup-hero"><div><h1><i class="bi bi-activity" aria-hidden="true"></i> Service status</h1><p>Incident and maintenance notices published by the Hub team.</p></div><div class="sup-actions">{% if can_manage %}<a class="btn btn-secondary" href="{% url 'service-status:manage' %}">Manage notices</a>{% endif %}<a class="btn btn-secondary" href="{% url 'support:list' %}">Support</a></div></header>
+  <h2 class="text-lg font-semibold mb-4">Under monitoring</h2>
+  {% for incident in active_incidents %}{% include 'service_status/_card.html' %}{% empty %}<section class="sup-card"><h2>No incident or maintenance under monitoring</h2><p class="sup-muted">There are no active notices published by the team. This page does not represent automatic monitoring of every component.</p></section>{% endfor %}
+  <h2 class="text-lg font-semibold mb-4">History</h2>
+  {% for incident in history %}{% include 'service_status/_card.html' %}{% empty %}<p class="sup-muted">No closed notices have been published.</p>{% endfor %}
   {% include 'service_status/_pages.html' with page=history %}
 </div>{% endblock %}

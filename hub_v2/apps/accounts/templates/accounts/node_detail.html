@@ -4,43 +4,43 @@
 {% block title %}{{ node.name }}{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <a href="{% url 'accounts:node-list' %}" class="hover:text-ink">Nós</a>
+  <span class="mx-1">/</span> <a href="{% url 'accounts:node-list' %}" class="hover:text-ink">Nodes</a>
   <span class="mx-1">/</span> <span class="text-ink">{{ node.name }}</span>
 {% endblock %}
 
 {% block detail_title %}{{ node.name }}{% endblock %}
-{% block detail_subtitle %}{{ node.location|default:"Sem localização definida" }}{% endblock %}
+{% block detail_subtitle %}{{ node.location|default:"No location set" }}{% endblock %}
 
 {% block detail_actions %}
 <a href="{% url 'accounts:node-deploy' node.pk %}" class="btn btn-secondary btn-sm">
   <i class="bi bi-terminal"></i> Deploy
 </a>
 <a href="{% url 'accounts:node-edit' node.pk %}" class="btn btn-secondary btn-sm">
-  <i class="bi bi-pencil"></i> Editar
+  <i class="bi bi-pencil"></i> Edit
 </a>
 <button type="button"
         onclick="return openConfirm({
-          title: '{% if node.active %}Desativar{% else %}Ativar{% endif %} agent',
-          message: '{% if node.active %}Desativar{% else %}Ativar{% endif %} o agent {{ node.name|escapejs }}?',
+          title: '{% if node.active %}Disable{% else %}Enable{% endif %} agent',
+          message: '{% if node.active %}Disable{% else %}Enable{% endif %} agent {{ node.name|escapejs }}?',
           style: '{% if node.active %}danger{% else %}primary{% endif %}',
-          confirmLabel: '{% if node.active %}Desativar{% else %}Ativar{% endif %}',
+          confirmLabel: '{% if node.active %}Disable{% else %}Enable{% endif %}',
           onConfirm: () => htmx.ajax('POST', '{% url 'accounts:node-toggle' node.pk %}', {swap: 'none'})
         })"
         class="btn {% if node.active %}btn-secondary{% else %}btn-primary{% endif %} btn-sm">
   <i class="bi {% if node.active %}bi-pause-circle{% else %}bi-play-circle{% endif %}"></i>
-  {% if node.active %}Desativar{% else %}Ativar{% endif %}
+  {% if node.active %}Disable{% else %}Enable{% endif %}
 </button>
 <button type="button"
         onclick="return openConfirm({
-          title: 'Excluir nó',
-          message: 'Excluir o nó {{ node.name|escapejs }}? As contas vinculadas e jobs associados também serão removidos.',
+          title: 'Delete node',
+          message: 'Delete node {{ node.name|escapejs }}? Linked accounts and associated jobs will also be removed.',
           action: '{% url 'accounts:node-delete' node.pk %}',
           method: 'post',
           style: 'danger',
-          confirmLabel: 'Excluir'
+          confirmLabel: 'Delete'
         })"
         class="btn btn-danger btn-sm">
-  <i class="bi bi-trash"></i> Excluir
+  <i class="bi bi-trash"></i> Delete
 </button>
 {% endblock %}
 
@@ -50,13 +50,13 @@
   <div class="flex items-center gap-2 text-red-700">
     <i class="bi bi-exclamation-triangle-fill text-lg"></i>
     <div>
-      <p class="text-sm font-semibold">Conflito de IP detectado</p>
+    <p class="text-sm font-semibold">IP conflict detected</p>
       <p class="text-xs mt-0.5">
-        O IP <span class="font-mono font-bold ik-pv">{{ node.external_ip }}</span> é compartilhado com:
+        IP <span class="font-mono font-bold ik-pv">{{ node.external_ip }}</span> is shared with:
         {% for cn in ip_conflict_nodes %}
           <a href="{% url 'accounts:node-detail' cn.pk %}" class="font-semibold underline">{{ cn.name }}</a>{% if not forloop.last %},{% endif %}
         {% endfor %}
-        — risco de banimento por multiconta.
+        — multi-account ban risk.
       </p>
     </div>
   </div>
@@ -65,7 +65,7 @@
 
 <!-- Agent info -->
 <div class="card">
-  <h3 class="text-sm font-semibold text-ink mb-3">Informações do Agent</h3>
+  <h3 class="text-sm font-semibold text-ink mb-3">Agent information</h3>
   <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
     <div>
       <dt class="text-muted">Status</dt>
@@ -78,12 +78,12 @@
       </dd>
     </div>
     <div>
-      <dt class="text-muted">Versão</dt>
+      <dt class="text-muted">Version</dt>
       <dd class="mt-0.5">
         <span class="font-mono">{{ node.agent_version|default:"—" }}</span>
         <span class="badge {{ agent_version_state.badge_class }} ml-1">{{ agent_version_state.label }}</span>
         {% if expected_agent_version %}
-          <span class="block text-[11px] text-muted mt-1">Rollout esperado: v{{ expected_agent_version }}</span>
+          <span class="block text-[11px] text-muted mt-1">Expected rollout: v{{ expected_agent_version }}</span>
         {% endif %}
       </dd>
     </div>
@@ -96,7 +96,7 @@
       <dd class="mt-0.5 font-mono">{{ node.agent_host|default:"—" }}</dd>
     </div>
     <div>
-      <dt class="text-muted">IP Externo</dt>
+      <dt class="text-muted">External IP</dt>
       <dd class="mt-0.5 font-mono">
         <span class="ik-pv">{{ node.external_ip|default:"—" }}</span>
         {% if node.ip_source %}
@@ -108,8 +108,8 @@
       </dd>
     </div>
     <div>
-      <dt class="text-muted">Última atividade</dt>
-      <dd class="mt-0.5">{{ node.agent_last_seen_at|default:"Nunca" }}</dd>
+      <dt class="text-muted">Last activity</dt>
+      <dd class="mt-0.5">{{ node.agent_last_seen_at|default:"Never" }}</dd>
     </div>
   </dl>
 </div>
@@ -117,14 +117,14 @@
 {# ── Fila Celery/Redis ── #}
 <div class="card">
   <div class="mb-3 flex items-center justify-between">
-    <h3 class="text-sm font-semibold text-ink"><i class="bi bi-stack"></i> Fila do agent (Celery/Redis)</h3>
+    <h3 class="text-sm font-semibold text-ink"><i class="bi bi-stack"></i> Agent queue (Celery/Redis)</h3>
     {% if queue_stats %}
     <form method="post" action="{% url 'accounts:node-purge-queue' node.pk %}"
-          onsubmit="return confirm('Limpar a fila deste nó (imediatas + reservadas)? Depois reinicie o worker.');">
+          onsubmit="return confirm('Clear this node queue (ready + reserved)? Restart the worker afterward.');">
       {% csrf_token %}
       <button type="submit" class="btn btn-danger btn-sm"
               {% if not queue_stats.queue_len and not queue_stats.unacked %}disabled{% endif %}>
-        <i class="bi bi-trash3"></i> Limpar fila
+        <i class="bi bi-trash3"></i> Clear queue
       </button>
     </form>
     {% endif %}
@@ -132,20 +132,20 @@
   {% if queue_stats %}
   <dl class="grid grid-cols-2 gap-3 text-sm">
     <div>
-      <dt class="text-muted">Imediatas na fila</dt>
+      <dt class="text-muted">Ready in queue</dt>
       <dd class="mt-0.5 font-mono {% if queue_stats.queue_len %}text-[var(--ik-bad)] font-bold{% endif %}">{{ queue_stats.queue_len }}</dd>
     </div>
     <div>
-      <dt class="text-muted">Reservadas / ETA (unacked)</dt>
+      <dt class="text-muted">Reserved / ETA (unacked)</dt>
       <dd class="mt-0.5 font-mono {% if queue_stats.unacked %}text-[var(--ik-bad)] font-bold{% endif %}">{{ queue_stats.unacked }}</dd>
     </div>
   </dl>
   <p class="mt-3 text-[11px] text-muted">
-    <i class="bi bi-info-circle"></i> Tasks presas no broker (não somem ao apagar jobs no banco). Após limpar,
-    <b>reinicie o worker deste nó</b> para soltar o que ele já tem em memória.
+    <i class="bi bi-info-circle"></i> Tasks stuck in the broker do not disappear when jobs are deleted from the database. After clearing,
+    <b>restart this node's worker</b> to release tasks already held in memory.
   </p>
   {% else %}
-  <p class="text-sm text-muted">Não foi possível ler a fila (Redis indisponível).</p>
+  <p class="text-sm text-muted">Could not read the queue (Redis unavailable).</p>
   {% endif %}
 </div>
 
@@ -155,25 +155,25 @@
     <h3 class="text-sm font-semibold text-ink"><i class="bi bi-shield-check"></i> Proxy</h3>
     {% if proxy_profile %}
       {% if proxy_profile.last_test_status is True %}
-        <span class="badge badge-success">Verificado</span>
+        <span class="badge badge-success">Verified</span>
       {% elif proxy_profile.last_test_status is False %}
-        <span class="badge badge-danger">Falhou</span>
+        <span class="badge badge-danger">Failed</span>
       {% else %}
-        <span class="badge badge-warning">Não testado</span>
+        <span class="badge badge-warning">Not tested</span>
       {% endif %}
     {% else %}
-      <span class="badge badge-secondary">Sem proxy</span>
+      <span class="badge badge-secondary">No proxy</span>
     {% endif %}
   </div>
 
   {% if proxy_profile %}
   <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
     <div>
-      <dt class="text-muted">Endereço</dt>
+      <dt class="text-muted">Address</dt>
       <dd class="mt-0.5 font-mono ik-pv">{{ proxy_profile.address }}:{{ proxy_profile.port }}</dd>
     </div>
     <div>
-      <dt class="text-muted">País</dt>
+      <dt class="text-muted">Country</dt>
       <dd class="mt-0.5">
         {% if proxy_profile.country_code %}
           <span class="badge badge-info">{{ proxy_profile.country_code }}</span>
@@ -183,11 +183,11 @@
       </dd>
     </div>
     <div>
-      <dt class="text-muted">IP testado</dt>
+      <dt class="text-muted">Tested IP</dt>
       <dd class="mt-0.5 font-mono ik-pv">{{ proxy_profile.last_test_ip|default:"—" }}</dd>
     </div>
     <div>
-      <dt class="text-muted">Latência</dt>
+      <dt class="text-muted">Latency</dt>
       <dd class="mt-0.5">
         {% if proxy_profile.last_test_latency_ms %}
           {{ proxy_profile.last_test_latency_ms }}ms
@@ -198,7 +198,7 @@
     </div>
     {% if proxy_profile.last_test_at %}
     <div class="col-span-2">
-      <dt class="text-muted">Último teste</dt>
+      <dt class="text-muted">Last test</dt>
       <dd class="mt-0.5 text-xs text-muted">{{ proxy_profile.last_test_at|date:"d/m/Y H:i:s" }}</dd>
     </div>
     {% endif %}
@@ -210,20 +210,20 @@
               hx-post="{% url 'accounts:node-proxy-test' node.pk %}"
               hx-target="#proxy-test-result"
               hx-swap="innerHTML">
-        <i class="bi bi-lightning"></i> Testar Proxy
+        <i class="bi bi-lightning"></i> Test proxy
       </button>
       {% if user_is_staff %}
       <a href="{% url 'proxy:edit' proxy_profile.pk %}" class="btn btn-secondary btn-sm">
-        <i class="bi bi-pencil"></i> Editar Proxy
+        <i class="bi bi-pencil"></i> Edit proxy
       </a>
       {% endif %}
     </div>
     <div id="proxy-test-result"></div>
   </div>
   {% else %}
-  <p class="text-sm text-muted mb-3">Nenhum proxy atribuído. Sem proxy, o agent usará o IP direto do servidor — risco de banimento.</p>
+  <p class="text-sm text-muted mb-3">No proxy assigned. Without a proxy, the agent will use the server's direct IP — ban risk.</p>
   <a href="{% url 'accounts:node-edit' node.pk %}" class="btn btn-primary btn-sm">
-    <i class="bi bi-plus-lg"></i> Atribuir Proxy
+    <i class="bi bi-plus-lg"></i> Assign proxy
   </a>
   {% endif %}
 </div>
@@ -231,9 +231,9 @@
 <!-- Accounts linked to this node -->
 <div class="card">
   <div class="flex items-center justify-between mb-3">
-    <h3 class="text-sm font-semibold text-ink">Contas vinculadas ({{ accounts|length }})</h3>
+    <h3 class="text-sm font-semibold text-ink">Linked accounts ({{ accounts|length }})</h3>
     <a href="{% url 'accounts:account-create' %}?node={{ node.pk }}" class="btn btn-primary btn-sm">
-      <i class="bi bi-plus-lg"></i> Vincular
+      <i class="bi bi-plus-lg"></i> Link account
     </a>
   </div>
   {% if accounts %}
@@ -242,7 +242,7 @@
     <thead>
       <tr>
         <th>Label</th>
-        <th>Servidor</th>
+        <th>Server</th>
         <th>Status</th>
         <th></th>
       </tr>
@@ -258,9 +258,9 @@
         <td class="text-muted text-xs font-mono">{{ acc.server }}</td>
         <td>
           {% if acc.active %}
-            <span class="badge badge-success">Ativo</span>
+            <span class="badge badge-success">Active</span>
           {% else %}
-            <span class="badge badge-secondary">Inativo</span>
+            <span class="badge badge-secondary">Inactive</span>
           {% endif %}
         </td>
         <td class="text-right">
@@ -274,34 +274,34 @@
   </table>
   </div>
   {% else %}
-  <p class="text-sm text-muted text-center py-4">Nenhuma conta vinculada.</p>
+  <p class="text-sm text-muted text-center py-4">No linked accounts.</p>
   {% endif %}
 </div>
 {% endblock %}
 
 {% block detail_sidebar %}
 <div class="card">
-  <h3 class="text-sm font-semibold text-ink mb-3">Detalhes</h3>
+  <h3 class="text-sm font-semibold text-ink mb-3">Details</h3>
   <dl class="space-y-2 text-sm">
     <div>
       <dt class="text-muted">ID</dt>
       <dd class="font-mono text-xs mt-0.5">{{ node.pk }}</dd>
     </div>
     <div>
-      <dt class="text-muted">Criado em</dt>
+      <dt class="text-muted">Created</dt>
       <dd class="mt-0.5">{{ node.created_at }}</dd>
     </div>
     <div>
-      <dt class="text-muted">Atualizado em</dt>
+      <dt class="text-muted">Updated</dt>
       <dd class="mt-0.5">{{ node.updated_at }}</dd>
     </div>
     <div>
-      <dt class="text-muted">Ativo</dt>
+      <dt class="text-muted">Active</dt>
       <dd class="mt-0.5">
         {% if node.active %}
-          <span class="text-green-600">Sim</span>
+          <span class="text-green-600">Yes</span>
         {% else %}
-          <span class="text-red-600">Não</span>
+          <span class="text-red-600">No</span>
         {% endif %}
       </dd>
     </div>

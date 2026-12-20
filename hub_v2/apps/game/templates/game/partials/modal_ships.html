@@ -21,11 +21,11 @@
         <div class="gm-card-value gm-text-sea mt-1" x-text="fmt(kpi.ships)"></div>
       </div>
       <div class="gm-card rounded-lg p-3">
-        <div class="gm-card-label">Média por conta</div>
+        <div class="gm-card-label">Average per account</div>
         <div class="gm-card-value gm-text-title mt-1" x-text="fmt(shipInsights().avg)"></div>
       </div>
       <div class="gm-card rounded-lg p-3">
-        <div class="gm-card-label">Maior frota</div>
+        <div class="gm-card-label">Highest frota</div>
         <div class="text-sm font-bold mt-1 truncate gm-text-title" x-text="shipInsights().topName"></div>
         <div class="text-[11px] font-mono mt-1 gm-text-sea" x-text="fmt(shipInsights().topCount)"></div>
       </div>
@@ -38,7 +38,7 @@
     {# -- History chart -- #}
     <div class="gm-section rounded-lg p-3">
       <div class="flex items-center justify-between mb-2">
-        <h4 class="gm-section-title">Histórico de navios</h4>
+        <h4 class="gm-section-title">History de navios</h4>
         {% include "game/partials/kpi_history_period.html" %}
         <span class="gm-section-hint" x-text="historyState('ships').scopeLabel"></span>
       </div>
@@ -86,14 +86,14 @@
             </div>
           </template>
           <div x-show="!shipAccountRanking().length" class="gm-empty">
-            Nenhum dado disponível para o ranking atual.
+            No data available for the current ranking.
           </div>
         </div>
       </div>
 
       <div class="gm-section rounded-lg p-3">
         <div class="flex items-center justify-between mb-2">
-          <h4 class="gm-section-title">Composição</h4>
+          <h4 class="gm-section-title">Composition</h4>
           <span class="gm-section-hint">tipos de embarcação</span>
         </div>
         <div class="space-y-2">
@@ -110,7 +110,7 @@
             </div>
           </template>
           <div x-show="!shipComposition().length" class="gm-empty">
-            Nenhum dado de composição disponível.
+            No composition data available.
           </div>
         </div>
       </div>
@@ -128,7 +128,7 @@
             <tr>
               <th class="text-left">Cidade</th>
               <th class="text-right">Frota</th>
-              <th class="text-right">Recursos</th>
+              <th class="text-right">Resources</th>
               <th class="text-right">Logística</th>
             </tr>
           </thead>
@@ -144,7 +144,7 @@
           </tbody>
         </table>
         <div x-show="!strongestFleetCities().length" class="gm-empty mt-2">
-          Nenhuma cidade com frota encontrada.
+          No city with a fleet found.
         </div>
       </div>
     </div>

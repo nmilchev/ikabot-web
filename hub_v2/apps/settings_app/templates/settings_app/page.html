@@ -1,15 +1,15 @@
 {% extends base_template|default:"base.html" %}
 
-{% block title %}Configurações{% endblock %}
+{% block title %}Settings{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <span class="text-ink">Configurações</span>
+  <span class="mx-1">/</span> <span class="text-ink">Settings</span>
 {% endblock %}
 
 {% block content %}
 <div class="mb-6">
-  <h1 class="text-2xl font-bold text-ink">Configurações</h1>
-  <p class="text-sm text-muted mt-1">Integrações externas e segurança do sistema</p>
+  <h1 class="text-2xl font-bold text-ink">Settings</h1>
+  <p class="text-sm text-muted mt-1">External integrations and system security</p>
 </div>
 
 {% include "settings_app/partials/service.html" %}
@@ -18,7 +18,7 @@
   <div class="card-header !px-5 !py-3">
     <div class="flex items-center gap-2">
       <i class="bi bi-heart-pulse text-sea"></i>
-      <h3 class="text-sm font-semibold text-ink">Saúde do sistema</h3>
+      <h3 class="text-sm font-semibold text-ink">System health</h3>
       <span class="text-xs text-muted ml-2"><i class="bi bi-arrow-repeat"></i> testando…</span>
     </div>
   </div>
@@ -34,7 +34,7 @@
     </div>
   </div>
   <div class="p-5 flex flex-wrap items-center gap-3">
-    <p class="text-sm text-muted" style="flex: 1 1 260px; margin: 0">Apresenta o hub na própria tela, uma vez para cada usuário. Ao ligar, todos voltam a vê-lo na próxima página aberta.</p>
+    <p class="text-sm text-muted" style="flex: 1 1 260px; margin: 0">Shows the Hub tour once per user. When enabled, everyone sees it again on their next opened page.</p>
     <button type="button" class="btn btn-primary btn-sm" onclick="window.ikTour && window.ikTour.start()">
       <i class="bi bi-play-fill"></i> Ver agora
     </button>
@@ -53,7 +53,7 @@
   <div class="card-header !px-5 !py-3">
     <div class="flex items-center gap-2">
       <i class="bi bi-buildings text-sea"></i>
-      <h3 class="text-sm font-semibold text-ink">Tabela de edifícios</h3>
+      <h3 class="text-sm font-semibold text-ink">Building table</h3>
       <span class="ml-2 text-[11px] font-semibold" style="color: {% if building_tables_local %}#2d7a2d{% else %}var(--ik-muted){% endif %}">{% if building_tables_local %}Guardada no hub{% else %}ika-tools{% endif %}</span>
     </div>
   </div>
@@ -77,7 +77,7 @@
   <div class="card-header !px-5 !py-3">
     <div class="flex items-center gap-2">
       <i class="bi bi-archive text-sea"></i>
-      <h3 class="text-sm font-semibold text-ink">Arquivamento automático de Workflows</h3>
+      <h3 class="text-sm font-semibold text-ink">Automatic workflow archiving</h3>
     </div>
   </div>
   <div class="p-5">
@@ -89,7 +89,7 @@
     <form method="post" action="{% url 'settings_app:auto-archive-workflows' %}" class="ik-responsive-actions flex items-end gap-3">
       {% csrf_token %}
       <div>
-        <label class="block text-xs font-medium text-muted mb-1">Inatividade mínima (dias)</label>
+        <label class="block text-xs font-medium text-muted mb-1">Minimum inactivity (days)</label>
         <input type="number" name="days" min="1" max="365"
                value="{{ auto_archive_days }}"
                class="form-input w-28">
@@ -105,7 +105,7 @@
       <form method="post" action="{% url 'settings_app:save-max-runs' %}" class="ik-responsive-actions flex items-end gap-3">
         {% csrf_token %}
         <div>
-          <label class="block text-xs font-medium text-muted mb-1">Máximo de execuções por workflow</label>
+          <label class="block text-xs font-medium text-muted mb-1">Maximum executions per workflow</label>
           <input type="number" name="max_runs" min="10" max="10000"
                  value="{{ workflow_max_runs }}"
                  class="form-input w-28">
@@ -180,7 +180,7 @@
       {% if ikabotapi_url %}
         <span class="badge badge-success">Configurado</span>
       {% else %}
-        <span class="badge badge-secondary">Padrão</span>
+        <span class="badge badge-secondary">Default</span>
       {% endif %}
     </div>
 
@@ -227,7 +227,7 @@
   <div class="card-header !px-5 !py-3">
     <div class="flex items-center gap-2">
       <i class="bi bi-shield-lock text-sea"></i>
-      <h3 class="text-sm font-semibold text-ink">Segurança do Agent</h3>
+      <h3 class="text-sm font-semibold text-ink">Agent security</h3>
     </div>
   </div>
 
@@ -318,7 +318,7 @@
   <div class="card-header !px-5 !py-3">
     <div class="flex items-center gap-2">
       <i class="bi bi-hourglass-split text-sea"></i>
-      <h3 class="text-sm font-semibold text-ink">Política de Snapshot</h3>
+      <h3 class="text-sm font-semibold text-ink">Snapshot policy</h3>
     </div>
   </div>
 
@@ -389,7 +389,7 @@
   <div class="card-header !px-5 !py-3">
     <div class="flex items-center gap-2">
       <i class="bi bi-binoculars text-sea"></i>
-      <h3 class="text-sm font-semibold text-ink">Espionagem &amp; Inteligência</h3>
+      <h3 class="text-sm font-semibold text-ink">Espionage &amp; Intelligence</h3>
     </div>
   </div>
   <div class="p-5">
@@ -419,7 +419,7 @@
   <div class="card-header !px-5 !py-3">
     <div class="flex items-center gap-2">
       <i class="bi bi-gear text-muted"></i>
-      <h3 class="text-sm font-semibold text-ink">Outras Configurações</h3>
+      <h3 class="text-sm font-semibold text-ink">Other Settings</h3>
     </div>
     <span class="text-xs text-muted">{{ generic_settings|length }} entr{{ generic_settings|length|pluralize:"ada,adas" }}</span>
   </div>
@@ -431,7 +431,7 @@
           <th>Chave</th>
           <th>Valor</th>
           <th>Atualizado</th>
-          <th class="text-right">Ações</th>
+          <th class="text-right">Actions</th>
         </tr>
       </thead>
       <tbody>

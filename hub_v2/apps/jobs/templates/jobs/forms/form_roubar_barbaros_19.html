@@ -23,8 +23,8 @@
            reserveCity: '',
            reserve: {},
            modes: [
-             {v: 'schematic', icon: 'bi-diagram-3', t: 'Pelo nível da vila', d: 'O necessário para cada nível: o dobro dos bárbaros até o 9, a tabela do nível depois.'},
-             {v: 'available', icon: 'bi-collection', t: 'Todas da cidade', d: 'Manda todas as tropas de combate que estiverem na cidade.'},
+             {v: 'schematic', icon: 'bi-diagram-3', t: 'Pelo level da vila', d: 'O necessário para cada level: o dobro dos bárbaros até o 9, a tabela do level depois.'},
+             {v: 'available', icon: 'bi-collection', t: 'All da city', d: 'Manda todas as tropas de combate que estiverem na city.'},
              {v: 'custom', icon: 'bi-sliders', t: 'Escolher as tropas', d: 'Quantidade de cada unidade, igual em todas as ilhas.'},
            ],
            init() {
@@ -92,15 +92,15 @@
           <div>
             <label class="form-label text-[11px] mb-1 block">Onde o exército está</label>
             <select x-model="army" class="form-select !py-1.5 !text-xs w-full">
-              <option value="">cada ilha com as tropas da sua cidade</option>
+              <option value="">cada ilha com as tropas da sua city</option>
               <template x-for="c in ui.cities" :key="'army' + c.id">
                 <option :value="c.id" :selected="army === c.id" x-text="c.name + (c.total ? ' · ' + fmt(c.total) + ' tropas' : '')"></option>
               </template>
             </select>
-            <span class="text-[10px] text-muted" x-text="army ? 'cada vila é atacada da cidade da sua ilha; o que faltar sai daqui (o que o simulador pede +15%)' : 'cada vila é atacada com as tropas de uma cidade da própria ilha'"></span>
+            <span class="text-[10px] text-muted" x-text="army ? 'cada vila é atacada da city da sua ilha; o que faltar sai daqui (o que o simulador pede +15%)' : 'cada vila é atacada com as tropas de uma city da própria ilha'"></span>
           </div>
           <div>
-            <label class="form-label text-[11px] mb-1 block">Todas as ilhas da conta</label>
+            <label class="form-label text-[11px] mb-1 block">All as ilhas da conta</label>
             <button type="button" role="switch" :aria-checked="allIslands" @click="allIslands = !allIslands" class="flex items-center gap-2 select-none text-xs text-muted">
               <span class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out"
                     :class="allIslands ? 'bg-[var(--ik-sea)]' : 'bg-gray-300'">
@@ -144,7 +144,7 @@
       <div class="card !p-4" x-show="!allIslands">
         <label class="form-label text-xs mb-2 block"><i class="bi bi-geo-alt-fill text-sea mr-1"></i>Ilhas <span class="text-[var(--ik-bad)]">*</span></label>
         <template x-if="!ui.islands.length">
-          <div class="text-xs text-muted">Sem cidades na última leitura desta conta.</div>
+          <div class="text-xs text-muted">Sem citys na última leitura desta conta.</div>
         </template>
         <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-2">
           <template x-for="i in ui.islands" :key="i.id">
@@ -189,9 +189,9 @@
         </div>
       </div>
 
-      {# ── Tropas ── #}
+      {# ── Troops ── #}
       <div class="card !p-4">
-        <label class="form-label text-xs mb-2 block"><i class="bi bi-people-fill text-sea mr-1"></i>Tropas do ataque</label>
+        <label class="form-label text-xs mb-2 block"><i class="bi bi-people-fill text-sea mr-1"></i>Troops do ataque</label>
         <div class="space-y-1.5">
           <template x-for="opt in modes" :key="opt.v">
             <label class="flex items-center gap-3 rounded-lg border px-3 py-2 cursor-pointer transition-all"
@@ -230,7 +230,7 @@
         <label class="form-label text-xs mb-2 block"><i class="bi bi-sliders text-sea mr-1"></i>Regras</label>
         <div class="grid gap-3 md:grid-cols-4">
           <div>
-            <label class="form-label text-[11px] mb-1 block">Nível da vila</label>
+            <label class="form-label text-[11px] mb-1 block">Level da vila</label>
             <div class="flex items-center gap-1.5">
               <input type="number" min="1" max="50" x-model.number="minLevel" class="form-input !py-1.5 !text-xs w-full">
               <span class="text-xs text-muted">a</span>
@@ -250,7 +250,7 @@
             </select>
           </div>
           <div>
-            <label class="form-label text-[11px] mb-1 block">Recolher o que sobrar</label>
+            <label class="form-label text-[11px] mb-1 block">Recolher o que sbuildingr</label>
             <button type="button" role="switch" :aria-checked="loot" @click="loot = !loot" class="flex items-center gap-2 select-none text-xs text-muted">
               <span class="relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out"
                     :class="loot ? 'bg-[var(--ik-sea)]' : 'bg-gray-300'">
@@ -263,7 +263,7 @@
         </div>
         <div class="grid gap-3 md:grid-cols-3 mt-3">
           <div>
-            <label class="form-label text-[11px] mb-1 block">Nível do farm</label>
+            <label class="form-label text-[11px] mb-1 block">Level do farm</label>
             <input type="number" min="0" max="50" x-model.number="targetLevel" :disabled="targetAuto" class="form-input !py-1.5 !text-xs w-full">
             <span class="text-[10px] text-muted" x-text="targetAuto ? 'escolhido pelo lucro/h' : (targetLevel ? 'acima dele espera a vila cair' : 'sobe até o máximo')"></span>
           </div>
@@ -292,7 +292,7 @@
         </div>
         <div class="mt-3 rounded-lg border px-3 py-2 text-[11px]" x-show="maxLevel >= 10"
              style="border-color: rgba(187,81,67,0.35); background: rgba(187,81,67,0.06); color: var(--ik-bad);">
-          <i class="bi bi-exclamation-triangle-fill"></i> Do nível 10 em diante os bárbaros podem se vingar: atacar a cidade ou ocupar a mina.
+          <i class="bi bi-exclamation-triangle-fill"></i> Do level 10 em diante os bárbaros podem se vingar: atacar a city ou ocupar a mina.
         </div>
       </div>
     </div>

@@ -3,7 +3,7 @@
 <div id="mk-offers" {% if pending_scans %}hx-get="{{ base }}{{ current_url }}" hx-trigger="every 10s" hx-select="#mk-offers" hx-target="#mk-offers" hx-swap="outerHTML" hx-push-url="false"{% endif %}>
   <div class="mk-bar-row">
     <div class="mk-seg">
-      <a href="{{ base }}{{ all_resources_url }}" class="{% if selected_resource is None %}on{% endif %}">Todos</a>
+      <a href="{{ base }}{{ all_resources_url }}" class="{% if selected_resource is None %}on{% endif %}">All</a>
       {% for item in summary %}
       <a href="{{ base }}{{ item.url }}" class="{% if item.active %}on{% endif %}" title="{{ item.external_count }} oferta(s) de fora">
         <img src="{% static resource_icons|get_item:item.idx %}" alt="">{{ item.label }}
@@ -12,30 +12,30 @@
     </div>
     <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
       <div class="mk-seg">
-        {% for f in kind_filters %}<a href="{{ base }}{{ f.url }}" class="{% if f.active %}on{% endif %}">{% if forloop.first %}À venda{% else %}Pedidos de compra{% endif %}</a>{% endfor %}
+        {% for f in kind_filters %}<a href="{{ base }}{{ f.url }}" class="{% if f.active %}on{% endif %}">{% if forloop.first %}For sale{% else %}Buy requests{% endif %}</a>{% endfor %}
       </div>
-      <a href="{{ base }}{{ hide_internal_url }}" class="mk-sw {% if hide_internal %}on{% endif %}" style="text-decoration:none"><span class="k"></span>só de fora</a>
+      <a href="{{ base }}{{ hide_internal_url }}" class="mk-sw {% if hide_internal %}on{% endif %}" style="text-decoration:none"><span class="k"></span>external only</a>
       <select class="mk-sel" onchange="location.href='{{ base }}'+this.value">
-        {% for f in account_filters %}<option value="{{ f.url }}" {% if f.active %}selected{% endif %}>{% if forloop.first %}Visto por: todas{% else %}{{ f.label }}{% endif %}</option>{% endfor %}
+        {% for f in account_filters %}<option value="{{ f.url }}" {% if f.active %}selected{% endif %}>{% if forloop.first %}Seen by: all{% else %}{{ f.label }}{% endif %}</option>{% endfor %}
       </select>
     </div>
   </div>
 
   {% if pending_scans %}
   <div class="mk-panel" style="padding:10px 14px;margin-bottom:12px;font-size:13px;display:flex;gap:8px;align-items:center;">
-    <span class="spinner-border" style="width:14px;height:14px"></span><b class="num">{{ pending_scans }}</b> leitura(s) em andamento
+    <span class="spinner-border" style="width:14px;height:14px"></span><b class="num">{{ pending_scans }}</b> scan(s) in progress
   </div>
   {% endif %}
 
   <div class="mk-tbl">
     <table>
-      <thead><tr><th>Recurso</th><th>Cidade</th><th>Jogador</th><th class="r" style="width:220px">Quantidade</th><th class="r">Preço</th><th>{% if selected_kind == "sell" %}Comprar com{% else %}Vender com{% endif %}</th><th>Visto</th></tr></thead>
+      <thead><tr><th>Resource</th><th>City</th><th>Player</th><th class="r" style="width:220px">Quantity</th><th class="r">Price</th><th>{% if selected_kind == "sell" %}Buy with{% else %}Sell with{% endif %}</th><th>Seen</th></tr></thead>
       <tbody>
         {% for offer in offers_page %}
         <tr class="{% if offer.is_internal %}off{% endif %}">
           <td style="white-space:nowrap"><img class="ri" src="{% static resource_icons|get_item:offer.resource_idx %}" alt="">{{ offer.get_resource_idx_display }}</td>
           <td><b>{{ offer.city_name }}</b></td>
-          <td>{{ offer.player_name }}{% if offer.is_internal %} <span class="mk-tag mute">minha conta</span>{% endif %}</td>
+          <td>{{ offer.player_name }}{% if offer.is_internal %} <span class="mk-tag mute">my account</span>{% endif %}</td>
           <td class="r mk-depth"><i style="width:{{ offer.depth }}%"></i><span class="num">{{ offer.amount|intcomma }}</span></td>
           <td class="r num"><b>{{ offer.unit_price }}</b></td>
           <td>
@@ -53,7 +53,7 @@
               <button type="button" x-ref="go" class="btn btn-primary btn-sm" style="flex-shrink:0"
                       hx-get="{{ d.url }}" hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false"
                       onclick="this.dispatchEvent(new CustomEvent('open-modal-jobcreate', {bubbles: true}));">
-                {% if selected_kind == "sell" %}Comprar{% else %}Vender{% endif %}</button>
+                {% if selected_kind == "sell" %}Buy{% else %}Sell{% endif %}</button>
               {% if offer.trades|length > 1 %}
               <div class="mk-tp-list" x-show="open" x-cloak @click.outside="if (!$refs.b.contains($event.target)) open = false" :style="`left:${x}px; top:${y}px`">
                 {% for group in offer.trade_groups %}
@@ -75,7 +75,7 @@
           <td style="white-space:nowrap" title="{{ offer.seen_at|date:'d/m/Y H:i' }}"><span class="mk-sub">{{ offer.seen_at|timesince }}</span></td>
         </tr>
         {% empty %}
-        <tr><td colspan="7" class="mk-empty"><img src="{% static 'game/buildings/tradingpost.png' %}" alt="" style="width:46px;display:block;margin:0 auto 6px;opacity:.7">Nenhuma oferta. Use <b>Ler ofertas</b>.</td></tr>
+        <tr><td colspan="7" class="mk-empty"><img src="{% static 'game/buildings/tradingpost.png' %}" alt="" style="width:46px;display:block;margin:0 auto 6px">No offers. Use <b>Read offers</b>.</td></tr>
         {% endfor %}
       </tbody>
     </table>

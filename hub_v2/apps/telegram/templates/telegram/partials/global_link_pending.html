@@ -6,10 +6,10 @@
     {# Lado esquerdo: codigo #}
     <div class="flex-1">
       <p class="text-xs text-muted mb-2">
-        Envie o comando abaixo para o bot no Telegram:
+        Send the command below to the bot in Telegram:
       </p>
       <div class="p-3 bg-white border border-line rounded-lg text-center">
-        <p class="text-[10px] text-muted uppercase tracking-wide mb-1">Seu código</p>
+        <p class="text-[10px] text-muted uppercase tracking-wide mb-1">Your code</p>
         <p class="font-mono text-2xl font-bold text-ink tracking-widest select-all">
           {{ bot_config.link_code }}
         </p>
@@ -21,9 +21,9 @@
 
     {# Lado direito: instrucoes #}
     <div class="flex-1 text-xs text-muted space-y-2 pt-6">
-      <p><span class="font-semibold text-ink">1.</span> Abra o Telegram e busque o bot</p>
-      <p><span class="font-semibold text-ink">2.</span> Envie o comando <code class="text-ink">/start</code> com o código</p>
-      <p><span class="font-semibold text-ink">3.</span> Aguarde a confirmação aparecer aqui</p>
+      <p><span class="font-semibold text-ink">1.</span> Open Telegram and find the bot</p>
+      <p><span class="font-semibold text-ink">2.</span> Send the <code class="text-ink">/start</code> command with the code</p>
+      <p><span class="font-semibold text-ink">3.</span> Wait for the confirmation to appear here</p>
     </div>
   </div>
 
@@ -36,7 +36,7 @@
          hx-push-url="false"
          class="flex items-center gap-2 text-xs text-amber-600">
       <span class="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-      Aguardando vinculação...
+      Waiting for the link...
     </div>
 
     <button hx-get="{% url 'telegram:global-link-status' %}"
@@ -44,7 +44,7 @@
             hx-swap="innerHTML"
             hx-push-url="false"
             class="text-xs text-muted hover:text-red-600 transition-colors">
-      <i class="bi bi-x-lg"></i> Cancelar
+      <i class="bi bi-x-lg"></i> Cancel
     </button>
   </div>
 </div>

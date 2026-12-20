@@ -1,11 +1,11 @@
 {% load static %}
-<aside class="sidebar" id="main-sidebar" aria-label="Menu principal">
+<aside class="sidebar" id="main-sidebar" aria-label="{{ UI.common.open_menu }}">
 
   {# Toggle button #}
   <button type="button" onclick="toggleSidebar()"
           id="sidebar-toggle-btn"
           class="sidebar-toggle-btn"
-          title="Recolher menu" aria-label="Recolher menu" aria-controls="main-sidebar" aria-expanded="true">
+          title="{{ UI.common.collapse_menu }}" aria-label="{{ UI.common.collapse_menu }}" aria-controls="main-sidebar" aria-expanded="true">
     <i class="bi bi-chevron-left sidebar-toggle-icon" aria-hidden="true"></i>
   </button>
 
@@ -54,11 +54,11 @@
   {# User #}
   <div class="w-full p-4 sidebar-user">
     <div class="flex items-center gap-3">
-      {% if personal_profile.has_avatar %}<img src="{% url 'account-avatar' %}?v={{ personal_profile.avatar_version }}" alt="Sua foto" width="32" height="32" style="width:32px;height:32px;border-radius:50%;object-fit:cover;flex-shrink:0">{% else %}<i class="bi bi-person-circle text-xl flex-shrink-0" style="color: #8a7e66;"></i>{% endif %}
+      {% if personal_profile.has_avatar %}<img src="{% url 'account-avatar' %}?v={{ personal_profile.avatar_version }}" alt="{{ UI.common.profile_photo }}" width="32" height="32" style="width:32px;height:32px;border-radius:50%;object-fit:cover;flex-shrink:0">{% else %}<i class="bi bi-person-circle text-xl flex-shrink-0" style="color: #8a7e66;"></i>{% endif %}
       <div class="flex-1 min-w-0 sidebar-collapsible">
-        <a href="/conta/" title="Minha conta" style="text-decoration: none;">
+        <a href="/conta/" title="{{ UI.common.my_account }}" style="text-decoration: none;">
           <p class="text-sm font-medium truncate ik-pv" style="color: #c4b99a;">{{ personal_display_name }}</p>
-          <p class="text-xs" style="color: #8a7e66;">Minha conta <i class="bi bi-gear"></i></p>
+          <p class="text-xs" style="color: #8a7e66;">{{ UI.common.my_account }} <i class="bi bi-gear"></i></p>
         </a>
       </div>
       <form method="post" action="{% url 'logout' %}" class="sidebar-collapsible">
@@ -66,7 +66,7 @@
         <button type="submit"
                 style="background: none; border: none; padding: 0; cursor: pointer; color: #8a7e66;"
                 class="hover:text-white transition-colors"
-                title="Sair">
+                title="{{ UI.common.logout }}">
           <i class="bi bi-box-arrow-right"></i>
         </button>
       </form>

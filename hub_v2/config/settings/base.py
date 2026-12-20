@@ -148,6 +148,7 @@ TEMPLATES = [
                 "django.contrib.messages.context_processors.messages",
                 "django.template.context_processors.i18n",
                 "core.context_processors.nav_context",
+                "core.context_processors.ui_context",
                 "core.context_processors.hub_version",
                 "core.context_processors.timezone_context",
                 "core.context_processors.htmx_context",
@@ -250,15 +251,15 @@ SPECTACULAR_SETTINGS = {
 
 # --- i18n ---
 
-LANGUAGE_CODE = "pt-br"
+LANGUAGE_CODE = os.environ.get("APP_LANGUAGE", "en")
 TIME_ZONE = os.environ.get("APP_TIMEZONE", "Europe/Berlin")
 USE_I18N = True
 USE_L10N = True
 USE_TZ = True
 
 LANGUAGES = [
-    ("pt-br", "Português (Brasil)"),
     ("en", "English"),
+    ("pt-br", "Português (Brasil)"),
 ]
 
 LOCALE_PATHS = [

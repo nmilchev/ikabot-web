@@ -4,10 +4,15 @@ Forms for Node and Account CRUD.
 
 from django import forms
 from django.db import models
+from django.utils.translation import get_language
 
 from core.encryption import encrypt, decrypt
 from apps.proxy.models import ProxyProfile
 from .models import Account, DockerHost, Node
+
+
+def _english_ui() -> bool:
+    return (get_language() or "pt").lower().startswith("en")
 
 
 class DockerHostForm(forms.ModelForm):
@@ -35,6 +40,14 @@ class _NodeFormBase(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        if _english_ui():
+            self.fields["docker_host"].label = "Docker host"
+            self.fields["name"].label = "Name"
+            self.fields["description"].label = "Description"
+            self.fields["location"].label = "Location"
+            self.fields["external_ip"].label = "Expected agent IP"
+            self.fields["proxy_profile"].label = "Proxy"
+            self.fields["proxy_profile"].empty_label = "— No proxy —"
         if self.instance and self.instance.pk:
             # Pre-select the currently assigned proxy
             try:
@@ -123,10 +136,16 @@ def normalize_gf_token(raw: str) -> str:
     if GF_TOKEN_COOKIE in text:
         text = text.split(GF_TOKEN_COOKIE, 1)[1].split(";", 1)[0]
     elif ";" in text or "=" in text:
-        raise forms.ValidationError("Não achei o gf-token-production no que foi colado. Use o botão Copiar comando.")
+        raise forms.ValidationError(
+            "I could not find gf-token-production in the pasted text. Use Copy command."
+            if _english_ui() else "Não achei o gf-token-production no que foi colado. Use o botão Copiar comando."
+        )
     text = text.strip().strip("'\"`").strip()
     if len(text) < 16 or any(ch.isspace() for ch in text):
-        raise forms.ValidationError("Esse texto não parece um token do lobby. Use o botão Copiar comando.")
+        raise forms.ValidationError(
+            "This does not look like a lobby token. Use Copy command."
+            if _english_ui() else "Esse texto não parece um token do lobby. Use o botão Copiar comando."
+        )
     return text
 
 class AccountCreateForm(forms.ModelForm):
@@ -159,14 +178,24 @@ class AccountCreateForm(forms.ModelForm):
             models.Q(accounts__isnull=False) | models.Q(docker_host__isnull=False)
         ).values_list("pk", flat=True)
         self.fields["node"].queryset = Node.objects.filter(active=True).exclude(pk__in=list(busy)).order_by("name")
-        self.fields["node"].empty_label = "Escolha o nó"
-        self.fields["node"].error_messages["required"] = "Escolha o nó que vai jogar por esta conta."
-        self.fields["password"].label = "Senha do GameForge"
+        self.fields["node"].empty_label = "Choose a node" if _english_ui() else "Escolha o nó"
+        self.fields["node"].error_messages["required"] = (
+            "Choose the node that will run this account."
+            if _english_ui() else "Escolha o nó que vai jogar por esta conta."
+        )
+        self.fields["password"].label = "GameForge password" if _english_ui() else "Senha do GameForge"
         self.fields["password"].help_text = ""
-        self.fields["gf_token"].label = "Token do lobby"
+        self.fields["gf_token"].label = "Lobby token" if _english_ui() else "Token do lobby"
         self.fields["gf_token"].help_text = ""
-        self.fields["gf_token"].widget.attrs["placeholder"] = "cole aqui o gf-token-production"
-        self.fields["label"].widget.attrs["placeholder"] = "ex.: Principal"
+        self.fields["gf_token"].widget.attrs["placeholder"] = (
+            "paste the gf-token-production cookie here" if _english_ui() else "cole aqui o gf-token-production"
+        )
+        self.fields["label"].widget.attrs["placeholder"] = "e.g. Main account" if _english_ui() else "ex.: Principal"
+        if _english_ui():
+            self.fields["node"].label = "Node"
+            self.fields["label"].label = "Label"
+            self.fields["email"].label = "GameForge email"
+            self.fields["notes"].label = "Notes"
 
     def clean_gf_token(self):
         return normalize_gf_token(self.cleaned_data.get("gf_token", ""))
@@ -208,9 +237,21 @@ class AccountEditForm(forms.ModelForm):
         super().__init__(*args, **kwargs)
         self.fields['node'].queryset = Node.objects.filter(active=True).filter(
             models.Q(platform_managed=False) | models.Q(pk=self.instance.node_id))
+        if _english_ui():
+            self.fields["node"].label = "Node"
+            self.fields["label"].label = "Label"
+            self.fields["email"].label = "GameForge email"
+            self.fields["password"].label = "New GameForge password"
+            self.fields["password"].help_text = "Leave blank to keep the current password."
+            self.fields["gf_token"].label = "Lobby token"
+            self.fields["gf_token"].help_text = "Leave blank to keep the current token."
+            self.fields["notes"].label = "Notes"
         if self.instance.platform_agent:
             self.fields['node'].disabled = True
-            self.fields['node'].help_text = 'Desative o agente da plataforma antes de trocar o no.'
+            self.fields['node'].help_text = (
+                'Disable the platform agent before changing the node.'
+                if _english_ui() else 'Desative o agente da plataforma antes de trocar o no.'
+            )
 
     def clean_gf_token(self):
         return normalize_gf_token(self.cleaned_data.get("gf_token", ""))

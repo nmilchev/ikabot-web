@@ -1,11 +1,11 @@
 {% extends base_template|default:"base.html" %}
 {% load static humanize hub_tags %}
 
-{% block title %}{{ city.name }} — Inteligência{% endblock %}
+{% block title %}{{ city.name }} — Intelligence{% endblock %}
 
 {% block breadcrumb_items %}
   <span class="mx-1">/</span>
-  <a href="{% url 'worldintel:players' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}" class="text-ink">Inteligência</a>
+  <a href="{% url 'worldintel:players' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}" class="text-ink">Intelligence</a>
   <span class="mx-1">/</span>
   <a href="{{ player_url }}" class="text-muted">{{ city.owner_name }}</a>
   <span class="mx-1">/</span>
@@ -29,7 +29,7 @@
        @keydown.escape.window="reportModal = null">
     <div class="bg-white rounded-xl shadow-2xl w-full max-w-2xl max-h-[80vh] flex flex-col" @click.stop>
       <div class="flex items-center justify-between px-4 py-3" style="border-bottom:1px solid var(--ik-line)">
-        <span class="font-semibold text-ink text-sm">Relatório de espionagem</span>
+        <span class="font-semibold text-ink text-sm">Espionage report</span>
         <button @click="reportModal = null" class="text-muted hover:text-ink transition-colors">
           <i class="bi bi-x-lg text-lg"></i>
         </button>
@@ -49,7 +49,7 @@
           {% if city.in_fight %}
             <span class="badge badge-danger">⚔️ Em batalha</span>
           {% elif city.state == "vacation" %}
-            <span class="badge badge-warning">🌴 Férias</span>
+            <span class="badge badge-warning">🌴 Vacation</span>
           {% elif city.state == "inactive_banned" %}
             <span class="badge badge-danger">🚫 Banido</span>
           {% elif city.state == "inactive" %}
@@ -59,7 +59,7 @@
         <p class="text-xs text-muted">
           Dono: <a href="{{ player_url }}" class="text-sea hover:underline">{{ city.owner_name }}</a>
           {% if city.ally_tag %} [{{ city.ally_tag }}]{% endif %}
-          · Nível {{ city.level }}
+          · Level {{ city.level }}
           · Ilha: {{ city.island.name|default:"—" }}
           · Recurso: {{ city.island.resource_name|default:"—" }}{% if city.island.resource_level %} Lv{{ city.island.resource_level }}{% endif %}
           · ID: {{ city.game_city_id }}
@@ -98,7 +98,7 @@
   {# ── Intel por missão ── #}
   {% if latest_by_mission %}
   <div class="card">
-    <h2 class="text-sm font-semibold text-ink mb-3">Intel por missão</h2>
+    <h2 class="text-sm font-semibold text-ink mb-3">Intel by mission</h2>
     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
 
       {% for mid, report in latest_by_mission.items %}
@@ -129,12 +129,12 @@
             {% else %}
               <i class="bi bi-binoculars text-sea text-sm flex-shrink-0"></i>
             {% endif %}
-            <span class="text-xs font-semibold text-ink truncate">{{ report.mission_name|default:report.subject|default:"Missão" }}</span>
+            <span class="text-xs font-semibold text-ink truncate">{{ report.mission_name|default:report.subject|default:"Mission" }}</span>
             <span class="text-[10px] text-muted font-mono flex-shrink-0">M{{ mid }}</span>
           </div>
           <div class="flex items-center gap-1.5 flex-shrink-0 ml-2">
             {% if report.is_valid %}
-              <span class="badge badge-success text-[10px]">✓ Válido</span>
+              <span class="badge badge-success text-[10px]">✓ Valid</span>
             {% elif report.expires_at %}
               <span class="badge badge-warning text-[10px]">⚠ Expirado</span>
             {% else %}
@@ -245,7 +245,7 @@
             {% if report.report_text %}
               <p class="text-xs text-muted leading-relaxed">{{ report.report_text|truncatechars:200 }}</p>
             {% else %}
-              <p class="text-xs text-muted italic">Sem dados detalhados disponíveis.</p>
+              <p class="text-xs text-muted italic">No detailed data available.</p>
             {% endif %}
           {% endif %}
 
@@ -261,7 +261,7 @@
               {{ report.result_status|default:"—"|truncatechars:35 }}
             </span>
             {% if report.agents_lost %}
-              <span class="text-[10px] text-red-500" title="Espiões perdidos">⚠ -{{ report.agents_lost }}</span>
+              <span class="text-[10px] text-red-500" title="Spies lost">⚠ -{{ report.agents_lost }}</span>
             {% endif %}
           </div>
         </div>
@@ -278,7 +278,7 @@
   {# ── Histórico completo de relatórios ── #}
   <div class="card !p-0 overflow-hidden">
     <div class="px-4 py-3 flex items-center justify-between" style="border-bottom:1px solid var(--ik-line);">
-      <h2 class="text-sm font-semibold text-ink">Histórico de relatórios</h2>
+      <h2 class="text-sm font-semibold text-ink">Report history</h2>
       <span class="text-xs text-muted">{{ spy_reports|length }} registros</span>
     </div>
 
@@ -288,7 +288,7 @@
         <thead>
           <tr style="border-bottom:2px solid var(--ik-line); background:var(--ik-sand);">
             <th class="py-2 px-3 text-left text-muted font-semibold">Data</th>
-            <th class="py-2 px-3 text-left text-muted font-semibold">Missão</th>
+            <th class="py-2 px-3 text-left text-muted font-semibold">Mission</th>
             <th class="py-2 px-3 text-left text-muted font-semibold">Conta</th>
             <th class="py-2 px-3 text-center text-muted font-semibold">Resultado</th>
             <th class="py-2 px-3 text-center text-muted font-semibold">Agentes</th>
@@ -318,7 +318,7 @@
             </td>
             <td class="py-2 px-3 text-center">
               {% if report.is_valid %}
-                <span class="badge badge-success text-[10px]">✓ Válido</span>
+                <span class="badge badge-success text-[10px]">✓ Valid</span>
               {% elif report.expires_at %}
                 <span class="badge badge-secondary text-[10px]">Expirado</span>
               {% else %}
@@ -330,8 +330,8 @@
               <div>
                 <a href="{% url 'jobs:job-detail' report.action_job_id %}"
                    class="text-sea hover:underline font-mono text-[10px]"
-                   title="Ver job que executou a missão">
-                  ação {{ report.action_job_id|stringformat:"s"|slice:":8" }}
+                   title="View the job that executed the mission">
+                  action {{ report.action_job_id|stringformat:"s"|slice:":8" }}
                 </a>
               </div>
               {% endif %}
@@ -352,7 +352,7 @@
               <button type="button"
                       @click="reportModal = document.getElementById('rhtml-{{ report.pk }}').innerHTML"
                       class="btn btn-secondary text-[10px] px-1.5 py-0.5 h-auto leading-none"
-                      title="Ver relatório">
+                      title="View report">
                 <i class="bi bi-file-text"></i>
               </button>
               {% else %}
@@ -367,7 +367,7 @@
     {% else %}
     <div class="py-10 text-center text-sm text-muted">
       <i class="bi bi-binoculars text-2xl mb-2 block opacity-30"></i>
-      Nenhum relatório de espionagem para esta cidade.
+      No espionage reports for this city.
       {% if city.game_city_id %}
       <div class="mt-2">
         <a href="{{ spy_job_url }}"

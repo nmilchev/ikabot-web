@@ -17,9 +17,9 @@
   <p class="text-sm text-muted text-center py-4">
     {% if object.status == "queued" or object.status == "scheduled" %}
     <i class="bi bi-hourglass-split text-lg block mb-1"></i>
-    Aguardando execução...
+    Waiting for execution...
     {% else %}
-    Nenhum log registrado.
+    No logs recorded.
     {% endif %}
   </p>
   {% endif %}

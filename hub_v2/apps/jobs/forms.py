@@ -5,6 +5,7 @@ Forms for job creation — dynamic form builder based on ACTION_CATALOG schemas.
 import json
 
 from django import forms
+from django.utils.translation import get_language
 
 from apps.accounts.models import Account, GameAccount
 from core.contracts import (
@@ -22,6 +23,118 @@ from core.contracts import (
     RESOURCE_CHOICES,
     TRANSPORT_LOAD_CHOICES,
 )
+
+
+_EN_ACTION_TEXT = {
+    "Selecione...": "Select...",
+    "Cidade": "City",
+    "Cidades": "Cities",
+    "Cidade do bônus": "Bonus city",
+    "Cidade de origem": "Source city",
+    "Cidade de partida": "Departure city",
+    "Cidade compradora": "Buyer city",
+    "Cidade Compradora": "Buyer city",
+    "Cidade vendedora": "Seller city",
+    "Cidade Vendedora (ID)": "Seller city (ID)",
+    "Cidade compradora (com Branch Office)": "Buyer city (with Branch Office)",
+    "Cidade que vende (com mercado)": "Selling city (with market)",
+    "Cidade do comprador (ID)": "Buyer city (ID)",
+    "Cidade que ataca em cada ilha (JSON)": "City attacking on each island (JSON)",
+    "Cidade (com Mercado Negro)": "City (with Black Market)",
+    "Cidade (com Branch Office)": "City (with Branch Office)",
+    "Cidade afetada": "Affected city",
+    "Cidades para varrer": "Cities to scan",
+    "Cidades participantes": "Participating cities",
+    "Edifício": "Building",
+    "Edifícios": "Buildings",
+    "Tipo de edifício": "Building type",
+    "Nível alvo": "Target level",
+    "Nível": "Level",
+    "Ilha alvo": "Target island",
+    "Posição na ilha": "Position on island",
+    "Coordenada X": "X coordinate",
+    "Coordenada Y": "Y coordinate",
+    "Colônia alvo": "Target colony",
+    "Recursos": "Resources",
+    "Recurso": "Resource",
+    "Recursos a distribuir": "Resources to distribute",
+    "Madeira": "Wood",
+    "Madeira extra": "Extra wood",
+    "Vinho": "Wine",
+    "Vinho extra": "Extra wine",
+    "Mármore": "Marble",
+    "Mármore extra": "Extra marble",
+    "Cristal": "Crystal",
+    "Cristal extra": "Extra crystal",
+    "Enxofre": "Sulfur",
+    "Enxofre extra": "Extra sulfur",
+    "Quantidade": "Quantity",
+    "Quantidade desejada": "Desired quantity",
+    "Preço por unidade": "Price per unit",
+    "Preço máximo por unidade": "Maximum price per unit",
+    "Preço mínimo por unidade": "Minimum price per unit",
+    "Tipo de unidade": "Unit type",
+    "ID da unidade": "Unit ID",
+    "Método de cálculo": "Calculation method",
+    "Valor do método": "Method value",
+    "Modo do alvo": "Target mode",
+    "Valor do alvo": "Target value",
+    "Intervalo base (min)": "Base interval (min)",
+    "Intervalo (min)": "Interval (min)",
+    "Atraso aleatório máximo (min)": "Maximum random delay (min)",
+    "Parar no nível": "Stop at level",
+    "Prioridade do plano": "Plan priority",
+    "Pesquisa econômica": "Research reduction",
+    "Modificador de tempo": "Time modifier",
+    "Transportar recursos automaticamente": "Transport resources automatically",
+    "Reserva de cidadãos": "Citizen reserve",
+    "Reserva de favor": "Favor reserve",
+    "Ativar modo férias": "Enable vacation mode",
+    "Simulação (não envia nada)": "Dry run (send nothing)",
+    "Vendedor (informativo)": "Seller (informational)",
+    "Comprador (informativo)": "Buyer (informational)",
+    "Destinos da doação": "Donation destinations",
+    "Doação": "Donation",
+    "Enviar saqueadores após vitória": "Send plunderers after victory",
+    "Modo de tropas": "Troop mode",
+    "Tropas personalizadas (JSON)": "Custom troops (JSON)",
+    "Fase de saque (enviar saqueadores após vitória)": "Plunder phase (send plunderers after victory)",
+    "Selecione floresta, bem comercial ou ambos.": "Select forest, luxury good, or both.",
+    "Vazio = todas as cidades": "Empty = all cities",
+    "Vazio = primeira cidade": "Empty = first city",
+    "Vazio = infinito": "Empty = unlimited",
+    "Quantidade fixa": "Fixed quantity",
+    "% do máximo": "% of maximum",
+    "Todas (frotas e tropas)": "All (fleets and troops)",
+    "Frotas": "Fleets",
+    "Tropas": "Troops",
+}
+
+
+def _english_action_text(value):
+    """Translate action-catalog labels without changing the catalog's data contract."""
+    if not isinstance(value, str) or not (get_language() or "pt").lower().startswith("en"):
+        return value
+    if value in _EN_ACTION_TEXT:
+        return _EN_ACTION_TEXT[value]
+    translated = value
+    for source, target in sorted(_EN_ACTION_TEXT.items(), key=lambda item: len(item[0]), reverse=True):
+        translated = translated.replace(source, target)
+    return translated
+
+
+def _english_field_def(field_def):
+    if not (get_language() or "pt").lower().startswith("en"):
+        return field_def
+    translated = dict(field_def)
+    for key in ("label", "help", "placeholder"):
+        if key in translated:
+            translated[key] = _english_action_text(translated[key])
+    if translated.get("choices"):
+        translated["choices"] = [
+            (choice[0], _english_action_text(choice[1])) for choice in translated["choices"]
+        ]
+    return translated
 
 
 class JobCreateForm(forms.Form):
@@ -42,6 +155,7 @@ class JobCreateForm(forms.Form):
 
         # Build dynamic fields from schema
         for field_def in self.action_meta.get("inputs", []):
+            field_def = _english_field_def(field_def)
             field = self._build_field(field_def)
             if field:
                 self.fields[field_def["key"]] = field
@@ -60,7 +174,10 @@ class JobCreateForm(forms.Form):
                     continue
                 self.fields[name + "_minutes"] = forms.IntegerField(
                     required=False, min_value=1, max_value=525600,
-                    widget=forms.NumberInput(attrs={"class": "form-input", "placeholder": "Minutos"}))
+                    widget=forms.NumberInput(attrs={
+                        "class": "form-input",
+                        "placeholder": "Minutes" if (get_language() or "pt").lower().startswith("en") else "Minutos",
+                    }))
 
                 self.consultations.append((self[name], icon, self[name + "_minutes"]))
 
@@ -182,14 +299,14 @@ class JobCreateForm(forms.Form):
                 return forms.ChoiceField(
                     label=label,
                     required=required,
-                    choices=[("", "Selecione...")] + choices,
+                    choices=[("", _english_action_text("Selecione..."))] + choices,
                     help_text=help_text,
                     widget=forms.Select(attrs={**base_attrs}),
                 )
 
         if ftype == FIELD_BUILDING_SELECT:
             buildings = self._get_city_buildings()
-            choices = [("", "Selecione...")]
+            choices = [("", _english_action_text("Selecione..."))]
             for item in buildings:
                 info = BUILDING_CATALOG.get(item["building"]) or {}
                 label = info.get("name") or item["building"]
@@ -206,7 +323,7 @@ class JobCreateForm(forms.Form):
             )
 
         if ftype == FIELD_RESOURCE_TYPE:
-            choices = [(str(idx), name) for idx, name, _ in RESOURCE_CHOICES]
+            choices = [(str(idx), _english_action_text(name)) for idx, name, _ in RESOURCE_CHOICES]
             return forms.ChoiceField(
                 label=label,
                 required=required,
@@ -216,7 +333,7 @@ class JobCreateForm(forms.Form):
             )
 
         if ftype == FIELD_DONATION_TYPE:
-            choices = [(key, name) for key, name, _ in DONATION_CHOICES]
+            choices = [(key, _english_action_text(name)) for key, name, _ in DONATION_CHOICES]
             return forms.MultipleChoiceField(
                 label=label,
                 required=required,
@@ -245,7 +362,7 @@ class JobCreateForm(forms.Form):
                     initial=field_def.get("default", "preserve"),
                 )
             widget = forms.Select(attrs={**base_attrs})
-            field_choices = [("", "Selecione...")] + choices
+            field_choices = [("", _english_action_text("Selecione..."))] + choices
             if field_def.get("key") in {
                 "donation_method",
                 "transport_load_percent",

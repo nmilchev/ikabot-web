@@ -8,17 +8,17 @@
     {% if filters.state %}<input type="hidden" name="state" value="{{ filters.state }}">{% endif %}
     {% if filters.seller %}<input type="hidden" name="seller" value="{{ filters.seller }}">{% endif %}
     <select class="mk-sel" name="kind">
-      <option value="">Onde: tudo</option>
-      <option value="geral" {% if filters.kind == "geral" %}selected{% endif %}>Mercado geral</option>
-      <option value="interno" {% if filters.kind == "interno" %}selected{% endif %}>Entre as contas</option>
-      <option value="sobra" {% if filters.kind == "sobra" %}selected{% endif %}>Venda da sobra</option>
+      <option value="">Where: all</option>
+      <option value="geral" {% if filters.kind == "geral" %}selected{% endif %}>General market</option>
+      <option value="interno" {% if filters.kind == "interno" %}selected{% endif %}>Between accounts</option>
+      <option value="sobra" {% if filters.kind == "sobra" %}selected{% endif %}>Surplus sale</option>
     </select>
     <select class="mk-sel" name="resource">
-      <option value="">Recurso: todos</option>
+      <option value="">Resource: all</option>
       {% for idx, label in resource_choices %}<option value="{{ idx }}" {% if filters.resource == idx|stringformat:"s" %}selected{% endif %}>{{ label }}</option>{% endfor %}
     </select>
     <select class="mk-sel" name="account">
-      <option value="">Conta: todas</option>
+      <option value="">Account: all</option>
       {% for ga in accounts %}<option value="{{ ga.pk }}" {% if filters.account == ga.pk|stringformat:"s" %}selected{% endif %}>{{ ga.name }}</option>{% endfor %}
     </select>
   </form>
@@ -28,7 +28,7 @@
   <div style="min-width:0">
     <div class="mk-tbl">
       <table>
-        <thead><tr><th>Quando</th><th>Compra</th><th class="r">Quantidade</th><th class="r">Ouro</th><th>Situação</th></tr></thead>
+        <thead><tr><th>When</th><th>Purchase</th><th class="r">Quantity</th><th class="r">Gold</th><th>Status</th></tr></thead>
         <tbody>
           {% for e in page %}
           <tr class="click {% if e.key == open_key %}sel{% endif %}" onclick="location.href='?{{ qs }}&page={{ page.number }}&open={{ e.key }}'">
@@ -40,7 +40,7 @@
             <td><span class="mk-tag {{ e.state }}">{{ e.state_label }}</span>{% if e.reason and e.state != "done" %}<span class="mk-sub" title="{{ e.reason }}">{{ e.reason|truncatechars:38 }}</span>{% endif %}</td>
           </tr>
           {% empty %}
-          <tr><td colspan="5" class="mk-empty">Nenhuma compra com esses filtros.</td></tr>
+          <tr><td colspan="5" class="mk-empty">No purchase matches these filters.</td></tr>
           {% endfor %}
         </tbody>
       </table>

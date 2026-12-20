@@ -124,7 +124,7 @@ function gameDashboard() {
       });
       const covered = since === null ? 24 : Math.min(24, Math.floor((now - since) / 3600000));
       if (!known || covered < 1) {
-        return { text: 'sem histórico ainda', color: '#8a7a60', title: 'Ainda não há leituras suficientes para comparar.' };
+        return { text: 'no history yet', color: '#8a7a60', title: 'There are not enough readings to compare yet.' };
       }
       const label = covered >= 24 ? '24h' : `${covered}h`;
       const scope = covered >= 24 ? 'nas últimas 24 horas' : `desde a primeira leitura, há ${covered} h`;

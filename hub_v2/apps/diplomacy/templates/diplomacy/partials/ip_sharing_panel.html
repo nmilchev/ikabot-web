@@ -1,7 +1,7 @@
 {% load humanize %}
 {{ sharing_metadata|json_script:"ip-share-metadata" }}
 {% if sharing_old_agents %}
-  <div class="ip-share-notice" role="status"><i class="bi bi-cloud-arrow-up"></i><div><strong>Algumas contas ainda não enviam seus acordos</strong><p>O agente delas precisa ser atualizado. Essas contas estão identificadas nos detalhes de sincronização abaixo.</p></div></div>
+  <div class="ip-share-notice" role="status"><i class="bi bi-cloud-arrow-up"></i><div><strong>Some accounts still do not send their agreements</strong><p>O agente delas precisa ser atualizado. Essas contas estão identificadas nos detalhes de sincronização abaixo.</p></div></div>
 {% endif %}
 {% if can_manage_sharing %}{% for world in sharing_closable %}
 <div class="ip-share-close" data-close-world="{{ world.server_id }}">
@@ -15,20 +15,20 @@
   {% for row in sharing_rows %}{% include "diplomacy/partials/ip_sharing_row.html" %}{% empty %}
   <div class="ip-share-empty">
     <div class="ip-share-empty-symbol"><span></span><i class="bi bi-link-45deg"></i><span></span></div>
-    {% if sharing_waiting %}<h2>Seus acordos aparecerão aqui</h2><p>Estamos aguardando uma leitura atual das contas.<br>Você acompanha o andamento logo abaixo.</p>{% else %}<h2>Nenhum acordo encontrado</h2><p>As consultas atuais não encontraram acordos entre os jogadores.<br>Conexões que merecem revisão aparecem separadamente.</p>{% endif %}
+    {% if sharing_waiting %}<h2>Seus acordos aparecerão aqui</h2><p>Estamos aguardando uma leitura atual das contas.<br>Você acompanha o andamento logo abaixo.</p>{% else %}<h2>No agreements found</h2><p>As consultas atuais não encontraram acordos entre os jogadores.<br>Conexões que merecem revisão aparecem separadamente.</p>{% endif %}
   </div>
   {% endfor %}
   <div class="ip-share-no-match" x-cloak x-show="hasRecords && visibleCount()===0"><i class="bi bi-search"></i><h2>Nenhum resultado neste filtro</h2><p>Tente outro jogador ou selecione Todos.</p><button type="button" class="btn btn-secondary btn-sm" @click="tab='all';search=''">Limpar filtros</button></div>
 </div>
 {% if sharing_waiting %}
 <details class="ip-share-details" {% if not sharing_rows %}open{% endif %}>
-  <summary><span><i class="bi bi-arrow-repeat {% if sharing_busy %}ip-share-spin{% endif %}"></i> Sincronização das contas</span><span class="ip-share-details-count">{{ sharing_waiting|length }} pendente{{ sharing_waiting|length|pluralize:"s" }} <i class="bi bi-chevron-down"></i></span></summary>
+  <summary><span><i class="bi bi-arrow-repeat {% if sharing_busy %}ip-share-spin{% endif %}"></i> Account synchronization</span><span class="ip-share-details-count">{{ sharing_waiting|length }} pendente{{ sharing_waiting|length|pluralize:"s" }} <i class="bi bi-chevron-down"></i></span></summary>
   <div class="ip-share-sync-list">
     {% for item in sharing_waiting %}
     <div class="ip-share-sync-item">
       <span class="ip-share-sync-symbol {% if item.status == 'loading' %}is-loading{% endif %}"><i class="bi {% if item.status == 'upgrade' %}bi-cloud-arrow-up{% elif item.status == 'offline' %}bi-plug{% elif item.status == 'cooldown' %}bi-hourglass-split{% elif item.status == 'error' %}bi-exclamation-circle{% else %}bi-arrow-repeat{% endif %}"></i></span>
       <div><strong class="ik-pv">{{ item.account.name }}</strong><span class="ip-share-sync-world">{{ item.account.server_id }}</span><p>{{ item.reason }}{% if item.status == 'cooldown' %} Até {{ item.account.login_blocked_until|date:'d/m H:i' }}.{% endif %}</p></div>
-      {% if item.checked_at %}<time title="{{ item.checked_at|date:'d/m/Y H:i:s' }}">Última leitura {{ item.checked_at|naturaltime }}</time>{% endif %}
+      {% if item.checked_at %}<time title="{{ item.checked_at|date:'d/m/Y H:i:s' }}">Last read {{ item.checked_at|naturaltime }}</time>{% endif %}
     </div>
     {% endfor %}
   </div>
@@ -47,7 +47,7 @@
 {% endif %}
 {% if sharing_suggestions %}
 <details class="ip-share-details ip-share-connections">
-  <summary><span><i class="bi bi-diagram-2"></i> Conexões para revisar</span><span class="ip-share-details-count">{{ sharing_suggestions|length }} <i class="bi bi-chevron-down"></i></span></summary>
+  <summary><span><i class="bi bi-diagram-2"></i> Connections to review</span><span class="ip-share-details-count">{{ sharing_suggestions|length }} <i class="bi bi-chevron-down"></i></span></summary>
   <div class="ip-share-connections-note">Esses jogadores estão no mesmo mundo e têm um agente ou proxy em comum. Isso é um indício de conexão; não confirma o mesmo IP nem um acordo.</div>
   <div>{% for row in sharing_suggestions %}{% include "diplomacy/partials/ip_sharing_row.html" with suggestion=True %}{% endfor %}</div>
 </details>

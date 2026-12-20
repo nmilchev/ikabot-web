@@ -5,12 +5,12 @@
 
   <div class="text-center py-2">
     <p class="text-xs text-muted mb-1">
-      Envie o comando abaixo para o bot no Telegram:
+      Send the command below to the bot in Telegram:
     </p>
 
     {# Codigo em destaque #}
     <div class="my-3 p-3 bg-white border border-line rounded-lg inline-block">
-      <p class="text-[10px] text-muted uppercase tracking-wide mb-1">Seu código</p>
+      <p class="text-[10px] text-muted uppercase tracking-wide mb-1">Your code</p>
       <p class="font-mono text-2xl font-bold text-ink tracking-widest select-all">
         {{ tg_config.link_code }}
       </p>
@@ -18,7 +18,7 @@
 
     <div class="text-xs text-muted space-y-1 mb-3">
       <p>
-        Envie: <code class="bg-gray-100 px-1.5 py-0.5 rounded text-ink font-mono text-[11px]">/start {{ tg_config.link_code }}</code>
+        Send: <code class="bg-gray-100 px-1.5 py-0.5 rounded text-ink font-mono text-[11px]">/start {{ tg_config.link_code }}</code>
       </p>
     </div>
 
@@ -30,7 +30,7 @@
          hx-push-url="false"
          class="flex items-center justify-center gap-2 text-xs text-amber-600 mb-3">
       <span class="inline-block w-2 h-2 rounded-full bg-amber-400 animate-pulse"></span>
-      Aguardando vinculação...
+      Waiting for the link...
     </div>
 
     <button hx-get="{% url 'telegram:ga-settings' ga.pk %}"
@@ -38,7 +38,7 @@
             hx-swap="outerHTML"
             hx-push-url="false"
             class="text-xs text-muted hover:text-red-600 transition-colors">
-      <i class="bi bi-x-lg"></i> Cancelar
+      <i class="bi bi-x-lg"></i> Cancel
     </button>
   </div>
 </div>

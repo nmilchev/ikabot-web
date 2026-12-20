@@ -51,7 +51,7 @@
             <div class="text-[11px] font-semibold uppercase tracking-[0.18em]" style="color: var(--ik-sea);">Ajustar Cientistas</div>
             <h3 class="mt-2 text-xl font-bold text-ink">Aplique o mesmo alvo de cientistas em v&aacute;rias academias</h3>
             <p class="mt-2 text-sm leading-relaxed text-muted">
-              Selecione as cidades, escolha o modo do alvo e deixe o runner confirmar na academia real o total aplicado em cada uma.
+              Selecione as citys, escolha o modo do alvo e deixe o runner confirmar na academia real o total aplicado em cada uma.
             </p>
           </div>
           <div class="rounded-2xl border px-4 py-3 lg:min-w-[17rem]" style="border-color: rgba(79,134,185,0.18); background: rgba(255,255,255,0.76);">
@@ -63,7 +63,7 @@
               </span>
               <div>
                 <div class="text-sm font-semibold text-ink">{{ scientists_ui.summary.count }} academia(s)</div>
-                <div class="text-[11px] text-muted">vazio no campo de cidades = todas</div>
+                <div class="text-[11px] text-muted">vazio no campo de citys = todas</div>
               </div>
             </div>
           </div>
@@ -77,7 +77,7 @@
             <div class="mb-3 flex items-center justify-between gap-3">
               <div>
                 <div class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: var(--ik-good);">Academias</div>
-                <div class="mt-1 text-sm font-semibold text-ink">Marque as cidades que receber&atilde;o o ajuste</div>
+                <div class="mt-1 text-sm font-semibold text-ink">Marque as citys que receber&atilde;o o ajuste</div>
               </div>
               <div class="flex items-center gap-2">
                 <button type="button" class="rounded-full border px-3 py-1.5 text-[11px] font-semibold text-ink transition hover:border-[var(--ik-good)] hover:text-[var(--ik-good)]" style="border-color: rgba(219,201,167,0.9); background: rgba(255,255,255,0.82);" @click="selectAllVisible()">Selecionar vis&iacute;veis</button>
@@ -85,8 +85,8 @@
               </div>
             </div>
             <label class="mb-3 block">
-              <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar cidades</span>
-              <input type="text" x-model="query" class="form-input" placeholder="Buscar por cidade ou coordenada">
+              <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar citys</span>
+              <input type="text" x-model="query" class="form-input" placeholder="Buscar por city ou coordenada">
             </label>
             <template x-for="cityId in selectedCities" :key="`scientists-selected-${cityId}`">
               <input type="hidden" name="{{ form.cities.html_name }}" :value="cityId">
@@ -129,7 +129,7 @@
                         </div>
                         <div class="mt-2 flex flex-wrap gap-1.5">
                           <span class="inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px]" style="border-color: rgba(219,201,167,0.9); background: rgba(255,255,255,0.76);" x-text="`${city.scientists_current || 0}/${city.scientists_max || 0} cient.`"></span>
-                          <span class="inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px]" style="border-color: rgba(219,201,167,0.9); background: rgba(255,255,255,0.76);" x-text="city.scientists_production ? `+${city.scientists_production}/h` : 'Sem produção salva'"></span>
+                          <span class="inline-flex items-center gap-1 rounded-full border px-2 py-1 text-[10px]" style="border-color: rgba(219,201,167,0.9); background: rgba(255,255,255,0.76);" x-text="city.scientists_production ? `+${city.scientists_production}/h` : 'No saved production'"></span>
                         </div>
                       </div>
                     </div>
@@ -168,11 +168,11 @@
               <div class="mt-2 space-y-2 text-sm text-muted">
                 <div class="flex items-start gap-2">
                   <i class="bi bi-check2-circle mt-0.5 text-[var(--ik-good)]"></i>
-                  <span>O runner rel&ecirc; a academia de cada cidade antes de aplicar o alvo.</span>
+                  <span>O runner rel&ecirc; a academia de cada city antes de aplicar o alvo.</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i class="bi bi-check2-circle mt-0.5 text-[var(--ik-good)]"></i>
-                  <span>Se a cidade j&aacute; estiver no alvo, ela entra como skip e n&atilde;o sofre submit desnecess&aacute;rio.</span>
+                  <span>Se a city j&aacute; estiver no alvo, ela entra como skip e n&atilde;o sofre submit desnecess&aacute;rio.</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i class="bi bi-check2-circle mt-0.5 text-[var(--ik-good)]"></i>

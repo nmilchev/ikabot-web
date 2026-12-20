@@ -1,11 +1,11 @@
 {% extends base_template|default:"base.html" %}
 
-{% block title %}Instalar agente — {{ node.name }}{% endblock %}
+{% block title %}Install agent — {{ node.name }}{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <a href="{% url 'accounts:node-list' %}" class="hover:text-ink">Nós</a>
+  <span class="mx-1">/</span> <a href="{% url 'accounts:node-list' %}" class="hover:text-ink">Nodes</a>
   <span class="mx-1">/</span> <a href="{% url 'accounts:node-detail' node.pk %}" class="hover:text-ink">{{ node.name }}</a>
-  <span class="mx-1">/</span> <span class="text-ink">Instalar</span>
+  <span class="mx-1">/</span> <span class="text-ink">Install</span>
 {% endblock %}
 
 {% block content %}
@@ -24,8 +24,8 @@
 </style>
 
 <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
-  <h1 class="text-xl font-bold text-ink flex items-center gap-2"><i class="bi bi-hdd-network text-sea"></i> Instalar o agente de {{ node.name }}</h1>
-  <a href="{% url 'accounts:node-detail' node.pk %}" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-left"></i> Voltar</a>
+  <h1 class="text-xl font-bold text-ink flex items-center gap-2"><i class="bi bi-hdd-network text-sea"></i> Install the {{ node.name }} agent</h1>
+  <a href="{% url 'accounts:node-detail' node.pk %}" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-left"></i> Back</a>
 </div>
 
 <div class="ins-grid">
@@ -42,24 +42,24 @@
       <pre x-ref="windows">{{ windows_command }}</pre>
       <button type="button" class="btn btn-secondary btn-sm" @click="navigator.clipboard.writeText($refs.windows.textContent); copied = true; setTimeout(() => copied = false, 2000)"><i class="bi" :class="copied ? 'bi-check' : 'bi-clipboard'"></i></button>
     </div>
-    <p class="text-xs text-muted mt-3">Precisa do Docker na máquina. O agente só fala com o hub por HTTPS; nenhuma porta precisa ser aberta.</p>
+    <p class="text-xs text-muted mt-3">Docker is required on the machine. The agent only talks to the Hub over HTTPS; no inbound port is needed.</p>
   </div>
 
   <div class="flex flex-col gap-4">
     <div class="card p-5">
-      <div class="ins-state"><span class="ins-dot {% if node.is_online %}on{% endif %}"></span>{% if node.is_online %}Agente conectado{% if node.agent_version %} · v{{ node.agent_version }}{% endif %}{% else %}Aguardando o agente conectar{% endif %}</div>
+      <div class="ins-state"><span class="ins-dot {% if node.is_online %}on{% endif %}"></span>{% if node.is_online %}Agent connected{% if node.agent_version %} · v{{ node.agent_version }}{% endif %}{% else %}Waiting for the agent to connect{% endif %}</div>
     </div>
     <div class="card p-5 ins-key">
-      <h3 class="text-sm font-semibold text-ink mb-2"><i class="bi bi-key"></i> Chave do nó</h3>
+      <h3 class="text-sm font-semibold text-ink mb-2"><i class="bi bi-key"></i> Node key</h3>
       {% if new_token %}
-      <p class="text-xs mb-2" style="color: #8a6420;"><i class="bi bi-exclamation-triangle"></i> Copie agora: ela só aparece desta vez e já está no comando.</p>
+      <p class="text-xs mb-2" style="color: #8a6420;"><i class="bi bi-exclamation-triangle"></i> Copy it now: it appears only once and is already included in the command.</p>
       <code>{{ new_token }}</code>
       {% else %}
-      <p class="text-xs text-muted mb-3">A chave não fica guardada no hub. Gerar uma nova desliga a atual na hora.</p>
+      <p class="text-xs text-muted mb-3">The key is not stored in the Hub. Generating a new one immediately disables the current key.</p>
       {% if can_change %}
-      <form method="post" action="{% url 'accounts:node-new-key' node.pk %}" onsubmit="return confirm('Gerar uma nova chave? A atual para de funcionar na hora.');">
+      <form method="post" action="{% url 'accounts:node-new-key' node.pk %}" onsubmit="return confirm('Generate a new key? The current one will stop working immediately.');">
         {% csrf_token %}
-        <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-repeat"></i> Gerar nova chave</button>
+        <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-repeat"></i> Generate new key</button>
       </form>
       {% endif %}
       {% endif %}

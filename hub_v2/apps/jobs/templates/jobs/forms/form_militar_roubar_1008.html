@@ -115,12 +115,12 @@
       <div class="rounded-xl border border-[rgba(187,81,67,0.3)] bg-[rgba(187,81,67,0.06)] px-3 py-2 text-sm">
         <div class="text-[10px] uppercase tracking-wider text-muted mb-0.5">Cidade alvo</div>
         <div class="font-semibold text-ink font-mono">ID {{ form.target_city_id.value }}</div>
-        <div class="text-[10px] text-muted italic mt-1">Sem relatório de espionagem disponível.</div>
+        <div class="text-[10px] text-muted italic mt-1">Sem relatório de espionagem dispolevel.</div>
       </div>
       {% endif %}
 
       {# Busca por coordenada — sempre visível, clique seleciona/troca #}
-      <p class="text-[11px] text-muted mb-3">Busque por coordenada. Clique numa cidade para selecionar ou trocar.</p>
+      <p class="text-[11px] text-muted mb-3">Busque por coordenada. Clique numa city para selecionar ou trocar.</p>
       <div class="grid grid-cols-2 gap-2 mb-3">
         <div>
           <label class="text-[10px] text-muted mb-1 block">Coordenada X</label>
@@ -211,7 +211,7 @@
       <div>
         <div class="flex items-center justify-between mb-3">
           <div class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: var(--ik-bad);">
-            <i class="bi bi-shield-shaded"></i> Tropas — <span x-text="grandTotal()">0</span> selecionadas
+            <i class="bi bi-shield-shaded"></i> Troops — <span x-text="grandTotal()">0</span> selecionadas
           </div>
           <button type="button" @click="units={}"
                   class="text-[10px] text-muted hover:text-ink transition-colors">
@@ -249,7 +249,7 @@
                 </div>
                 <div class="flex flex-col flex-1 px-2.5 pb-2 pt-1 gap-1">
                   <div class="text-[9px] text-muted text-center">
-                    disponível: <span class="font-bold text-ink" x-text="availableTroops(sourceCityId)['{{ unit.name }}'] || 0"></span>
+                    dispolevel: <span class="font-bold text-ink" x-text="availableTroops(sourceCityId)['{{ unit.name }}'] || 0"></span>
                   </div>
                   <div class="flex items-center gap-1">
                     <button type="button"
@@ -279,7 +279,7 @@
 
         <template x-if="!Object.values(availableTroops(sourceCityId)).some(v=>parseInt(v)>0)">
           <div class="rounded-[14px] border border-dashed border-[rgba(187,81,67,0.3)] bg-white/60 px-4 py-3 text-xs text-muted">
-            <i class="bi bi-exclamation-circle"></i> Sem tropas registradas nesta cidade. Execute "Check Status" primeiro.
+            <i class="bi bi-exclamation-circle"></i> Sem tropas registradas nesta city. Execute "Check Status" primeiro.
           </div>
         </template>
 
@@ -295,7 +295,7 @@
             <i class="bi bi-box-seam"></i> Navios mercantes
           </div>
           <div class="text-[10px] text-muted mb-2">
-            Disponíveis: <span class="font-bold text-ink" x-text="freeTransporters"></span> / <span x-text="maxTransporters"></span>
+            Dispolevels: <span class="font-bold text-ink" x-text="freeTransporters"></span> / <span x-text="maxTransporters"></span>
           </div>
           <div class="flex items-center gap-2 mb-2">
             <button type="button"
@@ -315,14 +315,14 @@
                     class="text-xs text-muted hover:text-ink px-2">tudo (<span x-text="freeTransporters"></span>)</button>
           </div>
           <div class="text-[10px] text-muted">
-            Capacidade: <span class="font-bold text-ink" x-text="new Intl.NumberFormat('pt-BR').format(lootCapacity())"></span> recursos/viagem
+            Capacity: <span class="font-bold text-ink" x-text="new Intl.NumberFormat('pt-BR').format(lootCapacity())"></span> recursos/viagem
           </div>
         </div>
 
         {# ── Muralha ── #}
         <div class="rounded-[16px] border border-[rgba(201,156,78,0.3)] bg-[rgba(201,156,78,0.05)] p-4">
           <div class="text-[11px] font-semibold uppercase tracking-[0.14em] mb-3" style="color: var(--ik-gold);">
-            <i class="bi bi-bricks"></i> Nível da muralha (estimativa)
+            <i class="bi bi-bricks"></i> Level da muralha (estimativa)
           </div>
           <div class="flex items-center gap-3">
             <input type="range" min="0" max="20" x-model.number="wallLevel"

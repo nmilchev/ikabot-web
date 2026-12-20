@@ -8,35 +8,35 @@
 
   {% for cycle in cycles %}
   <details class="ikl-cycle" style="--c:{{ cycle.color }}" open>
-    <summary title="Clique para recolher ou abrir este ciclo">
+      <summary title="Click to collapse or expand this cycle">
       <i class="bi bi-chevron-right ikl-cycle-caret"></i>
       <span class="ikl-cycle-art">{% if cycle.image_url %}<img src="{{ cycle.image_url }}" alt="">{% else %}<i class="bi {{ cycle.icon }}"></i>{% endif %}</span>
-      <span class="ikl-cycle-num">Ciclo #{{ cycle.sequence }}</span>
+      <span class="ikl-cycle-num">Cycle #{{ cycle.sequence }}</span>
       <span class="ikl-cycle-name">{{ cycle.title }}{% if cycle.more_jobs %} <span style="font-weight:500;color:var(--ik-muted)">+ {{ cycle.more_jobs }} job{{ cycle.more_jobs|pluralize }}</span>{% endif %}</span>
       <span class="ikl-pill" style="--c:{{ cycle.color }}">{{ cycle.status_label }}</span>
-      {% if cycle.errors %}<span class="ikl-pill ikl-soft" style="--c:var(--ik-bad)"><i class="bi bi-x-circle-fill"></i>{{ cycle.errors }} erro{{ cycle.errors|pluralize }}</span>{% endif %}
-      {% if cycle.warnings %}<span class="ikl-pill ikl-soft" style="--c:#d97706"><i class="bi bi-exclamation-triangle-fill"></i>{{ cycle.warnings }} aviso{{ cycle.warnings|pluralize }}</span>{% endif %}
+      {% if cycle.errors %}<span class="ikl-pill ikl-soft" style="--c:var(--ik-bad)"><i class="bi bi-x-circle-fill"></i>{{ cycle.errors }} error{{ cycle.errors|pluralize }}</span>{% endif %}
+      {% if cycle.warnings %}<span class="ikl-pill ikl-soft" style="--c:#d97706"><i class="bi bi-exclamation-triangle-fill"></i>{{ cycle.warnings }} warning{{ cycle.warnings|pluralize }}</span>{% endif %}
       <span class="ikl-cycle-meta">
         <span title="Primeira e última linha deste ciclo"><i class="bi bi-calendar3"></i> {{ cycle.first_at|localtime_format:"%d/%m %H:%M:%S" }} → {% if cycle.same_day %}{{ cycle.last_at|localtime_format:"%H:%M:%S" }}{% else %}{{ cycle.last_at|localtime_format:"%d/%m %H:%M:%S" }}{% endif %}</span>
         <span title="Tempo entre a primeira e a última linha"><i class="bi bi-stopwatch"></i> {{ cycle.duration }}</span>
-        <span>{{ cycle.lines }} linha{{ cycle.lines|pluralize }}</span>
+        <span>{{ cycle.lines }} line{{ cycle.lines|pluralize }}</span>
       </span>
     </summary>
     <div class="ikl-cycle-body">
       {% for block in cycle.blocks %}
       <div class="ikl-job">
-        <span class="badge {{ block.job.status|status_badge_class }}">{{ block.job.get_status_display }}</span>
+        <span class="badge {{ block.job.status|status_badge_class }}">{{ block.job.status|job_status_label }}</span>
         <span class="ikl-job-name">{{ block.name }}{% if block.city %} — {{ block.city }}{% endif %}</span>
         <span class="ikl-job-meta">
           <span>{{ block.first_at|localtime_format:"%d/%m %H:%M" }}</span>
           <a href="{% url 'jobs:job-detail' block.job.pk %}" class="link-sea"
-             hx-target="#page-content" hx-swap="innerHTML" hx-push-url="true">Abrir job <i class="bi bi-arrow-right"></i></a>
+             hx-target="#page-content" hx-swap="innerHTML" hx-push-url="true">Open job <i class="bi bi-arrow-right"></i></a>
         </span>
       </div>
-      {% if block.hidden %}<div class="ikl-empty"><i class="bi bi-three-dots"></i> {{ block.hidden }} linha{{ block.hidden|pluralize }} anterior{{ block.hidden|pluralize:"es" }} não aparece{{ block.hidden|pluralize:"m" }} aqui — abra o job para ver tudo.</div>{% endif %}
+      {% if block.hidden %}<div class="ikl-empty"><i class="bi bi-three-dots"></i> {{ block.hidden }} earlier line{{ block.hidden|pluralize }} is hidden here — open the job to see everything.</div>{% endif %}
       {% include "jobs/partials/log_entries.html" with entries=block.entries %}
       {% endfor %}
-      <div class="ikl-gap">fim do ciclo #{{ cycle.sequence }}</div>
+      <div class="ikl-gap">end of cycle #{{ cycle.sequence }}</div>
     </div>
   </details>
   {% endfor %}
@@ -45,7 +45,7 @@
 {% if total_pages > 1 %}
 <div class="flex items-center justify-between border-t border-[var(--ik-line)] px-5 py-3">
   <span class="text-xs text-muted">
-    {{ total }} ciclo{{ total|pluralize }} com log · página {{ page }} de {{ total_pages }} (mais recentes primeiro)
+    {{ total }} cycle{{ total|pluralize }} with logs · page {{ page }} of {{ total_pages }} (newest first)
   </span>
   <div class="flex gap-2">
     {% if has_prev %}
@@ -71,5 +71,5 @@
 {% endif %}
 
 {% else %}
-<div class="px-5 py-6 text-center text-sm text-muted">Nenhum log encontrado.</div>
+<div class="px-5 py-6 text-center text-sm text-muted">No logs found.</div>
 {% endif %}

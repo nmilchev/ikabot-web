@@ -6,11 +6,11 @@
   <div class="ip-share-heading ik-responsive-header mb-6 flex items-center justify-between">
     <div>
       <h1 class="text-2xl font-bold text-ink">Partilha de IP</h1>
-      <p class="text-sm text-muted mt-1">Acordos entre jogadores, com a última confirmação do jogo · <a class="underline" href="{% url 'diplomacy:inbox' %}">Central de Mensagens</a></p>
+      <p class="text-sm text-muted mt-1">Agreements between players, com a última confirmação do jogo · <a class="underline" href="{% url 'diplomacy:inbox' %}">Message Center</a></p>
     </div>
     <div class="ip-share-live ik-responsive-actions">
       <span class="ip-share-live-dot" :class="{'is-busy':syncing, 'is-limited':limited, 'is-error':connectionError}"></span>
-      <span aria-live="polite" x-text="connectionError ? 'Tentando reconectar' : syncing ? 'Atualizando acordos' : syncLabel">Atualização automática</span>
+      <span aria-live="polite" x-text="connectionError ? 'Trying to reconnect' : syncing ? 'Updating agreements' : syncLabel">Atualização automática</span>
       {% if can_manage_sharing %}<button type="button" class="btn btn-secondary btn-sm" @click="sync(true)" :disabled="requesting" title="Consultar o jogo agora" aria-label="Atualizar acordos"><i class="bi bi-arrow-clockwise" :class="{'ip-share-spin':requesting}"></i> Atualizar</button>{% endif %}
     </div>
   </div>
@@ -19,7 +19,7 @@
       <button type="button" role="tab" class="btn btn-sm" :aria-selected="tab==='all'" :class="tab==='all' ? 'btn-primary' : 'btn-secondary'" @click="tab='all'">Todos</button>
       <button type="button" role="tab" class="btn btn-sm" :aria-selected="tab==='active'" :class="tab==='active' ? 'btn-primary' : 'btn-secondary'" @click="tab='active'">Ativos <span class="ip-share-count" x-text="counts.active">{{ sharing_counts.active }}</span></button>
       <button type="button" role="tab" class="btn btn-sm" :aria-selected="tab==='pending'" :class="tab==='pending' ? 'btn-primary' : 'btn-secondary'" @click="tab='pending'">Pedidos <span class="ip-share-count" x-text="counts.pending">{{ sharing_counts.pending }}</span></button>
-      <button type="button" role="tab" class="btn btn-sm" :aria-selected="tab==='attention'" :class="tab==='attention' ? 'btn-primary' : 'btn-secondary'" @click="tab='attention'">Atenção <span class="ip-share-count" x-text="counts.attention">{{ sharing_counts.attention }}</span></button>
+      <button type="button" role="tab" class="btn btn-sm" :aria-selected="tab==='attention'" :class="tab==='attention' ? 'btn-primary' : 'btn-secondary'" @click="tab='attention'">Attention <span class="ip-share-count" x-text="counts.attention">{{ sharing_counts.attention }}</span></button>
       {# N-297: the addresses each account left through, and the crossings between owners #}
       <a href="{% url 'diplomacy:ip-history' %}" class="btn btn-sm btn-secondary"><i class="bi bi-clock-history"></i> Histórico{% if ip_history_alerts %} <span class="ip-share-count" style="background:#b91c1c;color:#fff;">{{ ip_history_alerts }}</span>{% endif %}</a>
     </div>

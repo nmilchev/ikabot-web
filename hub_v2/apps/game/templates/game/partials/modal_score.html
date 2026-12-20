@@ -53,7 +53,7 @@
     {# -- History chart -- #}
     <div class="gm-section rounded-lg p-3">
       <div class="flex items-center justify-between mb-2">
-        <h4 class="gm-section-title">Histórico</h4>
+        <h4 class="gm-section-title">History</h4>
         {% include "game/partials/kpi_history_period.html" %}
         <span class="gm-section-hint" x-text="historyState('score').scopeLabel"></span>
       </div>
@@ -110,7 +110,7 @@
             </div>
           </div>
         </template>
-        <div x-show="!scoreAccountRanking().length" class="gm-empty">Nenhuma conta do filtro com pontuação lida.</div>
+        <div x-show="!scoreAccountRanking().length" class="gm-empty">No account in the filter has a recorded score.</div>
       </div>
     </div>
   </div>

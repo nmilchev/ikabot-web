@@ -3,7 +3,7 @@
 {% if island_filter %}
 <div class="mb-3 flex flex-wrap items-center gap-2 rounded-xl border px-4 py-2 text-sm" style="border-color: var(--ik-line); background: rgba(255,255,255,0.7);">
   <i class="bi bi-geo-alt-fill text-sea"></i>
-  <b class="text-ink">{{ island_filter.name|default:"Ilha" }}</b>
+  <b class="text-ink">{{ island_filter.name|default:"Island" }}</b>
   <span class="font-mono text-muted"><span class="ik-pv">[{{ island_filter.x }}:{{ island_filter.y }}]</span></span>
   {% if island_filter.resource %}<span class="text-xs text-muted">· {{ island_filter.resource }}</span>{% endif %}
   {% if island_filter.miracle %}<span class="text-xs text-muted">· {{ island_filter.miracle }}</span>{% endif %}
@@ -18,7 +18,7 @@
       <strong class="text-ink">{{ players|length }}</strong> player(s) ·
       {% endif %}
       dump <strong>{{ selected_dump.captured_at|date:"d/m/Y H:i" }}</strong>
-      {% if selected_dump.player_count %} · {{ selected_dump.player_count|intcomma }} no corte total{% endif %}
+      {% if selected_dump.player_count %} · {{ selected_dump.player_count|intcomma }} total in dump{% endif %}
     </div>
     {% if has_scores %}
     <div class="flex gap-1">
@@ -37,13 +37,13 @@
         <tr style="border-bottom:2px solid var(--ik-line);">
           {% if has_scores %}<th class="py-2 px-3 text-right text-muted font-semibold w-12">#</th>{% endif %}
           <th class="py-2 px-3 text-left text-muted font-semibold">Player</th>
-          <th class="py-2 px-3 text-left text-muted font-semibold">Aliança</th>
-          <th class="py-2 px-3 text-right text-muted font-semibold">Cidades</th>
+          <th class="py-2 px-3 text-left text-muted font-semibold">Alliance</th>
+          <th class="py-2 px-3 text-right text-muted font-semibold">Cities</th>
           {% if has_scores %}
-          <th class="py-2 px-3 text-right text-muted font-semibold">Pontos</th>
-          <th class="py-2 px-3 text-right text-muted font-semibold">Construção</th>
-          <th class="py-2 px-3 text-right text-muted font-semibold">Pesquisa</th>
-          <th class="py-2 px-3 text-right text-muted font-semibold">Exército</th>
+          <th class="py-2 px-3 text-right text-muted font-semibold">Points</th>
+          <th class="py-2 px-3 text-right text-muted font-semibold">Construction</th>
+          <th class="py-2 px-3 text-right text-muted font-semibold">Research</th>
+          <th class="py-2 px-3 text-right text-muted font-semibold">Army</th>
           {% else %}
           <th class="py-2 px-3 text-right text-muted font-semibold">Ilhas</th>
           {% endif %}
@@ -60,9 +60,9 @@
             <div class="flex items-center gap-1.5">
               <a href="{% url 'worldintel:player-detail' %}?dump={{ selected_dump.pk }}{% if selected_game_account %}&ga={{ selected_game_account.pk }}{% endif %}{% if row.owner_id %}&owner_id={{ row.owner_id|urlencode }}{% else %}&owner_name={{ row.owner_name|urlencode }}{% endif %}"
                  class="font-semibold text-ink hover:text-sea transition-colors">{{ row.owner_name|default:"Sem nome" }}</a>
-              {% if row.owner_id in vacation_owner_ids %}<span title="De férias">🌴</span>{% endif %}
-              {% if row.owner_id in inactive_banned_owner_ids %}<span title="Banido/inativo">🚫</span>{% endif %}
-              {% if row.owner_id in inactive_owner_ids %}<span title="Inativo" class="text-muted">💤</span>{% endif %}
+              {% if row.owner_id in vacation_owner_ids %}<span title="On vacation">🌴</span>{% endif %}
+              {% if row.owner_id in inactive_banned_owner_ids %}<span title="Banned/inactive">🚫</span>{% endif %}
+              {% if row.owner_id in inactive_owner_ids %}<span title="Inactive" class="text-muted">💤</span>{% endif %}
             </div>
             {% if row.owner_id %}<div class="text-[10px] text-muted font-mono">{{ row.owner_id }}</div>{% endif %}
           </td>
@@ -87,7 +87,7 @@
               <a href="{{ new_job_url }}?{% if selected_game_account %}ga={{ selected_game_account.pk }}&{% endif %}action=31&input_receiver_id={{ row.owner_id }}&input_receiver_name={{ row.owner_name|urlencode }}&input_msg_type=50"
                  hx-get="{{ new_job_url }}?{% if selected_game_account %}ga={{ selected_game_account.pk }}&{% endif %}action=31&input_receiver_id={{ row.owner_id }}&input_receiver_name={{ row.owner_name|urlencode }}&input_msg_type=50"
                  hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false" hx-boost="false"
-                 onclick="openModal('jobcreate')" title="Enviar mensagem"
+                 onclick="openModal('jobcreate')" title="Send message"
                  class="btn btn-secondary btn-sm !py-0.5 !px-2 text-[10px]">
                 <i class="bi bi-send"></i>
               </a>
@@ -95,14 +95,14 @@
               <a href="{{ new_job_url }}?{% if selected_game_account %}ga={{ selected_game_account.pk }}&{% endif %}action=15&input_target_owner_id={{ row.owner_id }}&input_target_owner={{ row.owner_name|urlencode }}"
                  hx-get="{{ new_job_url }}?{% if selected_game_account %}ga={{ selected_game_account.pk }}&{% endif %}action=15&input_target_owner_id={{ row.owner_id }}&input_target_owner={{ row.owner_name|urlencode }}"
                  hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false" hx-boost="false"
-                 onclick="openModal('jobcreate')" title="Enviar espião"
+                 onclick="openModal('jobcreate')" title="Send spy"
                  class="btn btn-secondary btn-sm !py-0.5 !px-2 text-[10px]">
                 <i class="bi bi-binoculars"></i>
               </a>
               {% endif %}
               {% endif %}
               <a href="{% url 'worldintel:player-detail' %}?dump={{ selected_dump.pk }}{% if selected_game_account %}&ga={{ selected_game_account.pk }}{% endif %}{% if row.owner_id %}&owner_id={{ row.owner_id|urlencode }}{% else %}&owner_name={{ row.owner_name|urlencode }}{% endif %}"
-                 class="btn btn-secondary btn-sm !py-0.5 !px-2 text-[10px]">Ver</a>
+                 class="btn btn-secondary btn-sm !py-0.5 !px-2 text-[10px]">View</a>
             </div>
           </td>
         </tr>
@@ -110,7 +110,7 @@
         <tr>
           <td colspan="9" class="py-8 text-center text-sm text-muted">
             <i class="bi bi-search block text-xl mb-2"></i>
-            Nenhum player encontrado.
+            No players found.
           </td>
         </tr>
         {% endfor %}
@@ -120,7 +120,7 @@
   {% if page_obj and page_obj.paginator.num_pages > 1 %}
   <div class="flex items-center justify-between px-4 py-2.5 text-xs" style="border-top:1px solid var(--ik-line);">
     <span class="text-muted">
-      Página <strong class="text-ink">{{ page_obj.number }}</strong> de <strong class="text-ink">{{ page_obj.paginator.num_pages }}</strong>
+      Page <strong class="text-ink">{{ page_obj.number }}</strong> of <strong class="text-ink">{{ page_obj.paginator.num_pages }}</strong>
       · {{ page_obj.start_index }}–{{ page_obj.end_index }} de {{ page_obj.paginator.count|intcomma }}
     </span>
     <div class="flex gap-1">
@@ -163,7 +163,7 @@
 {% else %}
 <div class="card text-center py-10">
   <i class="bi bi-database text-3xl text-muted block mb-3"></i>
-  <p class="text-sm text-muted">Nenhum dump disponível.</p>
+  <p class="text-sm text-muted">No dump available.</p>
   <a href="{{ dump_job_create_url }}"
      hx-get="{{ dump_job_create_url }}"
      hx-target="#job-modal-body"
@@ -172,7 +172,7 @@
      hx-boost="false"
      onclick="openModal('jobcreate')"
      class="btn btn-primary btn-sm mt-4">
-    <i class="bi bi-plus-circle"></i> Criar dump
+    <i class="bi bi-plus-circle"></i> Create dump
   </a>
 </div>
 {% endif %}

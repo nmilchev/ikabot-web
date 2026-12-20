@@ -16,6 +16,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.templatetags.static import static
 from django.db import models, transaction
 from django.utils import timezone
+from django.utils.translation import get_language
 from django.utils.timesince import timesince
 from django.views import View
 from django.views.generic import DetailView
@@ -179,9 +180,11 @@ def _job_display(job: Job) -> tuple[str, str]:
         inputs = {}
     if not isinstance(inputs, dict):
         inputs = {}
-    display_name = ACTION_CATALOG.get(job.action_code, {}).get("name", f"Ação {job.action_code}")
+    action_meta = ACTION_CATALOG.get(job.action_code, {})
+    english = (get_language() or "pt").lower().startswith("en")
+    display_name = (action_meta.get("name_en") if english else action_meta.get("name")) or f"Action {job.action_code}"
     if job.action_code == 2 and inputs.get("monitor_mode") == "arrival_check":
-        display_name = "Monitor de Chegada"
+        display_name = "Arrival monitor" if english else "Monitor de Chegada"
     city = inputs.get("city_name") or inputs.get("from_city_name") or inputs.get("to_city_name") or ""
     if job.action_code in {901, 902, 1006}:
         dtype_label = _DONATION_TYPE_LABELS.get(str(inputs.get("donation_type") or ""), "")
@@ -235,10 +238,14 @@ def _workflow_log_cycles(runs, context_for) -> list[dict]:
             continue
         blocks.sort(key=lambda block: block["first_at"])
         statuses = {job.status for job in run_jobs}
-        status_label, color = "Concluído", "var(--ik-good)"
+        english = (get_language() or "pt").lower().startswith("en")
+        status_label, color = ("Completed" if english else "Concluído"), "var(--ik-good)"
         for deciding, label, status_color in _CYCLE_STATUS:
             if statuses & deciding:
-                status_label, color = label, status_color
+                status_label, color = ({
+                    "Com erro": "Error", "Em execução": "Running", "Aguardando": "Waiting",
+                    "Concluído": "Completed", "Cancelado": "Cancelled",
+                }.get(label, label) if english else label), status_color
                 break
         entries = [entry for block in blocks for entry in block["entries"]]
         first_at = min(block["first_at"] for block in blocks)

@@ -11,7 +11,7 @@
         <h3 class="truncate text-lg font-bold text-ink ik-pv" x-text="city.name"></h3>
         <div class="text-[11px] text-muted" x-text="gaName"></div>
       </div>
-      <button type="button" class="text-muted hover:text-ink" @click="shown = false" aria-label="Fechar"><i class="bi bi-x-lg"></i></button>
+      <button type="button" class="text-muted hover:text-ink" @click="shown = false" aria-label="Close"><i class="bi bi-x-lg"></i></button>
     </div>
 
     <div class="overflow-y-auto px-5 py-4 space-y-4">
@@ -29,7 +29,7 @@
                   <i class="bi bi-check-lg"></i></span>
                 <img :src="b.icon" x-show="b.icon" alt="" class="mx-auto h-12 w-14 object-contain">
                 <div class="mt-1 truncate text-[12px] font-semibold text-ink" x-text="b.name"></div>
-                <div class="text-[10px] text-muted" x-text="b.mode === 'new' ? 'novo' : `nível ${b.level}${b.upgrading ? ' · em obra' : ''}`"></div>
+                <div class="text-[10px] text-muted" x-text="b.mode === 'new' ? 'new' : `level ${b.level}${b.upgrading ? ' · under construction' : ''}`"></div>
                 <div class="mt-1.5 flex items-center justify-center gap-1" x-show="picked[b.key]" @click.stop>
                   <button type="button" class="h-6 w-6 rounded border text-[12px]" style="border-color: var(--ik-line);" @click="step(b, -1)">−</button>
                   <input type="number" min="1" max="86" class="form-input text-center text-[12px]" style="width: 3.2rem; padding: 2px;"
@@ -44,10 +44,10 @@
     </div>
 
     <div class="flex items-center gap-2 border-t px-5 py-3" style="border-color: var(--ik-line);">
-      <span class="text-[12px] text-muted" x-text="count() ? `${count()} edifício${count() > 1 ? 's' : ''} · entra no plano de construção da conta` : 'Escolha um ou mais edifícios'"></span>
-      <button type="button" class="btn btn-secondary btn-sm ml-auto" @click="shown = false">Cancelar</button>
+      <span class="text-[12px] text-muted" x-text="count() ? `${count()} building${count() > 1 ? 's' : ''} · added to the account construction plan` : 'Choose one or more buildings'"></span>
+      <button type="button" class="btn btn-secondary btn-sm ml-auto" @click="shown = false">Cancel</button>
       <button type="button" class="btn btn-primary btn-sm" :disabled="sending || !count()" @click="send()">
-        <i class="bi" :class="sending ? 'bi-hourglass-split' : 'bi-hammer'"></i> Adicionar ao plano</button>
+        <i class="bi" :class="sending ? 'bi-hourglass-split' : 'bi-hammer'"></i> Add to plan</button>
     </div>
   </div>
 </div>
@@ -87,13 +87,13 @@
         const csrf = (document.cookie.match(/(?:^|;\s*)csrftoken=([^;]+)/) || [])[1] || '';
         const body = new URLSearchParams({game_account: this.ga, action_code: '1002', auto_transport: 'on', freighter_threshold: '30000',
                                           queue_strategy: 'eta_first', research_reduction: '14', construction_plan_json: JSON.stringify(this.steps())});
-        let toast = {type: 'error', message: 'Falha ao enviar a construção.'};
+        let toast = {type: 'error', message: 'Could not submit the construction.'};
         try {
           const resp = await fetch("{% url 'jobs:job-submit' %}", {method: 'POST', body,
             headers: {'X-CSRFToken': decodeURIComponent(csrf), 'Content-Type': 'application/x-www-form-urlencoded'}});
           const trigger = JSON.parse(resp.headers.get('HX-Trigger') || '{}');
           if (trigger.toast) toast = trigger.toast;
-          else if (resp.ok) toast = {type: 'success', message: 'Construção adicionada ao plano.'};
+          else if (resp.ok) toast = {type: 'success', message: 'Construction added to the plan.'};
           if (toast.type === 'success') this.shown = false;
         } catch (e) {}
         window.dispatchEvent(new CustomEvent('toast', {detail: toast}));

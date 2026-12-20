@@ -1,5 +1,7 @@
 import unicodedata
 
+from django.utils.translation import get_language
+
 from .admin import ACTIONS as ADMIN_ACTIONS
 from .automation import ACTIONS as AUTOMATION_ACTIONS
 from .constants import (
@@ -39,6 +41,29 @@ ACTIONS_BY_CATEGORY: dict[str, list[int]] = {}
 for code, meta in sorted(ACTION_CATALOG.items()):
     category = meta.get("category", CAT_ACCOUNT)
     ACTIONS_BY_CATEGORY.setdefault(category, []).append(code)
+
+
+# The action catalog was originally written in Portuguese.  Keep the original
+# descriptions for Portuguese users, but provide real English copy for the
+# English catalog instead of leaking the source text into the cards.
+_EN_ACTION_DESCRIPTIONS = {
+    1: "Upgrades an existing building in a city.",
+    2: "Sends resources from one city to another.",
+    3: "Plans and distributes resources between cities, consolidating shipments by route.",
+    14: "Builds a new building in an empty slot.",
+    23: "Adjusts the worker ratio in the sawmill and luxury-resource production.",
+    28: "Uses a premium item from the inventory or trades resources with the premium merchant.",
+    29: "Buys merchant ships or cargo ships in a city, respecting available gold and harbor capacity.",
+    1001: "Synchronizes building data with the account snapshot.",
+    1002: "Runs a multi-step construction plan with a queue for each city and reserved resources.",
+    1006: "Donates resources periodically in a loop.",
+    1301: "Chooses a model city and one or more target cities, then creates a construction plan for each target.",
+    1303: "Reduces levels or completely demolishes buildings in several cities, with confirmation before each step.",
+    820: "Opens the colonization screen, validates the slot, and submits the colony foundation.",
+    821: "Opens the colony-abandonment screen, solves the captcha through the Hub, and confirms removal.",
+    901: "Donates resources to the forest, a luxury resource, or both.",
+    1003: "Distributes resources between cities periodically in a loop.",
+}
 
 
 def get_action_info(code: int) -> dict | None:
@@ -85,23 +110,31 @@ def get_actions_for_ui() -> list[dict]:
         if not codes:
             continue
         category_meta = CATEGORY_META[category_key]
+        english = (get_language() or "pt").lower().startswith("en")
         actions = []
         for code in codes:
             meta = ACTION_CATALOG[code]
             if meta.get("ui_hidden"):
                 continue
             fields = _field_labels(meta)
+            action_name = meta.get("name_en") or meta["name"] if english else meta["name"]
+            if english:
+                description = _EN_ACTION_DESCRIPTIONS.get(code) or (
+                    f"Configure and run {meta.get('name_en') or meta['name'].lower()}."
+                )
+            else:
+                description = meta.get("description", "")
             actions.append(
                 {
                     "code": code,
-                    "name": meta["name"],
+                    "name": action_name,
                     "name_en": meta.get("name_en", ""),
                     "search": _search_text(meta["name"], meta.get("name_en", ""), meta.get("description", ""), str(code),
                                            category_meta["label"], *fields,
                                            "loop" if meta.get("recurring") else "", "longa" if meta.get("long_running") else ""),
                     "fields": "|".join(fields),
                     "icon": meta.get("icon", "bi-play"),
-                    "description": meta.get("description", ""),
+                    "description": description,
                     "recurring": meta.get("recurring", False),
                     "long_running": meta.get("long_running", False),
                     "has_inputs": bool(meta.get("inputs")),
@@ -111,7 +144,7 @@ def get_actions_for_ui() -> list[dict]:
         groups.append(
             {
                 "key": category_key,
-                "label": category_meta["label"],
+                    "label": category_meta.get("label_en", category_meta["label"]) if english else category_meta["label"],
                 "icon": category_meta["icon"],
                 "color": category_meta["color"],
                 "actions": actions,

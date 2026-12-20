@@ -1,10 +1,10 @@
 {% extends base_template|default:"base.html" %}
 {% load humanize static hub_tags l10n manual_control %}
 
-{% block title %}Painel do Jogo{% endblock %}
+{% block title %}{{ UI.game.title }}{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <span class="text-ink">Painel do Jogo</span>
+  <span class="mx-1">/</span> <span class="text-ink">{{ UI.game.title }}</span>
 {% endblock %}
 
 {% block content %}
@@ -220,7 +220,7 @@
     {% with hold=card.login_hold %}{% if hold %}
     <div class="gc-hold" x-data="{ hold: false }" data-login-hold="{{ hold.code }}">
       <button type="button" class="gc-hold-bar" @click.stop="hold = !hold" :aria-expanded="hold">
-        <i class="bi bi-hourglass-split"></i><b>LOGIN EM ESPERA</b><span>até {{ hold.until_text }}</span><span class="sep">&middot;</span><span>{{ hold.label }}</span>{% if hold.waiting_jobs %}<span class="sep">&middot;</span><span>{{ hold.waiting_jobs }} job{{ hold.waiting_jobs|pluralize }} aguardando</span>{% endif %}
+        <i class="bi bi-hourglass-split"></i><b>LOGIN WAITING</b><span>until {{ hold.until_text }}</span><span class="sep">&middot;</span><span>{{ hold.label }}</span>{% if hold.waiting_jobs %}<span class="sep">&middot;</span><span>{{ hold.waiting_jobs }} job{{ hold.waiting_jobs|pluralize }} waiting</span>{% endif %}
         <span class="more"><span x-text="hold ? 'Fechar' : 'Detalhes'">Detalhes</span> <i class="bi" :class="hold ? 'bi-chevron-up' : 'bi-chevron-down'"></i></span>
       </button>
       <div class="gc-hold-body" x-show="hold" x-cloak>
@@ -237,7 +237,7 @@
     {% with rest=card.rest %}{% if rest and rest.resting %}
     <div class="gc-hold rest" x-data="{ gone: false }" x-show="!gone" data-rest>
       <div class="gc-hold-bar">
-        <i class="bi bi-moon-stars"></i><b>DESCANSANDO</b><span>até {{ rest.until_text }}</span>{% if rest.since_text %}<span class="sep">&middot;</span><span>desde {{ rest.since_text }}</span>{% endif %}
+        <i class="bi bi-moon-stars"></i><b>RESTING</b><span>until {{ rest.until_text }}</span>{% if rest.since_text %}<span class="sep">&middot;</span><span>since {{ rest.since_text }}</span>{% endif %}
         <button type="button" class="wake" @click.stop
                 hx-post="{% url 'game:rest-wake' %}" hx-vals='{"game_account_id": "{{ card.game_account_id }}"}' hx-swap="none"
                 @htmx:after-request="if (event.detail.successful) gone = true">
@@ -270,10 +270,10 @@
           <div class="flex flex-wrap items-center gap-2">
             <span style="display: inline-flex; flex-wrap: wrap; align-items: baseline; column-gap: .3rem; max-width: 100%;">
             <h3 class="text-sm font-semibold text-ink ik-pv" style="overflow-wrap: break-word;" data-gc="name" data-default="{{ card.player_name|default:card.account.label }}" title="{{ card.pref.display_name|default:card.player_name|default:card.account.label }}">{{ card.pref.display_name|default:card.player_name|default:card.account.label }}</h3>
-            {% if card.alliance_tag %}<span class="text-sm font-semibold ik-pv" style="color: var(--ik-muted);" title="Aliança">[{{ card.alliance_tag }}]</span>{% endif %}
+            {% if card.alliance_tag %}<span class="text-sm font-semibold ik-pv" style="color: var(--ik-muted);" title="Alliance">[{{ card.alliance_tag }}]</span>{% endif %}
             </span>
             {% if card.ip_sharing_names %}<a @click.stop href="{% url 'diplomacy:ip-sharing' %}" class="ik-pv" style="font-size:13px;color:var(--ik-muted);" aria-label="Partilha de IP" title="Partilha de IP confirmada com {{ card.ip_sharing_names|join:', ' }}"><i class="bi bi-link-45deg"></i></a>{% endif %}
-            {% if card.ip_sharing_warning %}<a @click.stop href="{% url 'diplomacy:ip-sharing' %}" style="font-size:12px;color:var(--ik-gold-dark);" aria-label="Revisar partilha de IP" title="IP de saída em comum confirmado, sem acordo na última consulta"><i class="bi bi-link-45deg"></i></a>{% endif %}
+            {% if card.ip_sharing_warning %}<a @click.stop href="{% url 'diplomacy:ip-sharing' %}" style="font-size:12px;color:var(--ik-gold-dark);" aria-label="Review IP sharing" title="Shared outgoing IP confirmed, with no agreement in the last check"><i class="bi bi-link-45deg"></i></a>{% endif %}
             <span class="gc-tag" data-gc="tag" {% if not card.pref.tag %}hidden{% endif %} style="background: {{ card.pref.accent|default:'var(--ik-sea)' }};">{{ card.pref.tag }}</span>
             {% if card.under_attack %}
             <span class="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-bold text-white animate-pulse cursor-pointer"
@@ -284,7 +284,7 @@
             {% endif %}
             {% if card.pirate_raids %}
             <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold text-white cursor-pointer"
-                  style="background: #6b4f2a;" title="{{ card.pirate_raids }} assalto(s) pirata(s) a caminho: quem defende é a tripulação da Fortaleza dos Piratas — ver em Movimentos"
+                  style="background: #6b4f2a;" title="{{ card.pirate_raids }} pirate raid(s) incoming: defended by the Pirate Fortress crew — see Movements"
                   @click.stop="open = true; tab = 'moves'">
               <img src="{% static 'game/buildings/piratefortress.png' %}" alt="" class="h-4 w-4 object-contain"> ASSALTO PIRATA
             </span>
@@ -292,17 +292,17 @@
             {% if card.on_vacation %}
             <span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[10px] font-bold text-white"
                   style="background: var(--ik-sea);"
-                  title="Conta em modo férias{% if card.vacation_since %} desde {{ card.vacation_since|date:'d/m/Y H:i' }}{% endif %}. {% if card.vacation_mandatory_over %}O período obrigatório de 2 dias já passou: qualquer login tira a conta das férias.{% elif card.vacation_mandatory_until %}Período obrigatório até {{ card.vacation_mandatory_until|date:'d/m H:i' }} (no máximo); até lá o jogo bloqueia o login.{% endif %} Os jobs desta conta ficam em espera para não tira-la das férias. Para sair, use o botão ao lado (Modo Férias - desativar).">
-              <i class="bi bi-umbrella-fill"></i> DE FÉRIAS{% if card.vacation_since %} &middot; desde {{ card.vacation_since|date:"d/m H:i" }}{% endif %}
+                  title="Account is in vacation mode{% if card.vacation_since %} since {{ card.vacation_since|date:'d/m/Y H:i' }}{% endif %}. {% if card.vacation_mandatory_over %}The mandatory 2-day period has passed: any login ends vacation mode.{% elif card.vacation_mandatory_until %}Mandatory period until {{ card.vacation_mandatory_until|date:'d/m H:i' }} (at most); the game blocks login until then.{% endif %} Jobs for this account wait so vacation mode is not ended. Use the button beside it to leave vacation mode.">
+              <i class="bi bi-umbrella-fill"></i> ON VACATION{% if card.vacation_since %} &middot; since {{ card.vacation_since|date:"d/m H:i" }}{% endif %}
             </span>
             <button type="button"
                     class="inline-flex items-center gap-1 whitespace-nowrap rounded-full border px-2 py-0.5 text-[10px] font-semibold"
                     style="border-color: rgba(79,134,185,0.45); color: var(--ik-sea);"
-                    title="Abrir a ação Modo Férias para tirar esta conta das férias (os jobs em espera voltam a rodar)"
+                    title="Open Vacation Mode to end vacation for this account (waiting jobs will run again)"
                     hx-get="{% url 'jobs:job-form' %}?ga={{ card.game_account_id }}&action=25&input_enable=False"
                     hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false"
                     onclick="event.stopPropagation(); this.dispatchEvent(new CustomEvent('open-modal-jobcreate', {bubbles: true}));">
-              <i class="bi bi-box-arrow-right"></i> Sair das férias
+              <i class="bi bi-box-arrow-right"></i> Leave vacation
             </button>
             {% endif %}
             {% control_chip card.game_account_id %}
@@ -367,7 +367,7 @@
                 {% endif %}
                 {% if card.upkeep %}
                 <div class="flex justify-between text-[10px]">
-                  <span class="text-muted">Manutenção</span>
+                  <span class="text-muted">Maintenance</span>
                   <span class="font-mono text-red-500">{{ card.upkeep|intcomma }}/h</span>
                 </div>
                 {% endif %}
@@ -386,11 +386,11 @@
                 {% if card.barbarians_per_hour %}
                 {# N-194: the gold looted from the barbarian villages (last 24 h, per hour), beside the game's own numbers #}
                 <div class="flex justify-between text-[10px]">
-                  <span class="text-muted">Bárbaros (ouro, 24 h)</span>
+                  <span class="text-muted">Barbarians (gold, 24h)</span>
                   <span class="font-mono text-green-600">+{{ card.barbarians_per_hour|intcomma }}/h</span>
                 </div>
                 <div class="flex justify-between text-[10px] pt-1" style="border-top: 1px solid var(--ik-line);">
-                  <span class="font-semibold text-ink">Com bárbaros</span>
+                  <span class="font-semibold text-ink">With barbarians</span>
                   <span class="font-mono font-bold {% if card.income_with_barbarians >= 0 %}text-green-600{% else %}text-red-500{% endif %}">
                     {% if card.income_with_barbarians > 0 %}+{% endif %}{{ card.income_with_barbarians|intcomma }}/h
                   </span>
@@ -415,7 +415,7 @@
             {% if card.net_wine_rate > 0 %}+{% endif %}{{ card.net_wine_rate|floatformat:0 }}/h
             {# Wine balance tooltip #}
             <div class="pointer-events-none absolute right-0 top-full z-20 mt-1 hidden w-48 rounded-lg border border-[var(--ik-line)] bg-paper p-2.5 text-left shadow-xl group-hover:block">
-              <div class="text-[10px] font-bold text-ink mb-1.5">Balanço de Vinho</div>
+              <div class="text-[10px] font-bold text-ink mb-1.5">Wine balance</div>
               <div class="space-y-1">
                 <div class="flex justify-between text-[10px]">
                   <span class="text-muted">Estoque</span>
@@ -432,13 +432,13 @@
                   </span>
                 </div>
                 <div class="flex justify-between text-[10px] pt-1" style="border-top: 1px solid var(--ik-line);">
-                  <span class="font-semibold text-ink">Duração</span>
+                  <span class="font-semibold text-ink">Duration</span>
                   {% if card.total_wine_hours is not None %}
                   <span class="font-mono font-bold {% if card.total_wine_hours < 24 %}text-red-500{% elif card.total_wine_hours < 72 %}text-amber-500{% else %}text-green-600{% endif %}">
                     {{ card.total_wine_hours|hours_display }}
                   </span>
                   {% elif card.net_wine_rate >= 0 %}
-                  <span class="font-bold text-green-600">Superávit</span>
+                  <span class="font-bold text-green-600">Surplus</span>
                   {% else %}
                   <span class="text-muted">-</span>
                   {% endif %}
@@ -453,14 +453,14 @@
         </div>
 
         {% if card.snapshot %}
-        <span class="text-[10px] text-muted" title="Última atualização" data-gc-ind="updated" {% if "updated" not in card.pref.indicators %}data-gc-off{% endif %}>
+        <span class="text-[10px] text-muted" title="Last update" data-gc-ind="updated" {% if "updated" not in card.pref.indicators %}data-gc-off{% endif %}>
           <i class="bi bi-clock"></i> {{ card.snapshot.updated_at|timesince }}
         </span>
         {% endif %}
 
         {# Action buttons (stop propagation to prevent collapse) #}
         <div class="flex items-center gap-1" @click.stop>
-          <button type="button" class="btn btn-secondary btn-sm !px-2 !py-1" title="Personalizar cartão"
+          <button type="button" class="btn btn-secondary btn-sm !px-2 !py-1" title="Customize card"
                   @click="$dispatch('gc-open', {id: '{{ card.game_account_id }}'})">
             <i class="bi bi-gear text-xs"></i>
           </button>
@@ -492,7 +492,7 @@
       </button>
       <button @click="tab='buildings'" :class="tab==='buildings' ? 'bg-[var(--ik-sea)] text-white' : 'text-muted hover:text-ink'"
               class="px-3 py-1 rounded text-xs font-semibold transition-colors">
-        <i class="bi bi-building"></i> Construções
+        <i class="bi bi-building"></i> Construction
       </button>
       {# N-294 #}
       <button @click="tab='moves'" :class="tab==='moves' ? 'bg-[var(--ik-sea)] text-white' : 'text-muted hover:text-ink'"
@@ -527,7 +527,7 @@
                 <img src="{% static 'game/resources/icon_wine.png' %}" class="w-4 h-4 inline" title="Vinho">
               </th>
               <th class="text-right py-2 px-1 text-muted font-semibold">
-                <img src="{% static 'game/resources/icon_marble.png' %}" class="w-4 h-4 inline" title="Mármore">
+                <img src="{% static 'game/resources/icon_marble.png' %}" class="w-4 h-4 inline" title="Marble">
               </th>
               <th class="text-right py-2 px-1 text-muted font-semibold">
                 <img src="{% static 'game/resources/icon_glass.png' %}" class="w-4 h-4 inline" title="Cristal">
@@ -536,7 +536,7 @@
                 <img src="{% static 'game/resources/icon_sulfur.png' %}" class="w-4 h-4 inline" title="Enxofre">
               </th>
               <th class="text-right py-2 px-1 text-muted font-semibold">Total</th>
-              <th class="text-center py-2 px-1 text-muted font-semibold" title="População">
+              <th class="text-center py-2 px-1 text-muted font-semibold" title="Population">
                 <i class="bi bi-people-fill"></i>
               </th>
             </tr>
@@ -578,7 +578,7 @@
                   <span class="inline-flex items-center gap-0.5 text-amber-500"
                         x-data="cityCountdown({{ city.construction_end_at|default:0 }})"
                         x-init="start()"
-                        title="{{ city.upgrading_count }} construção em andamento">
+                        title="{{ city.upgrading_count }} building upgrade(s) in progress">
                     <i class="bi bi-arrow-up-circle-fill text-[10px]"></i>
                     <span x-show="label" x-text="label" class="text-[9px] font-mono font-semibold leading-none tabular-nums"></span>
                   </span>
@@ -674,20 +674,20 @@
              style="font-family: Arial, sans-serif;">
           <table class="w-full" style="border-collapse: collapse;">
             <tr>
-              <td class="py-0.5 pr-2 text-left whitespace-nowrap" style="color:#5a4a2a;">No armazém:</td>
+              <td class="py-0.5 pr-2 text-left whitespace-nowrap" style="color:#5a4a2a;">In warehouse:</td>
               <td class="py-0.5 text-right font-mono font-bold" style="color:#3a2a0a;" x-text="new Intl.NumberFormat('pt-BR').format(tt.current)"></td>
             </tr>
             <template x-if="!tt.is_wine && tt.production_hour > 0">
               <tr>
                 <td class="py-0.5 pr-2 text-left whitespace-nowrap" style="color:#5a4a2a;">
-                  <span x-text="'Produção por hora ' + tt.label + ':'"></span>
+                  <span x-text="'Production per hour ' + tt.label + ':'"></span>
                 </td>
                 <td class="py-0.5 text-right font-mono font-bold" style="color:#2d6e2d;" x-text="new Intl.NumberFormat('pt-BR').format(Math.round(tt.production_hour))"></td>
               </tr>
             </template>
             <template x-if="tt.is_wine && tt.production_hour > 0">
               <tr>
-                <td class="py-0.5 pr-2 text-left whitespace-nowrap" style="color:#5a4a2a;">Produção por hora:</td>
+                <td class="py-0.5 pr-2 text-left whitespace-nowrap" style="color:#5a4a2a;">Production per hour:</td>
                 <td class="py-0.5 text-right font-mono font-bold" style="color:#2d6e2d;" x-text="new Intl.NumberFormat('pt-BR').format(Math.round(tt.production_hour))"></td>
               </tr>
             </template>
@@ -716,7 +716,7 @@
               </tr>
             </template>
             <tr>
-              <td class="py-0.5 pr-2 text-left whitespace-nowrap" style="color:#5a4a2a;">Capacidade do Armazém:</td>
+              <td class="py-0.5 pr-2 text-left whitespace-nowrap" style="color:#5a4a2a;">Warehouse capacity:</td>
               <td class="py-0.5 text-right font-mono font-bold" style="color:#3a2a0a;" x-text="new Intl.NumberFormat('pt-BR').format(tt.capacity)"></td>
             </tr>
             <template x-if="tt.market > 0">
@@ -830,7 +830,7 @@
       {% else %}
       <div class="text-center py-6 text-sm text-muted">
         <i class="bi bi-info-circle text-lg block mb-2"></i>
-        Nenhum dado de cidade disponível.
+        No city data available.
         <button hx-post="{% url 'game:run-action' %}"
                 hx-vals='{"game_account_id": "{{ card.game_account.pk }}", "action_code": "100"}'
                 hx-swap="none"
@@ -876,7 +876,7 @@
             <div class="min-w-0">
               <p class="gm-stat-l">Tropas</p>
               <p class="gm-stat-v">{{ card.troop_total|intcomma }}</p>
-              <p class="gm-stat-s">{% if card.transit.troops %}{{ card.garrison_troops|intcomma }} nas cidades · {{ card.transit.troops|intcomma }} em trânsito{% endif %}{% if card.troops_training %}{% if card.transit.troops %} · {% endif %}+{{ card.troops_training|intcomma }} em treino{% endif %}</p>
+              <p class="gm-stat-s">{% if card.transit.troops %}{{ card.garrison_troops|intcomma }} in cities · {{ card.transit.troops|intcomma }} in transit{% endif %}{% if card.troops_training %}{% if card.transit.troops %} · {% endif %}+{{ card.troops_training|intcomma }} training{% endif %}</p>
             </div>
           </div>
           <div class="gm-stat" style="--gm-c: var(--ik-sea); --gm-soft: rgba(79,134,185,.12);">
@@ -884,7 +884,7 @@
             <div class="min-w-0">
               <p class="gm-stat-l">Frotas</p>
               <p class="gm-stat-v">{{ card.ship_total|intcomma }}</p>
-              <p class="gm-stat-s">{% if card.transit.ships %}{{ card.garrison_ships|intcomma }} nas cidades · {{ card.transit.ships|intcomma }} em trânsito{% endif %}{% if card.ships_training %}{% if card.transit.ships %} · {% endif %}+{{ card.ships_training|intcomma }} em treino{% endif %}</p>
+              <p class="gm-stat-s">{% if card.transit.ships %}{{ card.garrison_ships|intcomma }} in cities · {{ card.transit.ships|intcomma }} in transit{% endif %}{% if card.ships_training %}{% if card.transit.ships %} · {% endif %}+{{ card.ships_training|intcomma }} training{% endif %}</p>
             </div>
           </div>
         </div>
@@ -892,7 +892,7 @@
         {# N-140: one's own troops and warships on their way (a move between cities is not a loss) #}
         {% if card.transit.movements %}
         <section class="gm-sec">
-          <h5 class="gm-h"><i class="bi bi-signpost-split"></i> Em trânsito</h5>
+          <h5 class="gm-h"><i class="bi bi-signpost-split"></i> In transit</h5>
           <div class="gm-moves">
             {% for move in card.transit.movements %}
             <div class="gm-move">
@@ -1049,7 +1049,7 @@
       </div>
       {% else %}
       <div class="gm-empty">
-        <i class="bi bi-shield"></i> Nenhum dado militar ainda; chega com o próximo Verificar Status
+        <i class="bi bi-shield"></i> No military data yet; it will arrive with the next Check Status
       </div>
       {% endif %}
       <template x-if="mt">
@@ -1094,7 +1094,7 @@
           <span class="gm-found" x-show="n(q) && found()" x-text="found()"></span>
           <div class="gm-fwrap" @click.outside="open = false">
             <label class="gm-search"><i class="bi bi-search"></i>
-              <input type="search" x-model="q" placeholder="Buscar prédio" aria-label="Buscar prédio nesta conta" autocomplete="off"
+              <input type="search" x-model="q" placeholder="Search buildings" aria-label="Search buildings in this account" autocomplete="off"
                      role="combobox" :aria-expanded="open" @focus="show()" @input="pick = ''; active = 0; open = true"
                      @keydown.arrow-down.prevent="move(1)" @keydown.arrow-up.prevent="move(-1)"
                      @keydown.enter.prevent="choose(list()[active])" @keydown.escape="q ? (q = '', pick = '') : (open = false)">
@@ -1114,7 +1114,7 @@
         </div>
         {# nothing found: say so, or the tab looks like a closed card #}
         <div class="gm-empty" x-show="n(q) && !found()" x-cloak>
-          <i class="bi bi-search"></i> <span>Nenhum prédio com "<span x-text="q"></span>" nesta conta</span>
+          <i class="bi bi-search"></i> <span>No building matching "<span x-text="q"></span>" in this account</span>
           <button type="button" class="gm-btn" @click="q = ''">Limpar</button>
         </div>
         {% for city in card.cities %}
@@ -1132,9 +1132,9 @@
             </div>
             <div class="gm-bact">
               <a href="{% url 'game:construction' %}?reorder={{ card.game_account_id }}:{{ city.id }}" class="gm-btn"
-                 title="Reorganizar edifícios desta cidade (arrastar e soltar)"><i class="bi bi-arrows-move"></i> Reorganizar</a>
+                 title="Reorder buildings in this city (drag and drop)"><i class="bi bi-arrows-move"></i> Reorder</a>
               <button type="button" class="gm-btn bad"
-                 title="Demolir edifícios desta conta (Ações do Jogo, com confirmações)"
+                 title="Demolish buildings in this account (Game Actions, with confirmations)"
                  hx-get="{% url 'jobs:job-form' %}?ga={{ card.game_account_id }}&action=1303"
                  hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false"
                  onclick="this.dispatchEvent(new CustomEvent('open-modal-jobcreate', {bubbles: true}));"><i class="bi bi-trash3"></i> Demolir</button>
@@ -1146,7 +1146,7 @@
             {% if bld.building and bld.building != "empty" %}
             <div class="gm-b{% if bld.is_upgrading %} up{% endif %}" data-b="{{ bld.building|building_name }}" data-bid="{{ bld.building }}" data-lv="{{ bld.level }}"
                  :class="n(q) && (hitTile($el) ? 'hit' : 'dim')"
-                 title="{{ bld.building|building_name }} · nível {{ bld.level }}{% if bld.is_upgrading %} (em construção{% if bld.construction_remaining_human %} · {{ bld.construction_remaining_human }}{% endif %}){% endif %}">
+                 title="{{ bld.building|building_name }} · level {{ bld.level }}{% if bld.is_upgrading %} (under construction{% if bld.construction_remaining_human %} · {{ bld.construction_remaining_human }}{% endif %}){% endif %}">
               {% with bld.building|building_icon as icon_path %}
               {% if icon_path %}<img src="{% static icon_path %}" alt="{{ bld.building|building_name }}">{% else %}<i class="bi {{ bld.building|building_bi_icon }}"></i>{% endif %}
               {% endwith %}
@@ -1156,7 +1156,7 @@
             {% endif %}
             {% endfor %}
             {# N-144: raise one of these, or build a new one, straight into the construction plan #}
-            <button type="button" class="gm-b gm-add" title="Construção rápida nesta cidade" :class="n(q) && 'dim'"
+            <button type="button" class="gm-b gm-add" title="Quick construction in this city" :class="n(q) && 'dim'"
                     @click="$dispatch('quick-build', {ga: '{{ card.game_account_id }}', gaName: '{{ card.player_name|default:card.account.label|escapejs }}', city: JSON.parse($el.nextElementSibling.textContent)})">
               <img src="{% static 'game/city/b/baustelle_statisch.png' %}" alt="Construir">
               <span class="gm-lv"><i class="bi bi-plus"></i></span>
@@ -1168,7 +1168,7 @@
         {% endfor %}
       </div>
       {% else %}
-      <div class="gm-empty"><i class="bi bi-building"></i> Nenhum dado de construção ainda</div>
+      <div class="gm-empty"><i class="bi bi-building"></i> No construction data yet</div>
       {% endif %}
     </div>
 
@@ -1183,17 +1183,17 @@
 
   <div class="card text-center py-10" x-show="filterVisibleCount === 0" x-cloak>
     <i class="bi bi-funnel text-3xl text-muted" style="opacity:.4;"></i>
-    <p class="mt-2 text-sm font-semibold text-ink">Nenhuma conta com esses filtros</p>
-    <button type="button" class="btn btn-secondary btn-sm mt-3" @click="clearFilters()"><i class="bi bi-x"></i> Limpar filtros</button>
+    <p class="mt-2 text-sm font-semibold text-ink">No accounts match these filters</p>
+    <button type="button" class="btn btn-secondary btn-sm mt-3" @click="clearFilters()"><i class="bi bi-x"></i> Clear filters</button>
   </div>
 </div>
 
 {% else %}
 <div data-tour="game"><div class="card text-center py-12">
   <i class="bi bi-controller text-4xl text-muted block mb-3"></i>
-  <p class="text-sm text-muted">Nenhuma conta de jogo encontrada.</p>
+  <p class="text-sm text-muted">No game accounts found.</p>
   <a href="{% url 'accounts:account-list' %}" class="btn btn-primary btn-sm mt-4">
-    <i class="bi bi-plus-circle"></i> Gerenciar Contas
+    <i class="bi bi-plus-circle"></i> Manage accounts
   </a>
 </div></div>
 <template data-tour-example="game">{% include "game/partials/tour_example.html" %}</template>
@@ -1345,8 +1345,8 @@
           <div class="min-w-0 flex-1">
             <div class="font-bold" x-text="w.name"></div>
             <div class="flex justify-between gap-2"><span class="gm-uc-l">Dano:</span><span class="font-mono font-bold"><span x-text="n(w.damage)"></span><span x-show="w.up" class="gm-uc-up" x-text="' (+' + n(w.up) + ')'"></span></span></div>
-            <div class="flex items-center justify-between gap-2"><span class="gm-uc-l">Precisão:</span><span class="flex items-center gap-1.5"><span class="gm-uc-bar"><i :style="`width:${w.precision}%`"></i></span><span class="font-mono font-bold" x-text="w.precision + '%'"></span></span></div>
-            <div x-show="w.ammo" class="flex justify-between gap-2"><span class="gm-uc-l">Munições:</span><span class="font-mono font-bold" x-text="w.ammo"></span></div>
+            <div class="flex items-center justify-between gap-2"><span class="gm-uc-l">Accuracy:</span><span class="flex items-center gap-1.5"><span class="gm-uc-bar"><i :style="`width:${w.precision}%`"></i></span><span class="font-mono font-bold" x-text="w.precision + '%'"></span></span></div>
+            <div x-show="w.ammo" class="flex justify-between gap-2"><span class="gm-uc-l">Ammunition:</span><span class="font-mono font-bold" x-text="w.ammo"></span></div>
           </div>
         </div>
       </template>

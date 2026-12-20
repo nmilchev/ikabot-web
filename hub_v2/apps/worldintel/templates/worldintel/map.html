@@ -1,13 +1,13 @@
 {% extends base_template|default:"base.html" %}
 {% load static %}
 
-{% block title %}Inteligência — Mapa{% endblock %}
+{% block title %}{{ UI.worldintel.title }} — {{ UI.worldintel.map }}{% endblock %}
 
 {% block breadcrumb_items %}
   <span class="mx-1">/</span>
-  <a href="{% url 'worldintel:players' %}" class="text-ink">Inteligência</a>
+  <a href="{% url 'worldintel:players' %}" class="text-ink">Intelligence</a>
   <span class="mx-1">/</span>
-  <span class="text-muted">Mapa</span>
+  <span class="text-muted">{{ UI.worldintel.map }}</span>
 {% endblock %}
 
 {% block content %}
@@ -47,29 +47,29 @@
 <div class="space-y-4">
 
   <div class="flex items-center justify-between">
-    <h1 class="text-xl font-bold text-ink">Inteligência do Mundo</h1>
+    <h1 class="text-xl font-bold text-ink">{{ UI.worldintel.title }}</h1>
   </div>
 
   <div class="flex flex-wrap gap-1">
     <a href="{% url 'worldintel:players' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
        class="px-3 py-1.5 rounded text-xs font-semibold text-muted hover:text-ink transition-colors">
-      <i class="bi bi-people-fill"></i> Players
+      <i class="bi bi-people-fill"></i> {{ UI.worldintel.players }}
     </a>
     <a href="{% url 'worldintel:islands' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
        class="px-3 py-1.5 rounded text-xs font-semibold text-muted hover:text-ink transition-colors">
-      <i class="bi bi-geo-fill"></i> Ilhas
+      <i class="bi bi-geo-fill"></i> {{ UI.worldintel.islands }}
     </a>
     <a href="{% url 'worldintel:map' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
        class="px-3 py-1.5 rounded text-xs font-semibold bg-[var(--ik-sea)] text-white transition-colors">
-      <i class="bi bi-map-fill"></i> Mapa
+      <i class="bi bi-map-fill"></i> {{ UI.worldintel.map }}
     </a>
     <a href="{% url 'worldintel:targets' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
        class="px-3 py-1.5 rounded text-xs font-semibold text-muted hover:text-ink transition-colors">
-      <i class="bi bi-crosshair"></i> Alvos
+      <i class="bi bi-crosshair"></i> {{ UI.worldintel.targets }}
     </a>
     <a href="{% url 'worldintel:dumps' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
        class="px-3 py-1.5 rounded text-xs font-semibold text-muted hover:text-ink transition-colors">
-      <i class="bi bi-database"></i> Dumps
+      <i class="bi bi-database"></i> {{ UI.worldintel.dumps }}
     </a>
   </div>
 
@@ -77,16 +77,16 @@
   <div class="card !p-3 flex flex-wrap items-center gap-3">
     <form method="get" class="flex flex-wrap items-end gap-3">
       <div class="flex-shrink-0">
-        <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Conta</label>
+          <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">{{ UI.worldintel.account }}</label>
         <select name="ga" class="filter-select" onchange="this.form.submit()">
-          <option value="">Todas</option>
+            <option value="">{{ UI.worldintel.all_accounts }}</option>
           {% for ga in game_accounts %}
             <option value="{{ ga.pk }}" {% if selected_game_account and selected_game_account.pk == ga.pk %}selected{% endif %}>{{ ga.name|default:ga.server_id }}</option>
           {% endfor %}
         </select>
       </div>
       <div class="flex-shrink-0">
-        <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Dump</label>
+          <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">{{ UI.worldintel.dump }}</label>
         <select name="dump" class="filter-select" onchange="this.form.submit()">
           {% for dump in dump_choices %}
             <option value="{{ dump.pk }}" {% if selected_dump.pk == dump.pk %}selected{% endif %}>
@@ -97,13 +97,13 @@
       </div>
     </form>
     <div class="wm-seg" id="wm-layers" style="margin-left:auto;">
-      <button type="button" data-layer="spy" class="on"><i class="bi bi-binoculars"></i> Espionagem</button>
-      <button type="button" data-layer="res"><i class="bi bi-gem"></i> Recursos</button>
-      <button type="button" data-layer="free"><i class="bi bi-house"></i> Espaços livres</button>
+      <button type="button" data-layer="spy" class="on"><i class="bi bi-binoculars"></i> {{ UI.worldintel.spy_layer }}</button>
+      <button type="button" data-layer="res"><i class="bi bi-gem"></i> {{ UI.worldintel.resources_layer }}</button>
+      <button type="button" data-layer="free"><i class="bi bi-house"></i> {{ UI.worldintel.free_layer }}</button>
     </div>
     <div class="relative" style="min-width:200px;">
       <i class="bi bi-search" style="position:absolute; left:10px; top:50%; transform:translateY(-50%); font-size:11px; color:var(--ik-muted);"></i>
-      <input id="wm-search" type="text" placeholder="jogador ou aliança" class="form-input !py-1.5 !text-xs w-full" style="padding-left:28px;">
+      <input id="wm-search" type="text" placeholder="{{ UI.worldintel.search_placeholder }}" class="form-input !py-1.5 !text-xs w-full" style="padding-left:28px;">
     </div>
   </div>
 
@@ -117,16 +117,16 @@
     <div class="wm-main">
       <div class="wm-sea" id="wm-sea">
         <canvas id="wm-canvas"></canvas>
-        <div class="wm-badge" id="wm-badge">Carregando o mundo…</div>
+        <div class="wm-badge" id="wm-badge">{{ UI.worldintel.title }}…</div>
         <div class="wm-zoom">
-          <button type="button" data-zoom="in" title="Aproximar">+</button>
-          <button type="button" data-zoom="out" title="Afastar">−</button>
-          <button type="button" data-zoom="home" title="Mundo inteiro"><i class="bi bi-fullscreen" style="font-size:12px;"></i></button>
+          <button type="button" data-zoom="in" title="{{ UI.worldintel.zoom_in }}">+</button>
+          <button type="button" data-zoom="out" title="{{ UI.worldintel.zoom_out }}">−</button>
+          <button type="button" data-zoom="home" title="{{ UI.worldintel.whole_world }}"><i class="bi bi-fullscreen" style="font-size:12px;"></i></button>
         </div>
         <div class="wm-tip" id="wm-tip"></div>
       </div>
       <div class="wm-time" id="wm-time" style="display:none;">
-        <button type="button" class="wm-play" id="wm-play" title="Reproduzir"><i class="bi bi-play-fill"></i></button>
+        <button type="button" class="wm-play" id="wm-play" title="{{ UI.worldintel.play }}"><i class="bi bi-play-fill"></i></button>
         <div style="flex:1; min-width:0;">
           <div class="flex items-center justify-between gap-3" style="font-size:11px; margin-bottom:2px;">
             <span class="font-semibold text-ink" id="wm-day">—</span>
@@ -140,7 +140,7 @@
     <aside class="wm-side">
       <div class="card !p-4">
         <div class="flex items-center justify-between mb-3">
-          <h3 class="text-sm font-semibold text-ink"><i class="bi bi-binoculars text-[var(--ik-sea)]"></i> Campanha</h3>
+          <h3 class="text-sm font-semibold text-ink"><i class="bi bi-binoculars text-[var(--ik-sea)]"></i> {{ UI.worldintel.campaign }}</h3>
           <span class="text-[10px] text-muted" id="wm-built"></span>
         </div>
         <div class="grid grid-cols-3 gap-2" id="wm-tiles"></div>
@@ -148,7 +148,7 @@
 
       <div class="card !p-4" id="wm-rings-card" style="display:none;">
         <div class="flex items-center justify-between mb-2">
-          <h3 class="text-sm font-semibold text-ink">Anéis</h3>
+          <h3 class="text-sm font-semibold text-ink">{{ UI.worldintel.rings }}</h3>
           <span class="text-[10px] text-muted" id="wm-rings-day"></span>
         </div>
         <div id="wm-rings" style="max-height:230px; overflow-y:auto; padding-right:4px;"></div>
@@ -157,7 +157,7 @@
       <div class="card !p-4" id="wm-island">
         <div class="text-center py-6">
           <i class="bi bi-geo-alt text-2xl text-muted block mb-2"></i>
-          <p class="text-xs text-muted">Escolha uma ilha no mapa</p>
+          <p class="text-xs text-muted">{{ UI.worldintel.choose_island }}</p>
         </div>
       </div>
     </aside>
@@ -165,7 +165,7 @@
 
   <div class="card !p-4" id="wm-rereads-card" style="display:none;">
     <div class="flex items-center justify-between gap-3 mb-3 flex-wrap">
-      <h3 class="text-sm font-semibold text-ink">Leituras de estoque por dia</h3>
+      <h3 class="text-sm font-semibold text-ink">{{ UI.worldintel.daily_stock_reads }}</h3>
       <div class="flex flex-wrap gap-3" id="wm-reason-legend"></div>
     </div>
     <canvas id="wm-rereads" style="width:100%; height:150px; display:block;"></canvas>
@@ -173,10 +173,10 @@
   {% else %}
   <div class="card text-center py-10">
     <i class="bi bi-database text-3xl text-muted block mb-3"></i>
-    <p class="text-sm text-muted">Crie um dump primeiro para ver o mapa.</p>
+    <p class="text-sm text-muted">{{ UI.worldintel.dump_first_map }}.</p>
     <a href="{{ dump_job_create_url }}" hx-get="{{ dump_job_create_url }}" hx-target="#job-modal-body" hx-swap="innerHTML"
        hx-push-url="false" hx-boost="false" onclick="openModal('jobcreate')" class="btn btn-primary btn-sm mt-4">
-      <i class="bi bi-plus-circle"></i> Criar dump
+      <i class="bi bi-plus-circle"></i> {{ UI.worldintel.create_dump }}
     </a>
   </div>
   {% endif %}
@@ -194,7 +194,7 @@
     dim: "rgba(239,226,196,.28)", house: "#ffffff", hit: "#ff7ab0",
     res: { 1: "#a64466", 2: "#c9c2b8", 3: "#79c6e6", 4: "#e8c547" },
   };
-  const RES_NAMES = { 1: "Vinho", 2: "Mármore", 3: "Cristal", 4: "Enxofre" };
+  const RES_NAMES = { 1: "Wine", 2: "Marble", 3: "Crystal", 4: "Sulfur" };
   const REASONS = [
     ["new", "Novas", "#4f86b9"], ["old_rule", "Venceu em 48 h", "#b7a58a"], ["rich", "Rico vencido", "#c99c4e"],
     ["poor", "Pobre vencido", "#8bb07a"], ["failed", "Anterior falhou", "#bb5143"], ["early", "Antes de vencer", "#7d5ba6"],
@@ -351,8 +351,8 @@
     islands.forEach((i) => { t += i[7]; v += i[8]; e += i[9]; n += i[10]; r += i[11]; rich += i[12]; });
     const tile = (num, label, color) => `<div class="wm-tile"><div class="n">${fmt(num)}</div><div class="l"><span class="wm-dot" style="background:${color}"></span>${label}</div></div>`;
     document.getElementById("wm-tiles").innerHTML =
-      tile(t, "Alvos", "#2b6690") + tile(v, "Válidos", C.valid) + tile(e, "Vencidos", C.expired) +
-      tile(n, "Nunca lidos", "#d9c9a3") + tile(r, "Espionando", C.running) + tile(rich, "Ricos", C.rich);
+      tile(t, "{{ UI.worldintel.targets|escapejs }}", "#2b6690") + tile(v, "{{ UI.worldintel.valid|escapejs }}", C.valid) + tile(e, "{{ UI.worldintel.expired|escapejs }}", C.expired) +
+      tile(n, "{{ UI.worldintel.never_read|escapejs }}", "#d9c9a3") + tile(r, "{{ UI.worldintel.spy_layer|escapejs }}", C.running) + tile(rich, "{{ UI.worldintel.rich|escapejs }}", C.rich);
     document.getElementById("wm-built").textContent = `dump ${D.dump.captured} · atualizado ${D.built}`;
   }
 
@@ -361,7 +361,7 @@
     const fr = frontierRing();
     if (!fr) { card.style.display = "none"; return; }
     card.style.display = "";
-    document.getElementById("wm-rings-day").textContent = day < lastDay ? `em ${D.days[day]}` : "hoje";
+    document.getElementById("wm-rings-day").textContent = day < lastDay ? `${D.days[day]}` : "{{ UI.worldintel.today|escapejs }}";
     const w = D.ring_width;
     document.getElementById("wm-rings").innerHTML = fr.keys.map((k) => {
       const pct = Math.round((100 * fr.read[k]) / fr.tot[k]);
@@ -407,7 +407,7 @@
     const info = document.getElementById("wm-day-info");
     if (d >= lastDay) {
       document.getElementById("wm-day").textContent = "Agora";
-      info.textContent = "situação atual dos alvos";
+      info.textContent = "current target status";
     } else {
       const read = islands.reduce((s, i) => s + i[14].filter((x) => x <= d).length, 0);
       const todayReads = D.rereads[d] ? D.rereads[d].new : 0;
@@ -425,7 +425,7 @@
     fetch(`${root.dataset.islandUrl}?${qs({ island: i[0] })}`, { headers: { "X-Requested-With": "fetch" } })
       .then((r) => (r.ok ? r.text() : Promise.reject(r.status)))
       .then((html) => { box.innerHTML = html; })
-      .catch(() => { box.innerHTML = '<div class="text-xs text-muted py-4 text-center">Não consegui abrir a ilha.</div>'; });
+      .catch(() => { box.innerHTML = '<div class="text-xs text-muted py-4 text-center">Could not open the island.</div>'; });
   }
 
   // ── interaction ──
@@ -443,10 +443,10 @@
     if (!i) { tip.style.display = "none"; return; }
     let html = `<b>[${i[1]}:${i[2]}]</b> · ${RES_NAMES[i[3]] || "—"} · ${i[5]} cidades`;
     if (i[7]) {
-      html += `<br>${i[7]} alvo(s): <span style="color:${C.valid}">${i[8]} válido(s)</span>, <span style="color:${C.expired}">${i[9]} vencido(s)</span>, ${i[10]} nunca lido(s)`;
-      if (i[11]) html += `<br><span style="color:${C.running}">${i[11]} espionando agora</span>`;
-      if (i[12]) html += `<br><span style="color:${C.rich}">${i[12]} rico(s)</span>`;
-      if (i[13] != null) html += `<br><span style="opacity:.7">anel ${i[13] * D.ring_width}–${(i[13] + 1) * D.ring_width}</span>`;
+      html += `<br>${i[7]} target(s): <span style="color:${C.valid}">${i[8]} valid</span>, <span style="color:${C.expired}">${i[9]} expired</span>, ${i[10]} never read`;
+      if (i[11]) html += `<br><span style="color:${C.running}">${i[11]} spying now</span>`;
+      if (i[12]) html += `<br><span style="color:${C.rich}">${i[12]} rich</span>`;
+      if (i[13] != null) html += `<br><span style="opacity:.7">ring ${i[13] * D.ring_width}–${(i[13] + 1) * D.ring_width}</span>`;
     }
     tip.innerHTML = html; tip.style.display = "block";
     const tw = tip.offsetWidth, th = tip.offsetHeight;
@@ -508,8 +508,8 @@
   });
 
   function badgeText() {
-    const names = { spy: "Espionagem", res: "Recursos", free: "Espaços livres" };
-    badge.textContent = names[layer] + (hits.size ? ` · ${hits.size} ilha(s) encontradas` : "");
+    const names = { spy: "{{ UI.worldintel.spy_layer|escapejs }}", res: "{{ UI.worldintel.resources_layer|escapejs }}", free: "{{ UI.worldintel.free_layer|escapejs }}" };
+    badge.textContent = names[layer] + (hits.size ? ` · ${hits.size} {{ UI.worldintel.targets_found|escapejs }}` : "");
   }
 
   range.addEventListener("input", () => setDay(Number(range.value)));
@@ -535,7 +535,7 @@
       document.getElementById("wm-time").style.display = "";
     }
     tiles(); badgeText(); setDay(lastDay);
-  }).catch(() => { badge.textContent = "Não consegui carregar o mapa"; });
+  }).catch(() => { badge.textContent = "Could not load the map"; });
 })();
 </script>
 {% endif %}

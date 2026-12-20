@@ -1,18 +1,18 @@
 {% extends "base_list.html" %}
 
-{% block title %}Contas do Jogo{% endblock %}
+{% block title %}{{ UI.accounts_page.title }}{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <span class="text-ink">Contas do Jogo</span>
+  <span class="mx-1">/</span> <span class="text-ink">{{ UI.accounts_page.title }}</span>
 {% endblock %}
 
-{% block page_title %}Contas do Jogo{% endblock %}
-{% block page_subtitle %}Gerenciar contas Ikariam vinculadas aos nós{% endblock %}
+{% block page_title %}{{ UI.accounts_page.title }}{% endblock %}
+{% block page_subtitle %}{{ UI.accounts_page.subtitle }}{% endblock %}
 
 {% block filter_dropdown %}
 <div x-data="{ filterOpen: false }" class="relative">
   <button @click="filterOpen = !filterOpen" class="btn btn-secondary btn-sm relative" type="button">
-    <i class="bi bi-funnel"></i> Filtros
+    <i class="bi bi-funnel"></i> {{ UI.accounts_page.filters }}
     {% if request.GET.label or request.GET.server or request.GET.node or request.GET.active %}
     <span class="filter-badge"></span>
     {% endif %}
@@ -26,19 +26,19 @@
        x-transition:leave-end="opacity-0 scale-95"
        @click.away="filterOpen = false"
        class="filter-panel right-0">
-    <h3 class="text-sm font-semibold text-ink mb-3">Filtros</h3>
+    <h3 class="text-sm font-semibold text-ink mb-3">{{ UI.accounts_page.filters }}</h3>
     <div class="grid grid-cols-1 gap-3">
       <div>
-        <label class="filter-panel-label">Label</label>
+        <label class="filter-panel-label">{{ UI.accounts_page.label }}</label>
         <input type="text" name="label"
                value="{{ request.GET.label|default:'' }}"
-               class="filter-input" placeholder="Buscar..."
+               class="filter-input" placeholder="{{ UI.accounts_page.search }}"
                hx-get="{{ request.path }}" hx-target="#table-content"
                hx-swap="innerHTML" hx-trigger="keyup changed delay:300ms"
                hx-include=".filter-panel [name]" hx-push-url="true">
       </div>
       <div>
-        <label class="filter-panel-label">Servidor</label>
+        <label class="filter-panel-label">{{ UI.accounts_page.server }}</label>
         <input type="text" name="server"
                value="{{ request.GET.server|default:'' }}"
                class="filter-input" placeholder="s1-br..."
@@ -47,32 +47,32 @@
                hx-include=".filter-panel [name]" hx-push-url="true">
       </div>
       <div>
-        <label class="filter-panel-label">Nó</label>
+        <label class="filter-panel-label">{{ UI.accounts_page.node }}</label>
         <select name="node" class="filter-select"
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
                 hx-include=".filter-panel [name]" hx-push-url="true">
-          <option value="">Todos</option>
+          <option value="">{{ UI.accounts_page.all }}</option>
           {% for node in filter.form.node.field.queryset %}
           <option value="{{ node.pk }}" {% if request.GET.node == node.pk|stringformat:"s" %}selected{% endif %}>{{ node.name }}</option>
           {% endfor %}
         </select>
       </div>
       <div>
-        <label class="filter-panel-label">Status</label>
+        <label class="filter-panel-label">{{ UI.accounts_page.status }}</label>
         <select name="active" class="filter-select"
                 hx-get="{{ request.path }}" hx-target="#table-content"
                 hx-swap="innerHTML" hx-trigger="change"
                 hx-include=".filter-panel [name]" hx-push-url="true">
-          <option value="">Todos</option>
-          <option value="true" {% if request.GET.active == "true" %}selected{% endif %}>Ativo</option>
-          <option value="false" {% if request.GET.active == "false" %}selected{% endif %}>Inativo</option>
+          <option value="">{{ UI.accounts_page.all }}</option>
+          <option value="true" {% if request.GET.active == "true" %}selected{% endif %}>{{ UI.accounts_page.active }}</option>
+          <option value="false" {% if request.GET.active == "false" %}selected{% endif %}>{{ UI.accounts_page.inactive }}</option>
         </select>
       </div>
     </div>
     <div class="flex justify-between items-center mt-4 pt-3" style="border-top: 1px solid var(--ik-line);">
-      <a href="{{ request.path }}" class="text-sm text-muted hover:text-ink">Limpar filtros</a>
-      <button type="button" @click="filterOpen = false" class="btn btn-primary btn-sm">Fechar</button>
+      <a href="{{ request.path }}" class="text-sm text-muted hover:text-ink">{{ UI.accounts_page.clear_filters }}</a>
+      <button type="button" @click="filterOpen = false" class="btn btn-primary btn-sm">{{ UI.accounts_page.close }}</button>
     </div>
   </div>
 </div>
@@ -80,7 +80,7 @@
 
 {% block page_actions %}
 <a href="{% url 'accounts:account-create' %}" class="btn btn-primary btn-sm">
-  <i class="bi bi-plus-lg"></i> Nova Conta
+  <i class="bi bi-plus-lg"></i> {{ UI.accounts_page.new_account }}
 </a>
 {% endblock %}
 

@@ -33,7 +33,7 @@
         {% for number in numbers %}
         <button type="button" :class="round === {{ number }} ? 'on' : ''" @click="round = {{ number }}">{{ number }}</button>
         {% endfor %}
-        <button type="button" @click="go(1)" :disabled="round === rounds[rounds.length - 1]" title="Próximo round"><i class="bi bi-chevron-right"></i></button>
+        <button type="button" @click="go(1)" :disabled="round === rounds[rounds.length - 1]" title="Next round"><i class="bi bi-chevron-right"></i></button>
         <span class="cbd-tools">
           <a :href="picture + round + '.jpg'" href="{% url 'combat:round-image' report.pk current %}" target="_blank" rel="noopener" hx-boost="false" title="A imagem deste round, como vai no Telegram"><i class="bi bi-image"></i> Imagem</a>
           <button type="button" class="cbd-send" hx-post="{% url 'combat:send' report.pk %}" :hx-vals="JSON.stringify({ round: round })" hx-vals='{"round": {{ current }}}'
@@ -95,8 +95,8 @@
           {% if board.wall %}
           <div class="cbd-mood">
             <div class="head">
-              <small class="def">MURALHA</small><b>Nível {{ board.wall.level }}</b>
-              <span class="cbd-stat"><b>{{ board.wall.standing }}</b> de {{ board.wall.sections }} de pé</span>
+              <small class="def">WALL</small><b>Level {{ board.wall.level }}</b>
+              <span class="cbd-stat"><b>{{ board.wall.standing }}</b> of {{ board.wall.sections }} standing</span>
             </div>
           </div>
           {% endif %}
@@ -156,7 +156,7 @@
     </div>
   </div>
   {% else %}
-  <div class="card cbt-empty"><i class="bi bi-hourglass-split"></i> O jogo ainda não mostrou o campo deste combate.</div>
+  <div class="card cbt-empty"><i class="bi bi-hourglass-split"></i> The game has not shown this battle field yet.</div>
   {% endif %}
 </div>
 {% endblock %}

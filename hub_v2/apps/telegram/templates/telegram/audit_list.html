@@ -1,14 +1,14 @@
 {% extends "base_list.html" %}
 
-{% block title %}Telegram · Histórico{% endblock %}
+{% block title %}Telegram · History{% endblock %}
 
 {% block breadcrumb_items %}
   <span class="mx-1">/</span> <a href="{% url 'telegram:config' %}" class="hover:text-ink">Telegram</a>
-  <span class="mx-1">/</span> <span class="text-ink">Histórico</span>
+  <span class="mx-1">/</span> <span class="text-ink">History</span>
 {% endblock %}
 
-{% block page_title %}Telegram · Histórico{% endblock %}
-{% block page_subtitle %}O que o bot enviou, por tipo de aviso e por conta · <a class="link-sea" href="{% url 'telegram:config' %}#avisos">Avisos</a> · <a class="link-sea" href="{% url 'telegram:config' %}#mensagens">Mensagens</a> · <a class="link-sea" href="{% url 'telegram:config' %}#conexao">Conexão</a>{% endblock %}
+{% block page_title %}Telegram · History{% endblock %}
+{% block page_subtitle %}O que o bot enviou, por tipo de aviso e por conta · <a class="link-sea" href="{% url 'telegram:config' %}#avisos">Alerts</a> · <a class="link-sea" href="{% url 'telegram:config' %}#mensagens">Messages</a> · <a class="link-sea" href="{% url 'telegram:config' %}#conexao">Connection</a>{% endblock %}
 
 {% block filter_dropdown %}
 <div x-data="{ filterOpen: false }" class="relative">

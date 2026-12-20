@@ -12,7 +12,7 @@
     <span class="flex-1 h-px" style="background: var(--ik-good);"></span>
     <span class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
           style="background: var(--ik-sea);">2</span>
-    <span class="text-xs font-semibold text-ink">Escolher ação</span>
+    <span class="text-xs font-semibold text-ink">{{ UI.jobs_page.choose_action }}</span>
     <span class="flex-1 h-px" style="background: var(--ik-line);"></span>
     <span class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold"
           style="background: var(--ik-sand); color: var(--ik-muted);">3</span>
@@ -57,7 +57,7 @@
             <span class="text-xs font-semibold text-ink block truncate">{{ action.name }}</span>
             {% if action.recurring %}
             <span class="text-[8px] font-medium" style="color: var(--ik-good);">
-              <i class="bi bi-arrow-repeat"></i> Loop
+              <i class="bi bi-arrow-repeat"></i> {{ UI.jobs_page.loop }}
             </span>
             {% endif %}
           </div>

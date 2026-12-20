@@ -48,9 +48,9 @@
       <div data-offices>{% for role in form.offices %}<span>{{ role }}</span>{% empty %}<span>{% if form.embassy.tag %}Membro sem cargo{% else %}Cargos lidos na primeira execução{% endif %}</span>{% endfor %}</div>
     </div>
     <div class="rights">
-      <span class="eyebrow">Permissões da personagem</span>
+      <span class="eyebrow">Permissions da personagem</span>
       <strong>{{ game_account.name }}</strong>
-      <button class="link-sea" type="button" hx-post="{% url 'game:alliance' %}" hx-vals='{"account":"{{ game_account.pk }}","op":"read_now","reply":"short"}' hx-target="this" hx-swap="outerHTML"><i class="bi bi-arrow-clockwise"></i> Verificar permissões</button>
+      <button class="link-sea" type="button" hx-post="{% url 'game:alliance' %}" hx-vals='{"account":"{{ game_account.pk }}","op":"read_now","reply":"short"}' hx-target="this" hx-swap="outerHTML"><i class="bi bi-arrow-clockwise"></i> Verificar permissions</button>
     </div>
   </header>
   {% if form.consultations %}

@@ -1,20 +1,20 @@
 {% extends base_template|default:"base.html" %}
 {% load humanize %}
 
-{% block title %}Inteligência — Ilhas{% endblock %}
+{% block title %}{{ UI.worldintel.title }} — {{ UI.worldintel.islands }}{% endblock %}
 
 {% block breadcrumb_items %}
   <span class="mx-1">/</span>
-  <a href="{% url 'worldintel:players' %}" class="text-ink">Inteligência</a>
+  <a href="{% url 'worldintel:players' %}" class="text-ink">Intelligence</a>
   <span class="mx-1">/</span>
-  <span class="text-muted">Ilhas</span>
+  <span class="text-muted">{{ UI.worldintel.islands }}</span>
 {% endblock %}
 
 {% block content %}
 <div class="space-y-4">
 
   <div class="flex items-center justify-between">
-    <h1 class="text-xl font-bold text-ink">Inteligência do Mundo</h1>
+    <h1 class="text-xl font-bold text-ink">{{ UI.worldintel.title }}</h1>
     <a href="{{ dump_job_create_url }}"
        hx-get="{{ dump_job_create_url }}"
        hx-target="#job-modal-body"
@@ -23,7 +23,7 @@
        hx-boost="false"
        onclick="openModal('jobcreate')"
        class="btn btn-primary btn-sm">
-      <i class="bi bi-plus-circle"></i> Novo dump
+      <i class="bi bi-plus-circle"></i> {{ UI.worldintel.new_dump }}
     </a>
   </div>
 
@@ -34,34 +34,34 @@
     </a>
     <a href="{% url 'worldintel:islands' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
        class="px-3 py-1.5 rounded text-xs font-semibold bg-[var(--ik-sea)] text-white transition-colors">
-      <i class="bi bi-geo-fill"></i> Ilhas
+      <i class="bi bi-geo-fill"></i> {{ UI.worldintel.islands }}
     </a>
     <a href="{% url 'worldintel:map' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
        class="px-3 py-1.5 rounded text-xs font-semibold text-muted hover:text-ink transition-colors">
-      <i class="bi bi-map-fill"></i> Mapa
+      <i class="bi bi-map-fill"></i> {{ UI.worldintel.map }}
     </a>
     <a href="{% url 'worldintel:targets' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
        class="px-3 py-1.5 rounded text-xs font-semibold text-muted hover:text-ink transition-colors">
-      <i class="bi bi-crosshair"></i> Alvos
+      <i class="bi bi-crosshair"></i> {{ UI.worldintel.targets }}
     </a>
     <a href="{% url 'worldintel:dumps' %}{% if selected_game_account %}?ga={{ selected_game_account.pk }}{% endif %}"
        class="px-3 py-1.5 rounded text-xs font-semibold text-muted hover:text-ink transition-colors">
-      <i class="bi bi-database"></i> Dumps
+      <i class="bi bi-database"></i> {{ UI.worldintel.dumps }}
     </a>
   </div>
 
   <form method="get" class="card !p-3 flex flex-wrap items-end gap-3">
     <div class="flex-shrink-0">
-      <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Conta</label>
+      <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">{{ UI.worldintel.account }}</label>
       <select name="ga" class="filter-select">
-        <option value="">Todas</option>
+        <option value="">{{ UI.worldintel.all_accounts }}</option>
         {% for ga in game_accounts %}
           <option value="{{ ga.pk }}" {% if selected_game_account and selected_game_account.pk == ga.pk %}selected{% endif %}>{{ ga.name|default:ga.server_id }}</option>
         {% endfor %}
       </select>
     </div>
     <div class="flex-shrink-0">
-      <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Dump</label>
+      <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">{{ UI.worldintel.dump }}</label>
       <select name="dump" class="filter-select">
         {% for dump in dump_choices %}
           <option value="{{ dump.pk }}" {% if selected_dump and selected_dump.pk == dump.pk %}selected{% endif %}>
@@ -71,8 +71,8 @@
       </select>
     </div>
     <div class="flex-1 min-w-[180px]">
-      <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Busca</label>
-      <input type="text" name="q" value="{{ q }}" placeholder="ilha, milagre, player, aliança..."
+      <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">{{ UI.worldintel.search }}</label>
+      <input type="text" name="q" value="{{ q }}" placeholder="{{ UI.worldintel.search_placeholder }}"
              class="form-input !py-1.5 !text-xs w-full">
     </div>
     <div class="flex-shrink-0">
@@ -81,12 +81,12 @@
         <option value="">Todos</option>
         <option value="0" {% if resource == "0" %}selected{% endif %}>Madeira</option>
         <option value="1" {% if resource == "1" %}selected{% endif %}>Vinho</option>
-        <option value="2" {% if resource == "2" %}selected{% endif %}>Mármore</option>
+        <option value="2" {% if resource == "2" %}selected{% endif %}>Marble</option>
         <option value="3" {% if resource == "3" %}selected{% endif %}>Cristal</option>
         <option value="4" {% if resource == "4" %}selected{% endif %}>Enxofre</option>
       </select>
     </div>
-    <button type="submit" class="btn btn-secondary btn-sm flex-shrink-0">Filtrar</button>
+    <button type="submit" class="btn btn-secondary btn-sm flex-shrink-0">{{ UI.worldintel.filter }}</button>
   </form>
 
   {% if selected_dump %}
@@ -103,7 +103,7 @@
             <th class="py-2 px-3 text-left text-muted font-semibold">Ilha</th>
             <th class="py-2 px-3 text-left text-muted font-semibold">Recurso</th>
             <th class="py-2 px-3 text-left text-muted font-semibold">Milagre</th>
-            <th class="py-2 px-3 text-right text-muted font-semibold">Cidades</th>
+            <th class="py-2 px-3 text-right text-muted font-semibold">{{ UI.dashboard.cities }}</th>
             <th class="py-2 px-3 text-left text-muted font-semibold">Ocupantes</th>
             <th class="py-2 px-3"></th>
           </tr>
@@ -150,7 +150,7 @@
   {% else %}
   <div class="card text-center py-10">
     <i class="bi bi-database text-3xl text-muted block mb-3"></i>
-    <p class="text-sm text-muted">Crie um dump primeiro para explorar ilhas.</p>
+    <p class="text-sm text-muted">{{ UI.worldintel.no_dump }}.</p>
     <a href="{{ dump_job_create_url }}"
        hx-get="{{ dump_job_create_url }}"
        hx-target="#job-modal-body"
@@ -159,7 +159,7 @@
        hx-boost="false"
        onclick="openModal('jobcreate')"
        class="btn btn-primary btn-sm mt-4">
-      <i class="bi bi-plus-circle"></i> Criar dump
+      <i class="bi bi-plus-circle"></i> {{ UI.worldintel.new_dump }}
     </a>
   </div>
   {% endif %}

@@ -4,6 +4,7 @@ Custom template tags and filters for the hub.
 
 from django import template
 from django.utils import timezone
+from django.utils.translation import get_language
 
 register = template.Library()
 
@@ -91,6 +92,21 @@ def exit_code_label(code):
 def status_badge_class(status):
     """Return Tailwind classes for a status badge."""
     return STATUS_CLASSES.get(status, "bg-gray-100 text-gray-800")
+
+
+@register.filter
+def job_status_label(status):
+    """Display job status in the active UI language."""
+    labels = {
+        "queued": ("Na fila", "Queued"),
+        "running": ("Executando", "Running"),
+        "scheduled": ("Agendado", "Scheduled"),
+        "finished": ("Concluído", "Completed"),
+        "error": ("Erro", "Error"),
+        "cancelled": ("Cancelado", "Cancelled"),
+    }
+    pt, en = labels.get(str(status), (str(status), str(status)))
+    return en if (get_language() or "pt").lower().startswith("en") else pt
 
 
 @register.filter

@@ -1,14 +1,14 @@
 {% extends base_template|default:"base.html" %}
 
-{% block title %}Nova conta{% endblock %}
+{% block title %}New account{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <a href="{% url 'accounts:account-list' %}" class="hover:text-ink">Contas</a>
-  <span class="mx-1">/</span> <span class="text-ink">Nova</span>
+  <span class="mx-1">/</span> <a href="{% url 'accounts:account-list' %}" class="hover:text-ink">Game accounts</a>
+  <span class="mx-1">/</span> <span class="text-ink">New</span>
 {% endblock %}
 
 {% block content %}
-{# N-207: nova conta em largura total — quem joga (nó), a conta GameForge e o token, lado a lado #}
+{# N-207: full-width new-account form — the node, GameForge account and token side by side #}
 {% include "orgs/_org_style.html" %}
 <style>
   .ac-grid { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 1rem; align-items: start; }
@@ -32,7 +32,7 @@
 
 <div class="org-head">
   <span class="org-head-ico"><i class="bi bi-person-plus"></i></span>
-  <h1>Nova conta do jogo <small>a conta GameForge que o hub vai jogar</small></h1>
+  <h1>New game account <small>the GameForge account managed by the Hub</small></h1>
 </div>
 
 {% for message in messages %}
@@ -48,12 +48,12 @@
       const r = await fetch(f.action, { method: 'POST', credentials: 'same-origin',
         headers: { 'Accept': 'application/json', 'X-CSRFToken': f.querySelector('[name=csrfmiddlewaretoken]').value } });
       const d = await r.json().catch(() => ({}));
-      if (!r.ok || d.error || !d.node) { this.platformError = d.error || 'Não foi possível usar o agente da plataforma agora.'; return; }
+      if (!r.ok || d.error || !d.node) { this.platformError = d.error || 'Unable to use the platform agent right now.'; return; }
       const sel = this.$root.querySelector('select[name=node]');
       if (sel && !sel.querySelector('option[value=&quot;' + d.node + '&quot;]')) sel.add(new Option(d.name + ' · agente da plataforma', d.node));
       if (!this.platformIds.includes(d.node)) this.platformIds.push(d.node);
       this.node = d.node; this.picked = d.name;
-    } catch (e) { this.platformError = 'Não foi possível usar o agente da plataforma agora.'; }
+    } catch (e) { this.platformError = 'Unable to use the platform agent right now.'; }
     finally { this.busy = false; }
   } }">
   {% csrf_token %}
@@ -64,15 +64,15 @@
   <div class="ac-grid">
     <div style="display: flex; flex-direction: column; gap: 1rem; min-width: 0;">
       <section class="org-panel" data-tour="account-who">
-        <h3><span class="ac-step">1</span> Quem joga</h3>
+        <h3><span class="ac-step">1</span> Who plays</h3>
         {% if has_nodes %}
         <div class="form-group">
           <label for="{{ form.node.id_for_label }}" class="form-label">{{ form.node.label }}</label>
           <select name="node" id="{{ form.node.id_for_label }}" class="form-input" x-model="node" required>
-            <option value="">Escolha o nó</option>
+            <option value="">Choose a node</option>
             {% for choice in form.node.field.queryset %}
             <option value="{{ choice.pk }}" {% if form.node.value|stringformat:'s' == choice.pk|stringformat:'s' %}selected{% endif %}>
-              {{ choice.name }}{% if choice.pk|stringformat:'s' in platform_node_ids %} · agente da plataforma{% elif choice.is_online %} · online{% else %} · offline{% endif %}</option>
+              {{ choice.name }}{% if choice.pk|stringformat:'s' in platform_node_ids %} · platform agent{% elif choice.is_online %} · online{% else %} · offline{% endif %}</option>
             {% endfor %}
           </select>
           {% for error in form.node.errors %}<p class="form-error"><i class="bi bi-exclamation-circle"></i> {{ error }}</p>{% endfor %}
@@ -80,30 +80,30 @@
         <p class="form-error" x-show="platformError" x-cloak><i class="bi bi-exclamation-circle"></i> <span x-text="platformError"></span></p>
         <div class="ac-note" x-show="platformIds.includes(node)" x-cloak>
           <i class="bi bi-cloud-check"></i>
-          <span>Agente da plataforma: ao criar a conta, os proxies e o agente ligam sozinhos{% if platform_offer.free %}, sem cobrança durante o teste{% endif %}.</span>
+          <span>Platform agent: proxies and the agent will be connected automatically{% if platform_offer.free %}, free during the trial{% endif %}.</span>
         </div>
         <div style="display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem;">
           {% if platform_offer.offered and not platform_node_ids %}
-          <button type="button" class="btn btn-secondary btn-sm" @click="usePlatform()" :disabled="busy" x-show="!platformIds.includes(node)"><i class="bi bi-cloud-plus"></i> Usar o agente da plataforma</button>
+          <button type="button" class="btn btn-secondary btn-sm" @click="usePlatform()" :disabled="busy" x-show="!platformIds.includes(node)"><i class="bi bi-cloud-plus"></i> Use the platform agent</button>
           {% endif %}
-          <a href="{% url 'accounts:node-create' %}" class="btn btn-secondary btn-sm"><i class="bi bi-pc-display"></i> Instalar meu agente</a>
+          <a href="{% url 'accounts:node-create' %}" class="btn btn-secondary btn-sm"><i class="bi bi-pc-display"></i> Install my agent</a>
         </div>
         {% else %}
-        <p class="text-sm text-muted" style="margin: 0 0 .8rem;">Nenhum nó ainda. Escolha quem vai jogar por esta conta:</p>
+        <p class="text-sm text-muted" style="margin: 0 0 .8rem;">No node yet. Choose where this account will run:</p>
         <div class="ac-note" x-show="picked" x-cloak>
           <i class="bi bi-cloud-check"></i>
-          <span>Agente da plataforma escolhido: ao criar a conta, os proxies e o agente ligam sozinhos{% if platform_offer.free %}, sem cobrança durante o teste{% endif %}.</span>
+          <span>Platform agent selected: proxies and the agent will be connected automatically{% if platform_offer.free %}, free during the trial{% endif %}.</span>
         </div>
         <div class="ac-who" x-show="!picked">
           {% if platform_offer.offered %}
           <button type="button" class="ac-choice main" @click="usePlatform()" :disabled="busy">
-            <b><i class="bi bi-cloud-check"></i> Agente da plataforma</b>
-            <span>Nada para instalar. Proxies e agente ligam com a conta{% if platform_offer.free %}, sem cobrança durante o teste{% endif %}.</span>
+            <b><i class="bi bi-cloud-check"></i> Platform agent</b>
+            <span>Nothing to install. Proxies and the agent will be connected with the account{% if platform_offer.free %}, free during the trial{% endif %}.</span>
           </button>
           {% endif %}
           <a href="{% url 'accounts:node-create' %}" class="ac-choice">
-            <b><i class="bi bi-pc-display"></i> Meu agente</b>
-            <span>Roda no seu computador ou servidor com Docker; o hub mostra o comando de instalação.</span>
+            <b><i class="bi bi-pc-display"></i> My agent</b>
+            <span>Runs on your computer or server with Docker; the Hub shows the installation command.</span>
           </a>
         </div>
         <input type="hidden" name="node" :value="node">
@@ -113,7 +113,7 @@
       </section>
 
       <section class="org-panel">
-        <h3><span class="ac-step">2</span> Conta GameForge</h3>
+        <h3><span class="ac-step">2</span> GameForge account</h3>
         <div class="ac-fields">
           {% for field in form %}{% if field.name == "label" or field.name == "email" or field.name == "password" %}
           <div class="form-group">
@@ -123,15 +123,15 @@
           </div>
           {% endif %}{% endfor %}
         </div>
-        <p class="text-xs text-muted" style="margin: .7rem 0 0;"><i class="bi bi-lock"></i> A senha fica guardada criptografada.</p>
+        <p class="text-xs text-muted" style="margin: .7rem 0 0;"><i class="bi bi-lock"></i> The password is stored encrypted.</p>
       </section>
     </div>
 
     <div style="display: flex; flex-direction: column; gap: 1rem; min-width: 0;">
       <section class="org-panel">
-        <h3><span class="ac-step">3</span> Token do lobby</h3>
+        <h3><span class="ac-step">3</span> Lobby token</h3>
         <div class="form-group" style="margin: 0;">
-          <label for="{{ form.gf_token.id_for_label }}" class="form-label">{{ form.gf_token.label }} <span class="text-xs text-muted">· traz os mundos sem novo login</span></label>
+          <label for="{{ form.gf_token.id_for_label }}" class="form-label">{{ form.gf_token.label }} <span class="text-xs text-muted">· loads worlds without another login</span></label>
           {{ form.gf_token }}
           {% for error in form.gf_token.errors %}<p class="form-error"><i class="bi bi-exclamation-circle"></i> {{ error }}</p>{% endfor %}
           {% include "accounts/partials/gftoken_help.html" %}
@@ -139,15 +139,15 @@
       </section>
 
       <details class="org-panel" {% if form.notes.value %}open{% endif %}>
-        <summary class="text-sm font-semibold" style="cursor: pointer; color: var(--ik-ink);"><i class="bi bi-journal-text" style="color: #b4863a;"></i> Observações</summary>
+        <summary class="text-sm font-semibold" style="cursor: pointer; color: var(--ik-ink);"><i class="bi bi-journal-text" style="color: #b4863a;"></i> Notes</summary>
         <div style="margin-top: .7rem;">{{ form.notes }}</div>
       </details>
     </div>
   </div>
 
   <div class="ac-actions">
-    <a href="{% url 'accounts:account-list' %}" class="btn btn-secondary"><i class="bi bi-x-lg"></i> Cancelar</a>
-    <button type="submit" class="btn btn-primary" data-tour="form-submit"><i class="bi bi-check-lg"></i> Criar conta</button>
+    <a href="{% url 'accounts:account-list' %}" class="btn btn-secondary"><i class="bi bi-x-lg"></i> Cancel</a>
+    <button type="submit" class="btn btn-primary" data-tour="form-submit"><i class="bi bi-check-lg"></i> Create account</button>
   </div>
 </form>
 {% if platform_offer.offered %}

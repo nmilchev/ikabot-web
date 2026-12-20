@@ -7,19 +7,19 @@
     <input type="search" data-action-search-input
            class="form-input w-full"
            style="padding-left:36px; padding-right:44px;"
-           placeholder="Buscar ação: nome, descrição, campo ou código"
-           aria-label="Buscar ação"
+           placeholder="Search actions: name, description, field or code"
+           aria-label="Search actions"
            autocomplete="off" spellcheck="false"
            {% if autofocus %}data-autofocus{% endif %}>
     <kbd class="text-[10px] text-muted font-mono rounded"
          style="position:absolute; right:10px; top:50%; transform:translateY(-50%); border:1px solid var(--ik-line); padding:1px 6px; background:var(--ik-paper);"
-         title="Atalho: / para buscar, Enter abre a primeira, Esc limpa">/</kbd>
+         title="Shortcut: / searches, Enter opens the first result, Esc clears">/</kbd>
   </div>
 
   <div class="flex flex-wrap items-center gap-1.5">
     <button type="button" data-action-search-cat=""
             class="text-[11px] font-semibold rounded-full px-2.5 py-1 transition-colors"
-            style="border:1px solid var(--ik-line);">Todas</button>
+            style="border:1px solid var(--ik-line);">All</button>
     {% for group in action_groups %}
     <button type="button" data-action-search-cat="{{ group.key }}"
             class="text-[11px] font-semibold rounded-full px-2.5 py-1 transition-colors inline-flex items-center gap-1"
@@ -28,13 +28,13 @@
     </button>
     {% endfor %}
     <span class="text-[11px] text-muted ml-auto" data-action-search-count
-          data-of="de" data-unit="ações"></span>
+          data-of="of" data-unit="actions"></span>
   </div>
 
   <div data-action-search-empty class="text-center py-10" style="display:none;">
     <i class="bi bi-search text-3xl text-muted" style="opacity:.35;"></i>
-    <p class="mt-2 text-sm text-ink font-semibold">Nenhuma ação encontrada</p>
-    <p class="text-xs text-muted mt-1">Nada bate com “<span data-action-search-term></span>”. Tente outra palavra ou volte para todas as categorias.</p>
+    <p class="mt-2 text-sm text-ink font-semibold">No actions found</p>
+    <p class="text-xs text-muted mt-1">Nothing matches “<span data-action-search-term></span>”. Try another word or return to all categories.</p>
   </div>
 </div>
 

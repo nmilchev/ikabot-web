@@ -309,10 +309,10 @@
         <div class="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div class="text-[11px] font-semibold uppercase tracking-[0.18em]" style="color: var(--ik-bad);">
-              {% if action_code == 1202 %}Mover Forças{% else %}Gerenciar Treino Militar{% endif %}
+              {% if action_code == 1202 %}Mover Forces{% else %}Gerenciar Treino Militar{% endif %}
             </div>
             <h3 class="mt-1 text-lg font-bold text-ink">
-              {% if action_code == 1202 %}Mova tropas ou frotas entre cidades{% else %}Treine em uma cidade, distribua em várias ou mantenha efetivo por cidade{% endif %}
+              {% if action_code == 1202 %}Mova tropas ou frotas entre citys{% else %}Treine em uma city, distribua em várias ou mantenha efetivo por city{% endif %}
             </h3>
           </div>
           {% if action_code == 1005 or action_code == 1202 %}
@@ -329,12 +329,12 @@
               <button type="button" @click="buildingType='troops'"
                 :class="buildingType==='troops' ? 'bg-[rgba(187,81,67,0.12)] text-[var(--ik-bad)] ring-1 ring-[rgba(187,81,67,0.4)]' : 'text-muted'"
                 class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all">
-                <i class="bi bi-shield-shaded"></i> Tropas
+                <i class="bi bi-shield-shaded"></i> Troops
               </button>
               <button type="button" @click="buildingType='fleet'"
                 :class="buildingType==='fleet' ? 'bg-[rgba(79,134,185,0.12)] text-[var(--ik-sea)] ring-1 ring-[rgba(79,134,185,0.4)]' : 'text-muted'"
                 class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all">
-                <i class="bi bi-water"></i> Frotas
+                <i class="bi bi-water"></i> Fleets
               </button>
               {% if action_code == 1202 %}
               <button type="button" @click="buildingType='both'"
@@ -369,8 +369,8 @@
         {# Mode descriptions #}
         {% if action_code == 1005 %}
         <div class="mt-2 text-[11px] text-muted">
-          <span x-show="mode==='once'"><i class="bi bi-play-fill text-[var(--ik-good)]"></i> Treina as quantidades escolhidas na cidade selecionada.</span>
-          <span x-show="mode==='distribute'"><i class="bi bi-diagram-3 text-[var(--ik-sea)]"></i> Divide o total entre as cidades com quartel/estaleiro pelo que cada uma paga agora; o que faltar completa nas próximas verificações.</span>
+          <span x-show="mode==='once'"><i class="bi bi-play-fill text-[var(--ik-good)]"></i> Treina as quantidades escolhidas na city selecionada.</span>
+          <span x-show="mode==='distribute'"><i class="bi bi-diagram-3 text-[var(--ik-sea)]"></i> Divide o total entre as citys com quartel/estaleiro pelo que cada uma paga agora; o que faltar completa nas próximas verificações.</span>
           <span x-show="mode==='maintain'"><i class="bi bi-arrow-repeat text-[var(--ik-gold)]"></i> Verifica periodicamente e treina o déficit para manter o efetivo alvo.</span>
         </div>
         <div x-show="mode==='maintain'" class="mt-3 flex flex-wrap items-center gap-2">
@@ -383,7 +383,7 @@
           <button type="button" @click="maintainScope='selected_uniform'" x-show="!isPreset"
             :class="maintainScope==='selected_uniform' ? 'bg-[rgba(201,156,78,0.12)] text-[var(--ik-gold)] ring-1 ring-[rgba(201,156,78,0.4)]' : 'text-muted'"
             class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-all">
-            Mesmo alvo em cidades selecionadas
+            Mesmo alvo em citys selecionadas
           </button>
           {# preset: the cities are a rule that fits any account #}
           <template x-if="isPreset">
@@ -391,16 +391,16 @@
               <input type="hidden" name="preset_cities" :value="presetCities">
               <button type="button" @click="presetCities='all'"
                 :class="presetCities==='all' ? 'bg-[rgba(201,156,78,0.12)] text-[var(--ik-gold)] ring-1 ring-[rgba(201,156,78,0.4)]' : 'text-muted'"
-                class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-all">Mesmo alvo em todas as cidades</button>
+                class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-all">Mesmo alvo em todas as citys</button>
               <button type="button" @click="presetCities='training'"
                 :class="presetCities==='training' ? 'bg-[rgba(201,156,78,0.12)] text-[var(--ik-gold)] ring-1 ring-[rgba(201,156,78,0.4)]' : 'text-muted'"
-                class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-all">Só nas cidades com quartel/estaleiro</button>
+                class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-all">Só nas citys com quartel/estaleiro</button>
             </span>
           </template>
           <button type="button" @click="maintainScope='selected_custom'" x-show="!isPreset"
             :class="maintainScope==='selected_custom' ? 'bg-[rgba(201,156,78,0.12)] text-[var(--ik-gold)] ring-1 ring-[rgba(201,156,78,0.4)]' : 'text-muted'"
             class="rounded-lg px-3 py-1.5 text-xs font-semibold transition-all">
-            Alvo customizado por cidade
+            Alvo customizado por city
           </button>
         </div>
         {# N-159: the surplus after the targets — leave it, gather it in the main army, or gather and dismiss the crumbs #}
@@ -426,17 +426,17 @@
                 </template>
               </select>
             </label>
-            <label x-show="surplusMode === 'gather_dismiss'" class="block text-[11px] text-muted">Dispensa a sobra menor que
+            <label x-show="surplusMode === 'gather_dismiss'" class="block text-[11px] text-muted">Dispensa a sbuilding menor que
               <span class="mt-1 flex items-center gap-2">
                 <input type="number" min="1" max="100" x-model.number="surplusMinPct" class="w-20 rounded-lg border px-2 py-1.5 text-right font-mono text-sm" style="border-color: var(--ik-line);">
-                <span class="text-xs text-ink">% do alvo da cidade</span>
+                <span class="text-xs text-ink">% do alvo da city</span>
               </span>
             </label>
           </div>
           <div x-show="surplusMode !== 'keep'" class="mt-2 text-[11px] text-muted"
                x-text="surplusMode === 'gather'
-                 ? 'Depois de cobrir as faltas, a sobra de cada cidade vai para o exército principal (tropas e barcos).'
-                 : `Depois de cobrir as faltas: sobra a partir de ${surplusMinPct}% do alvo da cidade vai para o exército principal; menor que isso é dispensada.`"></div>
+                 ? 'Depois de cobrir as faltas, a sbuilding de cada city vai para o exército principal (tropas e barcos).'
+                 : `Depois de cobrir as faltas: sbuilding a partir de ${surplusMinPct}% do alvo da city vai para o exército principal; menor que isso é dispensada.`"></div>
         </div>
         {% endif %}
       </div>
@@ -456,7 +456,7 @@
               <div class="flex items-center gap-2">
                 <i class="bi" :class="kind === 'troops' ? 'bi-shield-shaded' : 'bi-water'"
                    :style="kind === 'troops' ? 'color: var(--ik-bad);' : 'color: var(--ik-sea);'"></i>
-                <span class="text-xs font-bold text-ink" x-text="kind === 'troops' ? 'Tropas' : 'Frotas'"></span>
+                <span class="text-xs font-bold text-ink" x-text="kind === 'troops' ? 'Troops' : 'Fleets'"></span>
                 <button type="button" class="ml-auto text-[10px] link-sea" x-show="buildingType !== kind" @click="buildingType = kind">editar</button>
               </div>
               <template x-if="!kindUnits(kind).length">
@@ -470,7 +470,7 @@
                     <template x-if="mode !== 'maintain'"><span class="font-bold text-ink" x-text="fmt(row.qty)"></span></template>
                     <template x-if="mode === 'maintain'">
                       <span class="text-muted">
-                        alvo <b class="text-ink" x-text="row.target === null ? fmt(row.qty) + '/cidade' : fmt(row.target)"></b>
+                        alvo <b class="text-ink" x-text="row.target === null ? fmt(row.qty) + '/city' : fmt(row.target)"></b>
                         <template x-if="row.need !== null"><span> · faltam <b class="text-ink" x-text="fmt(row.need)"></b></span></template>
                       </span>
                     </template>
@@ -486,17 +486,17 @@
                   <span x-show="summaryCost(kind).wine"><img src="{% static 'game/resources/icon_wine.png' %}" class="inline h-3 w-3 -mt-0.5"> <span x-text="fmt(summaryCost(kind).wine)"></span></span>
                   <span x-show="summaryCost(kind).crystal"><img src="{% static 'game/resources/icon_glass.png' %}" class="inline h-3 w-3 -mt-0.5"> <span x-text="fmt(summaryCost(kind).crystal)"></span></span>
                   <span x-show="summaryCost(kind).sulfur"><img src="{% static 'game/resources/icon_sulfur.png' %}" class="inline h-3 w-3 -mt-0.5"> <span x-text="fmt(summaryCost(kind).sulfur)"></span></span>
-                  <span>↻ <span x-text="fmt(summaryCost(kind).upkeep)"></span>/h<span x-show="isPreset && mode === 'maintain'"> por cidade</span></span>
-                  <span x-show="mode === 'maintain' && summaryCost(kind).population" title="população ocupada pelo alvo inteiro"><img src="{% static 'game/resources/icon_population.png' %}" class="inline h-3 w-3 -mt-0.5"> <span x-text="fmt(summaryCost(kind).population)"></span> no alvo<span x-show="isPreset"> por cidade</span></span>
+                  <span>↻ <span x-text="fmt(summaryCost(kind).upkeep)"></span>/h<span x-show="isPreset && mode === 'maintain'"> por city</span></span>
+                  <span x-show="mode === 'maintain' && summaryCost(kind).population" title="população ocupada pelo alvo inteiro"><img src="{% static 'game/resources/icon_population.png' %}" class="inline h-3 w-3 -mt-0.5"> <span x-text="fmt(summaryCost(kind).population)"></span> no alvo<span x-show="isPreset"> por city</span></span>
                 </div>
               </div>
             </div>
           </template>
           <p class="text-[10px] text-muted md:col-span-2" x-show="mode === 'maintain' && !isPreset && !summaryCities().length">
-            Escolha as cidades para ver quanto falta em cada uma.
+            Escolha as citys para ver quanto falta em cada uma.
           </p>
           <p class="text-[10px] text-muted md:col-span-2" x-show="isPreset">
-            No preset o alvo vale por cidade, para cada conta; quanto falta é calculado na hora, com o que cada conta tem.
+            No preset o alvo vale por city, para cada conta; quanto falta é calculado na hora, com o que cada conta tem.
           </p>
         </div>
 
@@ -507,7 +507,7 @@
             <span x-show="mode === 'maintain'">Cidade para manter efetivo</span>
           </div>
           <label class="mb-2 block max-w-xs">
-            <span class="mb-1 block text-[10px] uppercase tracking-[0.14em] text-muted">Filtrar cidades</span>
+            <span class="mb-1 block text-[10px] uppercase tracking-[0.14em] text-muted">Filtrar citys</span>
             <input type="text" x-model="trainQuery" class="form-input" placeholder="Nome, luxo ou coordenada">
           </label>
           <input type="hidden" name="{{ form.city_id.html_name }}" x-model="cityId">
@@ -518,7 +518,7 @@
               <button type="button"
                 @click="if (canTrainIn(city)) cityId = String(city.id)"
                 :disabled="!canTrainIn(city)"
-                :title="canTrainIn(city) ? '' : 'Sem ' + missingIn(city) + ': esta cidade não treina. Para guarnecê-la, use Manter em cidades selecionadas.'"
+                :title="canTrainIn(city) ? '' : 'Sem ' + missingIn(city) + ': esta city não treina. Para guarnecê-la, use Manter em citys selecionadas.'"
                 class="relative rounded-[18px] border text-left transition-all duration-150 p-3 hover:translate-y-[-1px]"
                 :class="!canTrainIn(city) ? 'opacity-45 cursor-not-allowed' : (String(cityId) === String(city.id) ? 'ring-2 ring-[var(--ik-sea)] translate-y-[-1px] shadow-[0_8px_20px_rgba(79,134,185,0.18)]' : 'hover:border-[rgba(79,134,185,0.4)]')"
                 :style="String(cityId) === String(city.id)
@@ -575,7 +575,7 @@
         {# Distribute mode notice #}
         <div x-show="mode === 'distribute'" class="rounded-[16px] border border-[rgba(79,134,185,0.3)] bg-[rgba(79,134,185,0.06)] p-4 text-sm text-muted">
           <i class="bi bi-info-circle text-[var(--ik-sea)]"></i>
-          As quantidades são <strong>divididas por igual</strong> entre as cidades escolhidas abaixo que têm quartel (tropas) ou estaleiro (frotas); sem escolher, entram todas as que treinam. Você não precisa selecionar cidade.
+          As quantidades são <strong>divididas por igual</strong> entre as citys escolhidas abaixo que têm quartel (tropas) ou estaleiro (frotas); sem escolher, entram todas as que treinam. Você não precisa selecionar city.
         </div>
 
         {# ── Unit grid — 4 colunas ── #}
@@ -583,7 +583,7 @@
           <div class="flex items-end justify-between gap-3">
             <div class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: var(--ik-sea);" x-text="mode === 'maintain' ? 'Cidades alvo da manutenção' : 'Cidades fonte do treino'"></div>
             <label class="block w-full max-w-xs">
-              <span class="mb-1 block text-[10px] uppercase tracking-[0.14em] text-muted">Filtrar cidades</span>
+              <span class="mb-1 block text-[10px] uppercase tracking-[0.14em] text-muted">Filtrar citys</span>
               <input type="text" x-model="sourceQuery" class="form-input" placeholder="Nome, luxo ou coordenada">
             </label>
           </div>
@@ -646,12 +646,12 @@
 
         <div x-show="!isPreset && mode === 'maintain' && maintainScope === 'selected_custom'" class="space-y-3 rounded-[18px] border border-[rgba(201,156,78,0.34)] bg-[rgba(201,156,78,0.06)] p-4">
           <div>
-            <div class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: var(--ik-gold);">Alvos por cidade</div>
-            <p class="mt-1 text-xs text-muted">Defina um alvo diferente por cidade. O alvo base abaixo continua servindo como atalho inicial, mas aqui voc&ecirc; pode aumentar ou reduzir cada destino separadamente.</p>
+            <div class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: var(--ik-gold);">Alvos por city</div>
+            <p class="mt-1 text-xs text-muted">Defina um alvo diferente por city. O alvo base abaixo continua servindo como atalho inicial, mas aqui voc&ecirc; pode aumentar ou reduzir cada destino separadamente.</p>
           </div>
           <template x-if="!selectedMaintainCities().length">
             <div class="rounded-[14px] border border-dashed border-[rgba(201,156,78,0.4)] bg-white/70 px-4 py-3 text-xs text-muted">
-              Selecione as cidades alvo da manuten&ccedil;&atilde;o para liberar a matriz customizada.
+              Selecione as citys alvo da manuten&ccedil;&atilde;o para liberar a matriz customizada.
             </div>
           </template>
           <div class="space-y-3" x-show="selectedMaintainCities().length">
@@ -708,8 +708,8 @@
 
         <div>
           <div class="text-[11px] font-semibold uppercase tracking-[0.16em] mb-3" style="color: var(--ik-bad);">
-            <span x-show="buildingType==='troops'"><i class="bi bi-shield-shaded"></i> Tropas</span>
-            <span x-show="buildingType==='fleet'"><i class="bi bi-water"></i> Frotas</span>
+            <span x-show="buildingType==='troops'"><i class="bi bi-shield-shaded"></i> Troops</span>
+            <span x-show="buildingType==='fleet'"><i class="bi bi-water"></i> Fleets</span>
             — <span x-text="kindTotal(buildingType)">0</span> selecionadas
           </div>
 
@@ -850,11 +850,11 @@
                       class="text-[10px] font-semibold px-2 py-1 rounded-lg border transition-colors"
                       :class="multiOrigin ? 'bg-[rgba(187,81,67,0.12)] text-[var(--ik-bad)] border-[rgba(187,81,67,0.4)]' : 'text-muted border-[var(--ik-line)] hover:text-ink'">
                 <i class="bi" :class="multiOrigin ? 'bi-check-square' : 'bi-collection'"></i>
-                <span x-text="multiOrigin ? 'Várias cidades' : 'Mover de várias cidades'"></span>
+                <span x-text="multiOrigin ? 'Várias citys' : 'Mover de várias citys'"></span>
               </button>
             </div>
             <label class="mb-2 block">
-              <span class="mb-1 block text-[10px] uppercase tracking-[0.14em] text-muted">Filtrar cidades</span>
+              <span class="mb-1 block text-[10px] uppercase tracking-[0.14em] text-muted">Filtrar citys</span>
               <input type="text" x-model="fromQuery" class="form-input" placeholder="Nome, luxo ou coordenada">
             </label>
             <input type="hidden" name="{{ form.from_city_id.html_name }}" :value="originsList()[0] || ''">
@@ -870,7 +870,7 @@
                 <button type="button" class="link-sea" @click="selectedCities = originCitiesWithUnits(buildingType, fromQuery).map(c => String(c.id))">Selecionar visíveis</button>
                 <button type="button" class="text-muted hover:text-ink" @click="selectedCities = []">Limpar</button>
                 <span class="text-muted ml-auto" x-show="selectedCities.length">
-                  <span x-text="selectedCities.length"></span> cidade(s)
+                  <span x-text="selectedCities.length"></span> city(s)
                 </span>
               </div>
             </template>
@@ -933,11 +933,11 @@
                       class="text-[10px] font-semibold px-2 py-1 rounded-lg border transition-colors"
                       :class="multiDestination ? 'bg-[rgba(79,134,185,0.12)] text-[var(--ik-sea)] border-[rgba(79,134,185,0.4)]' : 'text-muted border-[var(--ik-line)] hover:text-ink'">
                 <i class="bi" :class="multiDestination ? 'bi-check-square' : 'bi-collection'"></i>
-                <span x-text="multiDestination ? 'Várias cidades' : 'Mover para várias cidades'"></span>
+                <span x-text="multiDestination ? 'Várias citys' : 'Mover para várias citys'"></span>
               </button>
             </div>
             <label class="mb-2 block">
-              <span class="mb-1 block text-[10px] uppercase tracking-[0.14em] text-muted">Filtrar cidades</span>
+              <span class="mb-1 block text-[10px] uppercase tracking-[0.14em] text-muted">Filtrar citys</span>
               <input type="text" x-model="toQuery" class="form-input" placeholder="Nome, luxo ou coordenada">
             </label>
             <input type="hidden" name="{{ form.to_city_id.html_name }}" :value="destsList()[0] || ''">
@@ -952,7 +952,7 @@
                 <button type="button" class="link-sea" @click="selectedDestCities = destinationCities(toQuery).filter(c => !originsList().includes(String(c.id))).map(c => String(c.id))">Selecionar visíveis</button>
                 <button type="button" class="text-muted hover:text-ink" @click="selectedDestCities = []">Limpar</button>
                 <span class="text-muted ml-auto" x-show="selectedDestCities.length">
-                  <span x-text="selectedDestCities.length"></span> cidade(s)
+                  <span x-text="selectedDestCities.length"></span> city(s)
                 </span>
               </div>
             </template>
@@ -1019,7 +1019,7 @@
                     <span x-text="cityById(originId)?.name || 'Cidade'"></span>
                     <span class="ml-1 text-[11px] font-normal text-muted" x-text="new Intl.NumberFormat('pt-BR').format(Object.values(chosenUnitsFor(originId)).reduce((s, q) => s + q, 0)) + ' selecionada(s)'"></span>
                   </div>
-                  <button type="button" class="text-[10px] text-muted hover:text-ink transition-colors" @click="fillOrigin(originId)">tudo desta cidade</button>
+                  <button type="button" class="text-[10px] text-muted hover:text-ink transition-colors" @click="fillOrigin(originId)">tudo desta city</button>
                 </div>
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                   {% for unit in training_ui.troops_units %}
@@ -1032,7 +1032,7 @@
                         {% else %}<i class="bi bi-shield-fill text-base" style="color: var(--ik-bad);"></i>{% endif %}
                         <div>
                           <div class="text-[11px] font-bold text-ink">{{ unit.name }}</div>
-                          <div class="text-[10px] text-muted">disponível: <span class="font-semibold text-ink" x-text="availableFor(originId, '{{ unit.id }}')"></span></div>
+                          <div class="text-[10px] text-muted">dispolevel: <span class="font-semibold text-ink" x-text="availableFor(originId, '{{ unit.id }}')"></span></div>
                         </div>
                       </div>
                       <div class="flex items-center gap-1">
@@ -1064,7 +1064,7 @@
                         {% else %}<i class="bi bi-water text-base" style="color: var(--ik-sea);"></i>{% endif %}
                         <div>
                           <div class="text-[11px] font-bold text-ink">{{ unit.name }}</div>
-                          <div class="text-[10px] text-muted">disponível: <span class="font-semibold text-ink" x-text="availableFor(originId, '{{ unit.id }}')"></span></div>
+                          <div class="text-[10px] text-muted">dispolevel: <span class="font-semibold text-ink" x-text="availableFor(originId, '{{ unit.id }}')"></span></div>
                         </div>
                       </div>
                       <div class="flex items-center gap-1">
@@ -1088,7 +1088,7 @@
                   {% endfor %}
                 </div>
                 <template x-if="!Object.keys(cityUnitsForScope(cityById(originId))).length">
-                  <p class="text-xs text-muted py-1"><i class="bi bi-info-circle"></i> Nenhuma unidade deste tipo nesta cidade.</p>
+                  <p class="text-xs text-muted py-1"><i class="bi bi-info-circle"></i> Nenhuma unidade deste tipo nesta city.</p>
                 </template>
               </div>
             </template>
@@ -1098,8 +1098,8 @@
                 <i class="bi bi-info-circle text-[var(--ik-bad)]"></i>
                 <span x-show="multiMoveGrandTotal() > 0">
                   Vai mover <strong x-text="new Intl.NumberFormat('pt-BR').format(multiMoveGrandTotal())"></strong> unidade(s) de
-                  <strong x-text="originsList().length"></strong> cidade(s) de origem para
-                  <strong x-text="destsList().length"></strong> cidade(s) de destino<span x-show="destsList().length > 1"> — a quantidade de cada origem é dividida igualmente entre os destinos</span>.
+                  <strong x-text="originsList().length"></strong> city(s) de origem para
+                  <strong x-text="destsList().length"></strong> city(s) de destino<span x-show="destsList().length > 1"> — a quantidade de cada origem é dividida igualmente entre os destinos</span>.
                 </span>
                 <span x-show="multiMoveGrandTotal() === 0">Escolha a quantidade de cada unidade acima (ou use "Tudo de todas").</span>
               </div>
@@ -1129,7 +1129,7 @@
                       <div>
                         <div class="text-[11px] font-bold text-ink">{{ unit.name }}</div>
                         <div class="text-[10px] text-muted">
-                          disponível: <span class="font-semibold text-ink" x-text="(cityById(fromCityId)?.troops || {})['{{ unit.name }}'] || 0"></span>
+                          dispolevel: <span class="font-semibold text-ink" x-text="(cityById(fromCityId)?.troops || {})['{{ unit.name }}'] || 0"></span>
                         </div>
                       </div>
                     </div>
@@ -1159,7 +1159,7 @@
 
             <template x-if="fromCityId && (buildingType === 'fleet' || buildingType === 'both')">
               <div>
-                <div class="text-[11px] font-semibold uppercase tracking-[0.14em] mb-2 mt-3 text-muted"><i class="bi bi-water text-[var(--ik-sea)]"></i> Frotas</div>
+                <div class="text-[11px] font-semibold uppercase tracking-[0.14em] mb-2 mt-3 text-muted"><i class="bi bi-water text-[var(--ik-sea)]"></i> Fleets</div>
                 <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                   {% for unit in training_ui.fleet_units %}
                   <template x-if="(cityById(fromCityId)?.fleet || {})['{{ unit.name }}'] > 0">
@@ -1172,7 +1172,7 @@
                         {% else %}<i class="bi bi-water text-base" style="color: var(--ik-sea);"></i>{% endif %}
                         <div>
                           <div class="text-[11px] font-bold text-ink">{{ unit.name }}</div>
-                          <div class="text-[10px] text-muted">disponível: <span class="font-semibold text-ink" x-text="(cityById(fromCityId)?.fleet || {})['{{ unit.name }}'] || 0"></span></div>
+                          <div class="text-[10px] text-muted">dispolevel: <span class="font-semibold text-ink" x-text="(cityById(fromCityId)?.fleet || {})['{{ unit.name }}'] || 0"></span></div>
                         </div>
                       </div>
                       <div class="flex items-center gap-1">
@@ -1198,7 +1198,7 @@
                   {% endfor %}
                 </div>
                 <template x-if="!Object.values(cityById(fromCityId)?.fleet || {}).some(v => parseInt(v) > 0)">
-                  <p class="text-xs text-muted py-2"><i class="bi bi-info-circle"></i> Nenhuma frota estacionada nesta cidade.</p>
+                  <p class="text-xs text-muted py-2"><i class="bi bi-info-circle"></i> Nenhuma frota estacionada nesta city.</p>
                 </template>
               </div>
             </template>

@@ -3,7 +3,7 @@
 <div class="flex items-center justify-between px-4 py-4" style="border-bottom: 1px solid var(--ik-line);">
   <h3 class="text-sm font-semibold text-ink flex items-center gap-2">
     <i class="bi bi-people text-sea"></i>
-    Participantes do Mercado
+    Market participants
     {% if participant_rows %}
     <span class="badge badge-secondary">{{ participant_rows|length }}</span>
     {% endif %}
@@ -16,10 +16,10 @@
   <table class="w-full text-xs">
     <thead>
       <tr class="bg-[var(--ik-sand-light)]/60" style="border-bottom: 1px solid var(--ik-line);">
-        <th class="text-left py-2.5 px-3 text-muted font-semibold whitespace-nowrap">Conta / Personagem</th>
+        <th class="text-left py-2.5 px-3 text-muted font-semibold whitespace-nowrap">Account / Character</th>
         <th class="text-left py-2.5 px-3 text-muted font-semibold">Servidor</th>
         <th class="text-left py-2.5 px-3 text-muted font-semibold">Nó</th>
-        <th class="text-center py-2.5 px-3 text-muted font-semibold">Mercado</th>
+        <th class="text-center py-2.5 px-3 text-muted font-semibold">Market</th>
         <th class="text-center py-2.5 px-3 text-muted font-semibold whitespace-nowrap" title="Estoque mínimo que o vendedor mantém antes de vender">
           Res. Estoque <i class="bi bi-info-circle"></i>
         </th>
@@ -27,10 +27,10 @@
           Res. Ouro <i class="bi bi-info-circle"></i>
         </th>
         <th class="text-center py-2.5 px-3 text-muted font-semibold whitespace-nowrap" title="Os planos de construção compram o que falta das ofertas de outros jogadores, mantendo a Res. Ouro">
-          Mercado geral <i class="bi bi-info-circle"></i>
+          General market <i class="bi bi-info-circle"></i>
         </th>
         <th class="text-center py-2.5 px-3 text-muted font-semibold whitespace-nowrap" title="Maior preço por unidade pago no mercado geral">
-          Preço máx. <i class="bi bi-info-circle"></i>
+          Max. price <i class="bi bi-info-circle"></i>
         </th>
         <th class="text-right py-2.5 px-3 text-muted font-semibold">
           <i class="bi bi-coin text-yellow-600"></i>
@@ -211,7 +211,7 @@
             {% endif %}
             <div class="text-[10px] leading-tight {% if row.gold_position.available < row.gold_position.minimum %}text-red-700{% else %}text-muted{% endif %}"
                  title="Ouro atual menos reservado por compras internas pendentes">
-              Disponível: {{ row.gold_position.available|intcomma }}
+              Available: {{ row.gold_position.available|intcomma }}
             </div>
           {% else %}
             <span class="text-muted" title="Sem snapshot">—</span>
@@ -253,6 +253,6 @@
 {% else %}
 <div class="text-center py-8 text-sm text-muted">
   <i class="bi bi-people text-2xl block mb-2"></i>
-  Nenhuma conta ativa encontrada.
+  No active accounts found.
 </div>
 {% endif %}

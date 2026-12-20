@@ -26,7 +26,7 @@
         <div class="gm-card-label">Projeção 24h</div>
         <div class="text-lg font-bold font-mono mt-1" :class="incomeInsights().delta24>=0?'gm-text-positive':'gm-text-negative'" x-text="signedFmt(incomeInsights().delta24)"></div>
       </div>
-      <div class="gm-card rounded-lg p-2.5" title="Ouro saqueado das vilas de bárbaros nas últimas 24 h, por hora">
+      <div class="gm-card rounded-lg p-2.5" title="Gold saqueado das vilas de bárbaros nas últimas 24 h, por hora">
         <div class="gm-card-label">Bárbaros / h</div>
         <div class="text-lg font-bold font-mono mt-1 gm-text-positive" x-text="signedFmt(kpiCards().reduce((s, c) => s + (c.barbarians || 0), 0))"></div>
       </div>
@@ -43,7 +43,7 @@
     {# ── History chart ── #}
     <div class="gm-section rounded-lg p-3">
       <div class="flex items-center justify-between mb-2">
-        <h4 class="gm-section-title">Histórico de renda</h4>
+        <h4 class="gm-section-title">History de renda</h4>
         {% include "game/partials/kpi_history_period.html" %}
         <span class="gm-section-hint" x-text="historyState('income').scopeLabel"></span>
       </div>
@@ -88,7 +88,7 @@
             </div>
           </template>
           <div x-show="!topIncomeAccounts().length" class="gm-empty">
-            Nenhum dado disponível para o ranking atual.
+            No data available for the current ranking.
           </div>
         </div>
       </div>
@@ -122,7 +122,7 @@
     {# ── Composicao financeira table ── #}
     <div class="gm-section rounded-lg p-3">
       <div class="flex items-center justify-between mb-3">
-        <h4 class="gm-section-title">Composição financeira</h4>
+        <h4 class="gm-section-title">Composition financeira</h4>
         <span class="gm-section-hint">visão compacta por conta</span>
       </div>
       <div class="overflow-x-auto gm-item rounded-lg">
@@ -132,7 +132,7 @@
               <th class="text-left py-2 px-3">Conta</th>
               <th class="text-right py-2 px-2" style="color:#5f8b52;">Bruta</th>
               <th class="text-right py-2 px-2" style="color:#b36a2c;">Militar</th>
-              <th class="text-right py-2 px-2" style="color:#5f8b52;" title="Ouro saqueado das vilas de bárbaros nas últimas 24 h, por hora">Bárbaros</th>
+              <th class="text-right py-2 px-2" style="color:#5f8b52;" title="Gold saqueado das vilas de bárbaros nas últimas 24 h, por hora">Bárbaros</th>
               <th class="text-right py-2 px-2" style="color:#a44738;">Cientistas</th>
               <th class="text-right py-2 px-3">Liquido/h</th>
             </tr>
@@ -156,7 +156,7 @@
           </tbody>
         </table>
         <div x-show="!incomeRanking('asc').length" class="p-3 text-sm text-center gm-text-label">
-          Nenhum dado disponível para a composição atual.
+          None dado disponível para a composição atual.
         </div>
       </div>
     </div>

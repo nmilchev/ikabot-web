@@ -36,7 +36,7 @@
           <div class="w-7 h-7 rounded-lg flex items-center justify-center" style="background: var(--ik-sea); color: #fff;">
             <i class="bi bi-shop text-sm"></i>
           </div>
-          <h3 class="text-sm font-bold text-ink">Compra entre as contas</h3>
+          <h3 class="text-sm font-bold text-ink">Buy between accounts</h3>
         </div>
         <button type="button" @click="close()" class="text-muted hover:text-ink transition-colors p-1 -mr-1">
           <i class="bi bi-x-lg text-base"></i>
@@ -54,13 +54,13 @@
           <!-- Esquerda: conta + cidade -->
           <div class="space-y-4 p-6">
             <div>
-              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">Conta compradora</label>
+              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">Buyer account</label>
               <select name="buyer_ga_id"
                       x-model="buyerGaId"
                       @change="buyerCityId=''; cityQuery=''"
                       required
                       class="form-input">
-                <option value="">Selecione uma subconta</option>
+                <option value="">Select a sub-account</option>
                 {% for ga in buyer_choices %}
                 <option value="{{ ga.id }}">{{ ga.account__label }} / {{ ga.name|default:"?" }}</option>
                 {% endfor %}
@@ -68,8 +68,8 @@
             </div>
 
             <div>
-              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">Cidade compradora</label>
-              <input type="text" x-model="cityQuery" class="form-input mb-2" placeholder="Filtrar por nome ou coordenada">
+              <label class="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-muted">Buyer city</label>
+              <input type="text" x-model="cityQuery" class="form-input mb-2" placeholder="Filter by name or coordinate">
               <input type="hidden" name="buyer_city_id" :value="buyerCityId">
 
               <div class="grid grid-cols-2 gap-1.5 max-h-52 overflow-y-auto pr-0.5">
@@ -89,14 +89,14 @@
                 </template>
               </div>
 
-              <p x-show="!buyerGaId" class="mt-2 text-xs text-muted">Selecione uma subconta para listar as cidades elegíveis.</p>
-              <p x-show="buyerGaId && !filteredCities().length" class="mt-2 text-xs text-muted">Nenhuma cidade com Branch Office encontrada para esta subconta.</p>
+              <p x-show="!buyerGaId" class="mt-2 text-xs text-muted">Select a sub-account to list eligible cities.</p>
+              <p x-show="buyerGaId && !filteredCities().length" class="mt-2 text-xs text-muted">No city with a Branch Office was found for this sub-account.</p>
             </div>
           </div>
 
           <!-- Direita: recursos -->
           <div class="p-6">
-            <div class="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">Recursos</div>
+            <div class="mb-3 text-xs font-semibold uppercase tracking-wide text-muted">Resources</div>
             <div class="space-y-2">
               {% for value, label in resource_choices %}
               <div class="overflow-hidden rounded-xl border transition-colors"
@@ -116,13 +116,13 @@
                      x-transition:enter-end="opacity-100 translate-y-0"
                      class="grid grid-cols-2 gap-3 px-4 pb-3">
                   <div>
-                    <label class="mb-1 block text-[11px] uppercase tracking-wide text-muted">Quantidade</label>
+                    <label class="mb-1 block text-[11px] uppercase tracking-wide text-muted">Quantity</label>
                     <input type="number" name="amount_{{ value }}" min="1"
                            x-model="resourceConfig['{{ value }}'].amount"
                            class="form-input form-input-sm">
                   </div>
                   <div>
-                    <label class="mb-1 block text-[11px] uppercase tracking-wide text-muted">Preço/un.</label>
+                    <label class="mb-1 block text-[11px] uppercase tracking-wide text-muted">Price/unit</label>
                     <input type="number" name="unit_price_{{ value }}" min="0"
                            placeholder="0 = auto"
                            x-model="resourceConfig['{{ value }}'].unit_price"
@@ -142,12 +142,12 @@
               <strong class="text-ink" x-text="selectedCity?.name"></strong> —
               <span x-text="selectedResources.map(resourceLabel).join(', ')"></span>
             </span>
-            <span x-show="!canSubmit()">Selecione conta, cidade e ao menos um recurso com quantidade válida.</span>
+            <span x-show="!canSubmit()">Select an account, city, and at least one resource with a valid quantity.</span>
           </div>
           <div class="flex flex-shrink-0 gap-2">
-            <button type="button" @click="close()" class="btn btn-secondary btn-sm">Cancelar</button>
+            <button type="button" @click="close()" class="btn btn-secondary btn-sm">Cancel</button>
             <button type="submit" class="btn btn-primary btn-sm" :disabled="!canSubmit()">
-              <i class="bi bi-check-lg"></i> Criar ordens
+              <i class="bi bi-check-lg"></i> Create orders
             </button>
           </div>
         </div>

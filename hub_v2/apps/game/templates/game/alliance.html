@@ -1,7 +1,7 @@
 {% extends base_template|default:"base.html" %}
 {% load static hub_tags %}
-{% block title %}Aliança{% endblock %}
-{% block breadcrumb_items %}<span class="mx-1">/</span><span class="text-ink">Aliança</span>{% endblock %}
+{% block title %}{{ UI.alliance.title }}{% endblock %}
+{% block breadcrumb_items %}<span class="mx-1">/</span><span class="text-ink">{{ UI.alliance.title }}</span>{% endblock %}
 {% block content %}
 {% include "game/alliance_style.html" %}
 {% include "game/alliance_script.html" %}
@@ -13,8 +13,8 @@
     <div class="row351">
       <img src="{% static 'game/buildings/embassy.png' %}" width="64" height="64" alt="">
       <div>
-        <h1>Alianças</h1>
-        <p class="sub351">{{ characters|length }} personage{{ characters|length|pluralize:"m,ns" }} · {{ alliances }} aliança{{ alliances|pluralize }} · {{ without }} sem aliança</p>
+        <h1>{{ UI.alliance.alliances }}</h1>
+        <p class="sub351">{{ characters|length }} {{ UI.alliance.characters }} · {{ alliances }} {{ UI.alliance.alliances|lower }} · {{ without }} {{ UI.alliance.without_alliance }}</p>
       </div>
     </div>
   </section>
@@ -26,30 +26,30 @@
         {% if ga %}
           <span class="pill blue"><i class="bi bi-person-badge"></i> <span class="ik-pv">{{ ga.name }}</span></span>
           <b>{{ world }}</b>
-          {% for r in roles %}{% with l=look|get_item:r %}{% if l %}<span class="role351" style="--tone:{{ l.color }}"><img src="{{ l.img }}" alt="">{{ r }}</span>{% else %}<span class="role351">{{ r }}</span>{% endif %}{% endwith %}{% empty %}<span class="sub351">{% if data.tag %}Membro{% else %}Sem aliança{% endif %}</span>{% endfor %}
-        {% else %}<span class="sub351">Nenhuma personagem ativa.</span>{% endif %}
+          {% for r in roles %}{% with l=look|get_item:r %}{% if l %}<span class="role351" style="--tone:{{ l.color }}"><img src="{{ l.img }}" alt="">{{ r }}</span>{% else %}<span class="role351">{{ r }}</span>{% endif %}{% endwith %}{% empty %}<span class="sub351">{% if data.tag %}{{ UI.alliance.member }}{% else %}{{ UI.alliance.no_alliance }}{% endif %}</span>{% endfor %}
+        {% else %}<span class="sub351">{{ UI.alliance.no_active }}</span>{% endif %}
       </div>
       <button type="button" class="btn btn-secondary btn-sm" @click="chooser = !chooser">
         <i class="bi" :class="chooser ? 'bi-chevron-up' : 'bi-chevron-down'"></i>
-        <span x-text="chooser ? 'Fechar lista' : 'Trocar personagem'">Trocar personagem</span>
+        <span x-text="chooser ? '{{ UI.alliance.close_list|escapejs }}' : '{{ UI.alliance.switch_character|escapejs }}'">{{ UI.alliance.switch_character }}</span>
       </button>
     </div>
     <div class="drop" x-show="chooser" x-cloak x-transition>
       <div class="fields">
-        <input type="search" x-model="cq" placeholder="Buscar personagem, aliança ou sigla" aria-label="Buscar personagem">
-        <select x-model="cworld" aria-label="Mundo"><option value="">Todos os mundos</option>
+        <input type="search" x-model="cq" placeholder="{{ UI.alliance.search_placeholder }}" aria-label="{{ UI.alliance.characters }}">
+        <select x-model="cworld" aria-label="{{ UI.alliance.world }}"><option value="">{{ UI.alliance.all_worlds }}</option>
           <template x-for="w in worlds" :key="w"><option :value="w" x-text="w"></option></template></select>
-        <select x-model="cally" aria-label="Aliança"><option value="">Todas as alianças</option><option value="-">Sem aliança</option>
+        <select x-model="cally" aria-label="{{ UI.alliance.title }}"><option value="">{{ UI.alliance.all_alliances }}</option><option value="-">{{ UI.alliance.no_alliance }}</option>
           <template x-for="a in allies" :key="a"><option :value="a" x-text="'[' + a + ']'"></option></template></select>
-        <select x-model="crole" aria-label="Cargo"><option value="">Todos os cargos</option>
+        <select x-model="crole" aria-label="{{ UI.alliance.role }}"><option value="">{{ UI.alliance.all_roles }}</option>
           <template x-for="r in roleList" :key="r"><option :value="r" x-text="r"></option></template></select>
       </div>
       <div class="list351" role="list">
         <template x-for="c in chosenChars" :key="c.id">
           <a class="option" role="listitem" :href="'?account=' + c.id" :aria-pressed="c.id === current">
             <span><b class="ik-pv" x-text="c.name"></b><small x-text="c.world"></small></span>
-            <span x-text="c.tag ? '[' + c.tag + '] ' + c.ally : 'Sem aliança'"></span>
-            <span class="sub351" x-text="c.roles.length ? c.roles.join(' · ') : (c.tag ? 'Membro sem cargo' : 'Sem aliança')"></span>
+            <span x-text="c.tag ? '[' + c.tag + '] ' + c.ally : 'No alliance'"></span>
+            <span class="sub351" x-text="c.roles.length ? c.roles.join(' · ') : (c.tag ? 'Member without rank' : 'No alliance')"></span>
             <i class="bi" :class="c.id === current ? 'bi-check-circle-fill' : 'bi-chevron-right'"></i>
           </a>
         </template>
@@ -77,41 +77,41 @@
     </div>
 
     {% if running %}<p class="notice" style="margin-top:8px"><i class="bi bi-hourglass-split"></i> <span class="stamp">{{ running_label }}</span> na fila do agente: envia uma vez e confere no jogo.</p>{% endif %}
-    {% if data.request %}<p class="notice" style="margin-top:8px"><i class="bi bi-arrow-repeat"></i> Leitura pedida ao agente. A última leitura continua abaixo.</p>{% endif %}
+    {% if data.request %}<p class="notice" style="margin-top:8px"><i class="bi bi-arrow-repeat"></i> Reading requested from the agent. The last reading remains below.</p>{% endif %}
     {% for key, r in results.items %}{% if r.stage == "sent" or r.stage == "error" %}
       <p class="notice" style="margin-top:6px"><i class="bi {% if r.ok %}bi-check-circle" style="color:var(--ik-good){% else %}bi-exclamation-triangle" style="color:var(--ik-bad){% endif %}"></i> {% firstof r.result r.error %}</p>
     {% endif %}{% endfor %}
 
     {% if not data.tag %}
       <div class="part" style="margin-top:14px">
-        <p>Embaixada ainda não lida para esta personagem.</p>
-        <p class="sub351">Use Atualizar: o agente abre a Embaixada pelo proxy da conta e lê o que esta personagem pode ver.</p>
+        <p>Embassy has not been read for this character yet.</p>
+        <p class="sub351">Use Refresh: the agent opens the Embassy through the account proxy and reads what this character can see.</p>
       </div>
     {% else %}
     <nav class="tabs351" role="tablist">
       {% for key, label in tabs %}<button type="button" role="tab" @click="go('{{ key }}')" :aria-pressed="tab === '{{ key }}'">{{ label }}</button>{% endfor %}
     </nav>
 
-    {# ---------------- Resumo ---------------- #}
+    {# ---------------- Summary ---------------- #}
     <div x-show="tab === 'summary'" x-cloak>
       <div class="stat">
-        <div><span class="sub351">Membros</span><strong>{{ member_count|default:"—" }}</strong>{% if member_count %}<span class="pill green">{{ online }} online</span>{% endif %}</div>
+        <div><span class="sub351">Members</span><strong>{{ member_count|default:"—" }}</strong>{% if member_count %}<span class="pill green">{{ online }} online</span>{% endif %}</div>
         {% for k, v in facts %}{% if "Pontos de Diplomacia" in k %}<div><span class="sub351">Pontos de diplomacia</span><strong>{{ v }}</strong></div>{% endif %}{% endfor %}
-        {% for k, v in facts %}{% if "fundação" in k %}<div><span class="sub351">Fundação</span><strong>{{ v }}</strong></div>{% endif %}{% endfor %}
-        {% for k, v in facts %}{% if k == "Localização" %}<div><span class="sub351">Classificação</span><strong>{{ v }}</strong></div>{% endif %}{% endfor %}
+        {% for k, v in facts %}{% if "fundação" in k %}<div><span class="sub351">Founded</span><strong>{{ v }}</strong></div>{% endif %}{% endfor %}
+        {% for k, v in facts %}{% if k == "Localização" %}<div><span class="sub351">Ranking</span><strong>{{ v }}</strong></div>{% endif %}{% endfor %}
       </div>
       <div class="pair">
         <div class="part">
-          <h3>Sua posição</h3>
+          <h3>Your position</h3>
           <p class="row351" style="margin:8px 0">{% for r in roles %}{% with l=look|get_item:r %}<span class="role351" style="--tone:{{ l.color|default:'#8a7a5c' }}">{% if l %}<img src="{{ l.img }}" alt="">{% endif %}{{ r }}</span>{% endwith %}{% empty %}<span class="sub351">Membro</span>{% endfor %}</p>
           {% for k, v in facts %}{% if "Descrição" in k and v %}<p class="bio">{{ v }}</p>{% endif %}{% endfor %}
         </div>
         <div class="part">
-          <h3>Leituras</h3>
+          <h3>Readings</h3>
           {% for key, when in read.items %}
-            <div class="rule spread"><span>{% if key == "members" %}Membros{% elif key == "resources" %}Recursos{% elif key == "pages" %}Páginas{% elif key == "treaties" %}Tratados{% elif key == "offices" %}Cargos{% elif key == "ranks" %}Estatutos{% elif key == "applications" %}Candidaturas{% elif key == "attacks" %}Ataques{% elif key == "troops" %}Tropas{% else %}{{ key }}{% endif %}</span>
-              <span class="sub351">{% if key in errors %}<span class="risk">incompleta</span> · {% endif %}{{ when|localtime_format|default:"—" }}</span></div>
-          {% empty %}<p class="sub351">Só o resumo foi lido até agora.</p>{% endfor %}
+            <div class="rule spread"><span>{% if key == "members" %}Members{% elif key == "resources" %}Resources{% elif key == "pages" %}Pages{% elif key == "treaties" %}Treaties{% elif key == "offices" %}Offices{% elif key == "ranks" %}Ranks{% elif key == "applications" %}Applications{% elif key == "attacks" %}Attacks{% elif key == "troops" %}Troops{% else %}{{ key }}{% endif %}</span>
+              <span class="sub351">{% if key in errors %}<span class="risk">incomplete</span> · {% endif %}{{ when|localtime_format|default:"—" }}</span></div>
+          {% empty %}<p class="sub351">Only the summary has been read so far.</p>{% endfor %}
         </div>
       </div>
     </div>
@@ -119,30 +119,30 @@
     {# ---------------- Membros ---------------- #}
     <div x-show="tab === 'members'" x-cloak>
       <div class="spread">
-        <div class="row351"><h3>Membros · {{ member_count }}</h3><span class="pill green">{{ online }} online</span>
-          {% if cities_from_map %}<span class="pill" title="O jogo não mostra as cidades a este estatuto; vieram do mapa do mundo"><i class="bi bi-map"></i> Cidades do mapa de {{ cities_from_map|date:"d/m" }}</span>{% endif %}</div>
+        <div class="row351"><h3>Members · {{ member_count }}</h3><span class="pill green">{{ online }} online</span>
+          {% if cities_from_map %}<span class="pill" title="The game does not show cities at this rank; they came from the world map"><i class="bi bi-map"></i> Map cities from {{ cities_from_map|date:"d/m" }}</span>{% endif %}</div>
         <div class="row351">
-          {% if acts.offices %}<button type="button" class="btn btn-primary btn-sm" @click="open('offices')"><i class="bi bi-person-badge"></i> Distribuir cargos</button>{% endif %}
-          {% if has_resources %}<button type="button" class="btn btn-secondary btn-sm" @click="showStock = !showStock" :aria-pressed="showStock"><i class="bi bi-box-seam"></i> Recursos</button>{% endif %}
+          {% if acts.offices %}<button type="button" class="btn btn-primary btn-sm" @click="open('offices')"><i class="bi bi-person-badge"></i> Assign offices</button>{% endif %}
+          {% if has_resources %}<button type="button" class="btn btn-secondary btn-sm" @click="showStock = !showStock" :aria-pressed="showStock"><i class="bi bi-box-seam"></i> Resources</button>{% endif %}
         </div>
       </div>
       <div class="fields" style="margin-top:12px">
-        <input type="search" x-model="q" @input="page = 1" placeholder="Jogador, cidade ou coordenadas" aria-label="Buscar membro">
-        <select x-model="rank" @change="page = 1" aria-label="Cargo"><option value="">Todos os cargos</option>
+        <input type="search" x-model="q" @input="page = 1" placeholder="Player, city or coordinates" aria-label="Search member">
+        <select x-model="rank" @change="page = 1" aria-label="Office"><option value="">All offices</option>
           <template x-for="r in ranksList" :key="r"><option :value="r" x-text="r"></option></template></select>
-        <select x-model="presence" @change="page = 1" aria-label="Presença"><option value="">Todos</option><option value="online">Online</option><option value="offline">Offline</option></select>
+        <select x-model="presence" @change="page = 1" aria-label="Presence"><option value="">All</option><option value="online">Online</option><option value="offline">Offline</option></select>
       </div>
       <div class="roster">
         <div style="overflow-x:auto">
         <table>
           <thead><tr>
-            <th><button type="button" @click="sortBy('name')">Jogador <i class="bi bi-arrow-down-up"></i></button></th>
-            <th x-show="!showStock"><button type="button" @click="sortBy('rank')">Cargo ou estatuto <i class="bi bi-arrow-down-up"></i></button></th>
-            <th x-show="!showStock"><button type="button" @click="sortBy('status')">Presença <i class="bi bi-arrow-down-up"></i></button></th>
-            <th x-show="!showStock" class="number"><button type="button" @click="sortBy('city_count')">Cidades <i class="bi bi-arrow-down-up"></i></button></th>
-            <th x-show="!showStock" class="number"><button type="button" @click="sortBy('points')">Pontos <i class="bi bi-arrow-down-up"></i></button></th>
+            <th><button type="button" @click="sortBy('name')">Player <i class="bi bi-arrow-down-up"></i></button></th>
+            <th x-show="!showStock"><button type="button" @click="sortBy('rank')">Office or rank <i class="bi bi-arrow-down-up"></i></button></th>
+            <th x-show="!showStock"><button type="button" @click="sortBy('status')">Presence <i class="bi bi-arrow-down-up"></i></button></th>
+            <th x-show="!showStock" class="number"><button type="button" @click="sortBy('city_count')">Cities <i class="bi bi-arrow-down-up"></i></button></th>
+            <th x-show="!showStock" class="number"><button type="button" @click="sortBy('points')">Points <i class="bi bi-arrow-down-up"></i></button></th>
             {% for key, label, icon in resources %}<th x-show="showStock" class="number"><button type="button" @click="sortBy('r{{ forloop.counter0 }}')" title="{{ label }}"><img src="{% static 'game/resources/'|add:icon|add:'.png' %}" width="20" height="16" alt="{{ label }}" style="display:inline"></button></th>{% endfor %}
-            <th class="icons">Ações</th>
+            <th class="icons">Actions</th>
           </tr></thead>
           <tbody>
             <template x-for="m in shown" :key="m.id">
@@ -160,26 +160,26 @@
                 </td>
               </tr>
             </template>
-            <tr x-show="!filtered.length"><td colspan="12" class="sub351">{% if member_count %}Nenhum membro com esses filtros.{% else %}Lista de membros ainda não lida.{% endif %}</td></tr>
+            <tr x-show="!filtered.length"><td colspan="12" class="sub351">{% if member_count %}No members match these filters.{% else %}Member list has not been read yet.{% endif %}</td></tr>
           </tbody>
         </table>
         </div>
       </div>
       <div class="spread">
         <div class="row351"><span class="sub351" x-text="range"></span>
-          <select x-model.number="size" @change="page = 1" aria-label="Por página"><option value="10">10 por página</option><option value="20">20 por página</option><option value="50">50 por página</option><option value="100">100 por página</option></select></div>
+          <select x-model.number="size" @change="page = 1" aria-label="Per page"><option value="10">10 per page</option><option value="20">20 per page</option><option value="50">50 per page</option><option value="100">100 per page</option></select></div>
         <div class="row351 pages351">
           <button type="button" class="small351" :disabled="page <= 1" @click="page--" aria-label="Anterior"><i class="bi bi-chevron-left"></i></button>
           <template x-for="p in pageList" :key="p + '-' + Math.random()">
             <button type="button" class="small351" x-text="p" :aria-current="p === page ? 'page' : null" :disabled="p === '…'" @click="p !== '…' && (page = p)"></button>
           </template>
-          <button type="button" class="small351" :disabled="page >= pages" @click="page++" aria-label="Próxima"><i class="bi bi-chevron-right"></i></button>
+          <button type="button" class="small351" :disabled="page >= pages" @click="page++" aria-label="Next"><i class="bi bi-chevron-right"></i></button>
         </div>
       </div>
       {% if "applications" in read %}
       <div class="part" style="margin-top:14px">
-        <h3>Candidaturas</h3>
-        {% for a in applications %}<div class="rule">{{ a.cells|join:" · " }}</div>{% empty %}<p class="sub351">Nenhuma candidatura.</p>{% endfor %}
+        <h3>Applications</h3>
+        {% for a in applications %}<div class="rule">{{ a.cells|join:" · " }}</div>{% empty %}<p class="sub351">No applications.</p>{% endfor %}
       </div>
       {% endif %}
     </div>
@@ -188,23 +188,23 @@
     <div x-show="tab === 'pages'" x-cloak x-data="{kind: '{% if pages.interior %}interior{% else %}exterior{% endif %}'}">
       <div class="spread">
         <div class="fields">
-          <button type="button" class="btn btn-secondary btn-sm" :class="kind === 'interior' && 'current'" @click="kind = 'interior'"><i class="bi bi-lock"></i> Página interna</button>
-          {% if pages.exterior or acts.exterior %}<button type="button" class="btn btn-secondary btn-sm" :class="kind === 'exterior' && 'current'" @click="kind = 'exterior'"><i class="bi bi-globe2"></i> Página externa</button>{% endif %}
+          <button type="button" class="btn btn-secondary btn-sm" :class="kind === 'interior' && 'current'" @click="kind = 'interior'"><i class="bi bi-lock"></i> Internal page</button>
+          {% if pages.exterior or acts.exterior %}<button type="button" class="btn btn-secondary btn-sm" :class="kind === 'exterior' && 'current'" @click="kind = 'exterior'"><i class="bi bi-globe2"></i> External page</button>{% endif %}
         </div>
-        {% if acts.interior %}<button type="button" class="btn btn-primary btn-sm" x-show="kind === 'interior'" @click="open('interior')"><i class="bi bi-pencil-square"></i> Editar página</button>{% endif %}
-        {% if acts.exterior %}<button type="button" class="btn btn-primary btn-sm" x-show="kind === 'exterior'" @click="open('exterior')"><i class="bi bi-pencil-square"></i> Editar página</button>{% endif %}
+        {% if acts.interior %}<button type="button" class="btn btn-primary btn-sm" x-show="kind === 'interior'" @click="open('interior')"><i class="bi bi-pencil-square"></i> Edit page</button>{% endif %}
+        {% if acts.exterior %}<button type="button" class="btn btn-primary btn-sm" x-show="kind === 'exterior'" @click="open('exterior')"><i class="bi bi-pencil-square"></i> Edit page</button>{% endif %}
       </div>
-      <div class="reader" x-show="kind === 'interior'">{% if pages.interior %}{{ pages.interior.html }}{% else %}<span class="sub351">Página interna ainda não lida.</span>{% endif %}</div>
-      <div class="reader" x-show="kind === 'exterior'">{% if pages.exterior %}{{ pages.exterior.html }}{% if pages.exterior.homepage %}<p class="sub351">Site: {{ pages.exterior.homepage }}</p>{% endif %}{% else %}<span class="sub351">Página externa ainda não lida.</span>{% endif %}</div>
+      <div class="reader" x-show="kind === 'interior'">{% if pages.interior %}{{ pages.interior.html }}{% else %}<span class="sub351">Internal page has not been read yet.</span>{% endif %}</div>
+      <div class="reader" x-show="kind === 'exterior'">{% if pages.exterior %}{{ pages.exterior.html }}{% if pages.exterior.homepage %}<p class="sub351">Website: {{ pages.exterior.homepage }}</p>{% endif %}{% else %}<span class="sub351">External page has not been read yet.</span>{% endif %}</div>
     </div>
 
     {# ---------------- Tratados ---------------- #}
     <div x-show="tab === 'treaties'" x-cloak>
       <div class="roster"><div style="overflow-x:auto"><table>
-        <thead><tr><th>Aliança</th>{% for k in treaty_kinds %}<th class="number">{{ k }}</th>{% endfor %}<th class="number">Total</th></tr></thead>
+        <thead><tr><th>Alliance</th>{% for k in treaty_kinds %}<th class="number">{{ k }}</th>{% endfor %}<th class="number">Total</th></tr></thead>
         <tbody>
           {% for t in treaties %}<tr><td><b>[{{ t.tag }}]</b> {{ t.name }}</td>{% for k in treaty_kinds %}<td class="number">{{ t.counts|get_item:k|default_if_none:"—" }}</td>{% endfor %}<td class="number"><b>{{ t.counts.Total }}</b></td></tr>
-          {% empty %}<tr><td colspan="8" class="sub351">Nenhum tratado.</td></tr>{% endfor %}
+          {% empty %}<tr><td colspan="8" class="sub351">No treaties.</td></tr>{% endfor %}
         </tbody>
       </table></div></div>
     </div>
@@ -212,23 +212,23 @@
     {# ---------------- Militar ---------------- #}
     <div x-show="tab === 'military'" x-cloak>
       <div class="pair">
-        <div class="part"><h3>Ataques recebidos</h3>
-          {% for a in attacks_in %}<div class="rule">{{ a.cells|join:" · " }}</div>{% empty %}<p class="sub351">Nenhum membro sendo atacado.</p>{% endfor %}</div>
-        <div class="part"><h3>Ataques enviados</h3>
-          {% for a in attacks_out %}<div class="rule">{{ a.cells|join:" · " }}</div>{% empty %}<p class="sub351">Nenhuma ação militar em curso.</p>{% endfor %}</div>
+        <div class="part"><h3>Incoming attacks</h3>
+          {% for a in attacks_in %}<div class="rule">{{ a.cells|join:" · " }}</div>{% empty %}<p class="sub351">No members are being attacked.</p>{% endfor %}</div>
+        <div class="part"><h3>Outgoing attacks</h3>
+          {% for a in attacks_out %}<div class="rule">{{ a.cells|join:" · " }}</div>{% empty %}<p class="sub351">No military action is underway.</p>{% endfor %}</div>
       </div>
       <div class="roster"><div style="overflow-x:auto"><table>
-        <thead><tr><th>Tropas</th>{% for u in units %}<th class="number" title="{{ u.name }}">{% if u.icon %}<img src="{% static u.icon %}" width="28" height="28" alt="{{ u.name }}" style="display:inline">{% else %}{{ u.name }}{% endif %}</th>{% endfor %}</tr></thead>
+        <thead><tr><th>Troops</th>{% for u in units %}<th class="number" title="{{ u.name }}">{% if u.icon %}<img src="{% static u.icon %}" width="28" height="28" alt="{{ u.name }}" style="display:inline">{% else %}{{ u.name }}{% endif %}</th>{% endfor %}</tr></thead>
         <tbody>
           {% if units %}{% for r in troops %}<tr><td class="ik-pv">{{ r.name }}</td>{% for u in units %}<td class="number">{{ r.units|get_item:u.id }}</td>{% endfor %}</tr>{% endfor %}
-          {% else %}<tr><td class="sub351">{% if troops %}Nenhuma tropa nos membros.{% else %}Tropas ainda não lidas.{% endif %}</td></tr>{% endif %}
+          {% else %}<tr><td class="sub351">{% if troops %}No member troops.{% else %}Troops have not been read yet.{% endif %}</td></tr>{% endif %}
         </tbody>
       </table></div></div>
     </div>
 
     {# ---------------- Cargos e estatutos ---------------- #}
     <div x-show="tab === 'offices'" x-cloak>
-      <div class="spread"><h3>Cargos</h3>{% if acts.offices %}<button type="button" class="btn btn-primary btn-sm" @click="open('offices')"><i class="bi bi-person-badge"></i> Distribuir cargos</button>{% endif %}</div>
+      <div class="spread"><h3>Offices</h3>{% if acts.offices %}<button type="button" class="btn btn-primary btn-sm" @click="open('offices')"><i class="bi bi-person-badge"></i> Assign offices</button>{% endif %}</div>
       <div class="offices351">
         {% for o in office_cards %}
         <div class="office351" style="--tone:{{ o.color }}">
@@ -236,19 +236,19 @@
           <div><small>{{ o.name }}</small><b class="ik-pv">{{ o.holder }}</b>
             <span class="row351">{% for p in o.powers %}<span class="power351">{{ p }}</span>{% endfor %}</span></div>
         </div>
-        {% empty %}<p class="sub351">Cargos ainda não lidos.</p>{% endfor %}
+        {% empty %}<p class="sub351">Offices have not been read yet.</p>{% endfor %}
       </div>
-      <div class="spread"><h3>Estatutos</h3>{% if acts.addrank %}<button type="button" class="btn btn-secondary btn-sm" @click="open('addrank')"><i class="bi bi-plus-circle"></i> Criar estatuto</button>{% endif %}</div>
+      <div class="spread"><h3>Ranks</h3>{% if acts.addrank %}<button type="button" class="btn btn-secondary btn-sm" @click="open('addrank')"><i class="bi bi-plus-circle"></i> Create rank</button>{% endif %}</div>
       {% for r in ranks %}<div class="rule spread"><span><b>{{ r.name }}</b> <span class="sub351">{{ r.kind }}</span>{% if r.description %}<br><span class="sub351">{{ r.description }}</span>{% endif %}</span>
-        <span class="row351">{% for p in r.permissions %}<span class="pill">{{ p }}</span>{% empty %}<span class="sub351">sem permissões</span>{% endfor %}</span></div>
-      {% empty %}<p class="sub351">Estatutos ainda não lidos.</p>{% endfor %}
+        <span class="row351">{% for p in r.permissions %}<span class="pill">{{ p }}</span>{% empty %}<span class="sub351">no permissions</span>{% endfor %}</span></div>
+      {% empty %}<p class="sub351">Ranks have not been read yet.</p>{% endfor %}
     </div>
 
     {# ---------------- Gestão ---------------- #}
     <div x-show="tab === 'manage'" x-cloak>
       <div class="m351">
-        {% if acts.ally %}<div class="part"><h3><i class="bi bi-pencil-square"></i> Editar aliança</h3><p class="bio">Nome, tag e descrição curta.</p><button type="button" class="btn btn-secondary btn-sm" @click="open('ally')">Editar</button></div>{% endif %}
-        {% if acts.leader %}<div class="part"><h3 class="risk"><i class="bi bi-box-arrow-right"></i> Deixar a liderança</h3><p class="bio">Passa a liderança para outro membro. Não tem volta.</p><button type="button" class="btn btn-danger btn-sm" @click="open('leader')">Escolher novo líder</button></div>{% endif %}
+        {% if acts.ally %}<div class="part"><h3><i class="bi bi-pencil-square"></i> Edit alliance</h3><p class="bio">Name, tag and short description.</p><button type="button" class="btn btn-secondary btn-sm" @click="open('ally')">Edit</button></div>{% endif %}
+        {% if acts.leader %}<div class="part"><h3 class="risk"><i class="bi bi-box-arrow-right"></i> Give up leadership</h3><p class="bio">Pass leadership to another member. This cannot be undone.</p><button type="button" class="btn btn-danger btn-sm" @click="open('leader')">Choose new leader</button></div>{% endif %}
       </div>
     </div>
     {% endif %}

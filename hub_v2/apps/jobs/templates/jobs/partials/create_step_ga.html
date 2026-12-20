@@ -29,7 +29,7 @@
   <div class="flex items-center gap-2 mb-4">
     <span class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
           style="background: var(--ik-sea);">1</span>
-    <span class="text-xs font-semibold text-ink">Selecionar contas</span>
+    <span class="text-xs font-semibold text-ink">Select accounts</span>
     <span class="flex-1 h-px" style="background: var(--ik-line);"></span>
     <span class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold"
           style="background: var(--ik-sand); color: var(--ik-muted);">2</span>
@@ -41,7 +41,7 @@
   <div class="flex items-center gap-2 mb-3 p-2 rounded-lg" style="background: var(--ik-sand-light);">
     <i class="bi {{ action_meta.icon|default:'bi-play' }} text-xs" style="color: var(--ik-sea);"></i>
     <span class="text-xs font-medium text-ink">{{ action_meta.name }}</span>
-    <span class="text-[10px] text-muted">— selecione todas as contas participantes</span>
+    <span class="text-[10px] text-muted">— select all participating accounts</span>
   </div>
 
   {# GA multi-select #}
@@ -85,19 +85,19 @@
     {% if not account_groups %}
     <div class="text-center py-8 text-muted">
       <i class="bi bi-person-x text-3xl opacity-40"></i>
-      <p class="text-sm mt-2">Nenhuma conta ativa encontrada.</p>
+      <p class="text-sm mt-2">No active accounts found.</p>
     </div>
     {% endif %}
   </div>
 
   {# Continuar button #}
   <div class="flex items-center justify-between pt-3" style="border-top:1px solid var(--ik-line);">
-    <span class="text-[11px] text-muted" x-text="selectedGaIds.length ? selectedGaIds.length + ' conta(s) selecionada(s)' : 'Selecione ao menos uma conta'"></span>
+    <span class="text-[11px] text-muted" x-text="selectedGaIds.length ? selectedGaIds.length + ' account(s) selected' : 'Select at least one account'"></span>
     <button type="button"
             class="btn-primary text-sm px-4 py-2 flex items-center gap-2 transition-opacity"
             :class="selectedGaIds.length ? 'opacity-100' : 'opacity-40 pointer-events-none'"
             @click="proceed()">
-      Continuar <i class="bi bi-arrow-right text-xs"></i>
+      Continue <i class="bi bi-arrow-right text-xs"></i>
     </button>
   </div>
 </div>
@@ -109,7 +109,7 @@
   <div class="flex items-center gap-2 mb-4">
     <span class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold text-white"
           style="background: var(--ik-sea);">1</span>
-    <span class="text-xs font-semibold text-ink">Selecionar conta</span>
+    <span class="text-xs font-semibold text-ink">Select account</span>
     <span class="flex-1 h-px" style="background: var(--ik-line);"></span>
     <span class="w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold"
           style="background: var(--ik-sand); color: var(--ik-muted);">2</span>
@@ -122,10 +122,10 @@
   <div class="flex items-center gap-2 mb-3 p-2 rounded-lg" style="background: var(--ik-sand-light);">
     <i class="bi {{ action_meta.icon|default:'bi-play' }} text-xs" style="color: var(--ik-sea);"></i>
     <span class="text-xs font-medium text-ink">{{ action_meta.name }}</span>
-    <span class="text-[10px] text-muted">— escolha a conta</span>
+    <span class="text-[10px] text-muted">— choose an account</span>
   </div>
   {% else %}
-  <p class="text-xs text-muted mb-3">Escolha a conta do jogo onde a ação será executada.</p>
+  <p class="text-xs text-muted mb-3">Choose the game account where this action will run.</p>
   {% endif %}
 
   {# GA list as clickable cards — grid for wider modal #}
@@ -162,8 +162,8 @@
     {% if not account_groups %}
     <div class="text-center py-8 text-muted">
       <i class="bi bi-person-x text-3xl opacity-40"></i>
-      <p class="text-sm mt-2">Nenhuma conta ativa encontrada.</p>
-      <p class="text-xs mt-1">Adicione uma conta em <a href="/accounts/" class="link-sea">Contas do Jogo</a>.</p>
+      <p class="text-sm mt-2">No active accounts found.</p>
+      <p class="text-xs mt-1">Add an account under <a href="/accounts/" class="link-sea">Game Accounts</a>.</p>
     </div>
     {% endif %}
   </div>

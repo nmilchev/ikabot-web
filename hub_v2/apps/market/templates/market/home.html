@@ -1,10 +1,10 @@
 {% extends base_template|default:"base.html" %}
 {% load static hub_tags humanize %}
 
-{% block title %}Mercado{% endblock %}
+{% block title %}Market{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <span class="text-ink">Mercado</span>
+  <span class="mx-1">/</span> <span class="text-ink">Market</span>
 {% endblock %}
 
 {% block content %}
@@ -163,27 +163,27 @@
 <div class="mk" x-data="marketOrderModal()">
   <div class="mk-top">
     <div>
-      <h1>Mercado</h1>
+      <h1>Market</h1>
       <div class="mk-fresh"><span class="dot"></span>
-        movimentos lidos {% if fresh.moves %}há {{ fresh.moves|timesince }}{% else %}—{% endif %} ·
-        ofertas {% if fresh.offers %}há {{ fresh.offers|timesince }}{% else %}nunca lidas{% endif %}
+        movements read {% if fresh.moves %}{{ fresh.moves|timesince }} ago{% else %}—{% endif %} ·
+        offers {% if fresh.offers %}{{ fresh.offers|timesince }} ago{% else %}never read{% endif %}
       </div>
     </div>
     <div style="display:flex;gap:8px;flex-wrap:wrap;">
-      <a href="{% url 'market:black-market' %}" class="btn btn-secondary btn-sm"><i class="bi bi-shield-exclamation"></i> Mercado Negro</a>
+      <a href="{% url 'market:black-market' %}" class="btn btn-secondary btn-sm"><i class="bi bi-shield-exclamation"></i> Black Market</a>
       <form method="post" action="{% url 'market:public-market-refresh' %}" style="display:inline">{% csrf_token %}
-        <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-clockwise"></i> Ler ofertas</button>
+        <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-arrow-clockwise"></i> Read offers</button>
       </form>
-      <button type="button" @click="open()" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Compra entre as contas</button>
+      <button type="button" @click="open()" class="btn btn-primary btn-sm"><i class="bi bi-plus-lg"></i> Buy between accounts</button>
     </div>
   </div>
 
   <nav class="mk-tabs">
     <a class="mk-tab {% if tab == 'agora' %}on{% endif %}" href="{% url 'market:dashboard' %}">Agora</a>
-    <a class="mk-tab {% if tab == 'historico' %}on{% endif %}" href="{% url 'market:dashboard' %}?tab=historico">Histórico</a>
-    <a class="mk-tab {% if tab == 'ofertas' %}on{% endif %}" href="{% url 'market:public-market' %}">Ofertas</a>
-    <a class="mk-tab {% if tab == 'balanco' %}on{% endif %}" href="{% url 'market:balance' %}">Balanço</a>
-    <a class="mk-tab {% if tab == 'contas' %}on{% endif %}" href="{% url 'market:dashboard' %}?tab=contas">Contas</a>
+    <a class="mk-tab {% if tab == 'historico' %}on{% endif %}" href="{% url 'market:dashboard' %}?tab=historico">History</a>
+    <a class="mk-tab {% if tab == 'ofertas' %}on{% endif %}" href="{% url 'market:public-market' %}">Offers</a>
+    <a class="mk-tab {% if tab == 'balanco' %}on{% endif %}" href="{% url 'market:balance' %}">Balance</a>
+    <a class="mk-tab {% if tab == 'contas' %}on{% endif %}" href="{% url 'market:dashboard' %}?tab=contas">Accounts</a>
   </nav>
 
   {% if tab == "agora" %}{% include "market/home/agora.html" %}

@@ -3,7 +3,7 @@
 {% block title %}{{ account.label }}{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <a href="{% url 'accounts:account-list' %}" class="hover:text-ink">Contas</a>
+  <span class="mx-1">/</span> <a href="{% url 'accounts:account-list' %}" class="hover:text-ink">Game accounts</a>
   <span class="mx-1">/</span> <span class="text-ink">{{ account.label }}</span>
 {% endblock %}
 
@@ -15,48 +15,48 @@
         hx-vals='{"account_id": "{{ account.pk }}", "action_code": "101"}'
         hx-swap="none"
         data-tour="discover"
-        class="btn btn-primary btn-sm" title="Descobrir personagens no lobby Gameforge">
+        class="btn btn-primary btn-sm" title="Discover characters in the GameForge lobby">
   <i class="bi bi-search"></i> Discover Characters
 </button>
 <a href="{% url 'accounts:account-edit' account.pk %}" class="btn btn-secondary btn-sm">
-  <i class="bi bi-pencil"></i> Editar
+  <i class="bi bi-pencil"></i> Edit
 </a>
 <button type="button"
         onclick="return openConfirm({
-          title: '{% if account.active %}Desativar{% else %}Ativar{% endif %} conta',
-          message: '{% if account.active %}Desativar{% else %}Ativar{% endif %} a conta {{ account.label|escapejs }}?',
+          title: '{% if account.active %}Disable{% else %}Enable{% endif %} account',
+          message: '{% if account.active %}Disable{% else %}Enable{% endif %} account {{ account.label|escapejs }}?',
           style: '{% if account.active %}danger{% else %}primary{% endif %}',
-          confirmLabel: '{% if account.active %}Desativar{% else %}Ativar{% endif %}',
+          confirmLabel: '{% if account.active %}Disable{% else %}Enable{% endif %}',
           onConfirm: () => htmx.ajax('POST', '{% url 'accounts:account-toggle' account.pk %}', {swap: 'none'})
         })"
         class="btn {% if account.active %}btn-secondary{% else %}btn-primary{% endif %} btn-sm">
   <i class="bi {% if account.active %}bi-pause-circle{% else %}bi-play-circle{% endif %}"></i>
-  {% if account.active %}Desativar{% else %}Ativar{% endif %}
+  {% if account.active %}Disable{% else %}Enable{% endif %}
 </button>
 <button type="button"
         onclick="return openConfirm({
-          title: 'Excluir conta',
-          message: 'Excluir a conta {{ account.label|escapejs }}? Todos os jobs e dados associados serão removidos.',
+          title: 'Delete account',
+          message: 'Delete account {{ account.label|escapejs }}? All associated jobs and data will be removed.',
           action: '{% url 'accounts:account-delete' account.pk %}',
           method: 'post',
           style: 'danger',
-          confirmLabel: 'Excluir'
+          confirmLabel: 'Delete'
         })"
         class="btn btn-danger btn-sm">
-  <i class="bi bi-trash"></i> Excluir
+  <i class="bi bi-trash"></i> Delete
 </button>
 {% endblock %}
 
 {% block detail_main %}
 <div class="card mb-4">
-  <h3 class="text-sm font-semibold text-ink mb-3">Informações do Lobby</h3>
+  <h3 class="text-sm font-semibold text-ink mb-3">Lobby information</h3>
   <dl class="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
     <div>
       <dt class="text-muted">Email</dt>
       <dd class="mt-0.5 ik-pv">{{ account.email }}</dd>
     </div>
     <div>
-      <dt class="text-muted">Nó</dt>
+      <dt class="text-muted">Node</dt>
       <dd class="mt-0.5">
         <a href="{% url 'accounts:node-detail' account.node.pk %}" class="link-sea">
           {{ account.node.name }}
@@ -72,9 +72,9 @@
       <dt class="text-muted">GF Token</dt>
       <dd class="mt-0.5 font-mono text-xs">
         {% if account.gf_token_enc %}
-          <span class="text-green-600">Configurado</span>
+          <span class="text-green-600">Configured</span>
         {% else %}
-          <span class="text-amber-500">Não configurado</span>
+          <span class="text-amber-500">Not configured</span>
         {% endif %}
       </dd>
     </div>
@@ -82,16 +82,16 @@
       <dt class="text-muted">Status</dt>
       <dd class="mt-0.5">
         {% if account.active %}
-          <span class="badge badge-success">Ativo</span>
+          <span class="badge badge-success">Active</span>
         {% else %}
-          <span class="badge badge-secondary">Inativo</span>
+          <span class="badge badge-secondary">Inactive</span>
         {% endif %}
       </dd>
     </div>
   </dl>
   {% if account.notes %}
   <div class="mt-4 pt-3 border-t border-line">
-    <dt class="text-muted text-sm">Notas</dt>
+      <dt class="text-muted text-sm">Notes</dt>
     <dd class="mt-1 text-sm text-ink">{{ account.notes }}</dd>
   </div>
   {% endif %}
@@ -101,7 +101,7 @@
 <div id="game-accounts-section" class="card" data-tour="worlds">
   <div class="flex items-center justify-between mb-3">
     <h3 class="text-sm font-semibold text-ink">
-      <i class="bi bi-people"></i> Contas de Jogo ({{ account.game_accounts.count }})
+      <i class="bi bi-people"></i> Game accounts ({{ account.game_accounts.count }})
     </h3>
   </div>
 
@@ -110,14 +110,14 @@
     <table class="w-full text-xs">
       <thead>
         <tr style="border-bottom: 2px solid var(--ik-line);">
-          <th class="text-left py-2 px-2 text-muted font-semibold">Servidor</th>
-          <th class="text-left py-2 px-2 text-muted font-semibold">Nome</th>
+          <th class="text-left py-2 px-2 text-muted font-semibold">Server</th>
+          <th class="text-left py-2 px-2 text-muted font-semibold">Name</th>
           <th class="text-left py-2 px-2 text-muted font-semibold">Lobby ID</th>
-          <th class="text-left py-2 px-2 text-muted font-semibold">Grupo</th>
-          <th class="text-center py-2 px-2 text-muted font-semibold">Mod. Mundo</th>
-          <th class="text-center py-2 px-2 text-muted font-semibold">Governo</th>
+          <th class="text-left py-2 px-2 text-muted font-semibold">Group</th>
+          <th class="text-center py-2 px-2 text-muted font-semibold">World modifier</th>
+          <th class="text-center py-2 px-2 text-muted font-semibold">Government</th>
           <th class="text-center py-2 px-2 text-muted font-semibold">Status</th>
-          <th class="text-center py-2 px-2 text-muted font-semibold">Ações</th>
+          <th class="text-center py-2 px-2 text-muted font-semibold">Actions</th>
         </tr>
       </thead>
       <tbody>
@@ -132,7 +132,7 @@
               x-data="{ editing: false, val: {{ ga.build_time_reduction }} }">
             <span x-show="!editing" @click="editing = true"
                   class="cursor-pointer font-mono text-ink hover:text-sea"
-                  title="Clique para editar">
+                  title="Click to edit">
               <span x-text="val"></span>%
             </span>
             <form x-show="editing" x-cloak
@@ -156,7 +156,7 @@
               x-data="{ editing: false, val: {{ ga.government_time_reduction }} }">
             <span x-show="!editing" @click="editing = true"
                   class="cursor-pointer font-mono text-ink hover:text-sea"
-                  title="Clique para editar">
+                  title="Click to edit">
               <span x-text="val"></span>%
             </span>
             <form x-show="editing" x-cloak
@@ -178,11 +178,11 @@
           </td>
           <td class="py-2 px-2 text-center">
             {% if ga.blocked %}
-              <span class="badge badge-danger">Bloqueado</span>
+              <span class="badge badge-danger">Blocked</span>
             {% elif ga.active %}
-              <span class="badge badge-success">Ativo</span>
+              <span class="badge badge-success">Active</span>
             {% else %}
-              <span class="badge badge-secondary">Inativo</span>
+              <span class="badge badge-secondary">Inactive</span>
             {% endif %}
           </td>
           <td class="py-2 px-2 text-center">
@@ -195,14 +195,14 @@
               </button>
               <button type="button"
                       onclick="return openConfirm({
-                        title: '{% if ga.active %}Desativar{% else %}Ativar{% endif %} subconta',
-                        message: '{% if ga.active %}Desativar{% else %}Ativar{% endif %} subconta {{ ga.name|default:ga.server_id }} ({{ ga.server_id }})?',
+                        title: '{% if ga.active %}Disable{% else %}Enable{% endif %} sub-account',
+                        message: '{% if ga.active %}Disable{% else %}Enable{% endif %} sub-account {{ ga.name|default:ga.server_id }} ({{ ga.server_id }})?',
                         style: '{% if ga.active %}danger{% else %}primary{% endif %}',
-                        confirmLabel: '{% if ga.active %}Desativar{% else %}Ativar{% endif %}',
+                        confirmLabel: '{% if ga.active %}Disable{% else %}Enable{% endif %}',
                         onConfirm: () => htmx.ajax('POST', '{% url 'accounts:game-account-toggle' ga.pk %}', {swap: 'none'})
                       })"
                       class="btn {% if ga.active %}btn-secondary{% else %}btn-primary{% endif %} btn-sm !px-2 !py-0.5"
-                      title="{% if ga.active %}Desativar{% else %}Ativar{% endif %}">
+                      title="{% if ga.active %}Disable{% else %}Enable{% endif %}">
                 <i class="bi {% if ga.active %}bi-pause-circle{% else %}bi-play-circle{% endif %} text-[10px]"></i>
               </button>
             </div>
@@ -215,8 +215,8 @@
   {% else %}
   <div class="text-center py-6 text-sm text-muted">
     <i class="bi bi-info-circle text-lg block mb-2"></i>
-    Nenhuma conta de jogo encontrada.
-    <p class="text-xs mt-1">Clique em "Discover Characters" para buscar os personagens no lobby.</p>
+    No game accounts found.
+    <p class="text-xs mt-1">Click "Discover Characters" to load the characters from the lobby.</p>
   </div>
   {% endif %}
 </div>
@@ -224,18 +224,18 @@
 
 {% block detail_sidebar %}
 <div class="card">
-  <h3 class="text-sm font-semibold text-ink mb-3">Detalhes</h3>
+  <h3 class="text-sm font-semibold text-ink mb-3">Details</h3>
   <dl class="space-y-2 text-sm">
     <div>
       <dt class="text-muted">ID</dt>
       <dd class="font-mono text-xs mt-0.5">{{ account.pk }}</dd>
     </div>
     <div>
-      <dt class="text-muted">Criado em</dt>
+      <dt class="text-muted">Created</dt>
       <dd class="mt-0.5">{{ account.created_at }}</dd>
     </div>
     <div>
-      <dt class="text-muted">Atualizado em</dt>
+      <dt class="text-muted">Updated</dt>
       <dd class="mt-0.5">{{ account.updated_at }}</dd>
     </div>
   </dl>

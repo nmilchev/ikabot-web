@@ -3,8 +3,8 @@
 {% block content %}
 <div class="card p-5">
   <h1 class="text-2xl font-bold mb-3">{% if run.status == 'done' %}Retenção concluída{% else %}Retenção do banco{% endif %}</h1>
-  <p class="text-sm mb-2"><strong>Alcance global: todas as organizações desta instalação.</strong> Solicitante: {{ run.user.username }}.</p>
-  <p class="text-sm text-muted mb-4">Prévia de {{ run.created_at|date:"d/m/Y H:i" }}. As datas de corte usam esta referência. Os números podem diminuir se algum registro deixar de ser elegível.</p>
+  <p class="text-sm mb-2"><strong>Global scope: all organizations in this installation.</strong> Solicitante: {{ run.user.username }}.</p>
+  <p class="text-sm text-muted mb-4">Preview de {{ run.created_at|date:"d/m/Y H:i" }}. As datas de corte usam esta referência. Os números podem diminuir se algum registro deixar de ser elegível.</p>
   <table class="data-table mb-4">
     <thead><tr><th>Dados</th><th>Prazo preservado</th><th>Elegíveis na prévia</th><th>Processados</th></tr></thead>
     <tbody>
@@ -18,7 +18,7 @@
   {% if run.processed.last_retry %}<p class="text-sm text-muted mb-4">Última repetição por disputa no banco: tentativa {{ run.processed.last_retry.attempt }} de {{ run.processed.last_retry.maximum }}. O lote é desfeito antes de tentar novamente.</p>{% endif %}
   {% if run.status == 'preview' %}
     {% if run.policy.enabled %}
-    <form method="post" hx-boost="false" @submit.prevent.stop="$dispatch('confirm', {title: 'Executar retenção?', message: 'Os detalhes antigos e logs indicados nesta prévia serão removidos. As métricas serão preservadas. Confirme somente após verificar seu backup.', confirmLabel: 'Executar retenção', style: 'danger', onConfirm: () => $el.submit()})">
+    <form method="post" hx-boost="false" @submit.prevent.stop="$dispatch('confirm', {title: 'Run retention?', message: 'Os detalhes antigos e logs indicados nesta prévia serão removidos. As métricas serão preservadas. Confirme somente após verificar seu backup.', confirmLabel: 'Run retention', style: 'danger', onConfirm: () => $el.submit()})">
       {% csrf_token %}<input type="hidden" name="action" value="start">
       <label class="block mb-4 text-sm"><input type="checkbox" name="backup" value="yes" required> Tenho um backup recente e verifiquei que posso restaurá-lo.</label>
       <label class="block mb-4 text-sm"><input type="checkbox" name="scope" value="installation" required> Confirmo a retenção dos dados elegíveis de todas as organizações.</label>
@@ -35,14 +35,14 @@
     </form>
   {% elif run.status == 'paused' or run.status == 'running' %}
     {% if error %}<p class="text-sm mb-4" style="color: #b04a3a;"><i class="bi bi-exclamation-triangle"></i> Parou: {{ error }}</p>
-    {% else %}<p class="text-sm mb-4">Pausada. Os lotes já feitos ficam feitos; retomar continua de onde parou.</p>{% endif %}
-    {% if run.processed.error_details %}<details class="text-sm mb-4"><summary style="cursor:pointer">Diagnóstico da interrupção</summary><p class="mt-2">Etapa: {{ run.processed.error_details.stage }} · Tipo: {{ run.processed.error_details.type }}{% if run.processed.error_details.code %} · Código: {{ run.processed.error_details.code }}{% endif %} · Registro: {{ run.processed.error_details.at }}</p></details>{% endif %}
+    {% else %}<p class="text-sm mb-4">Paused. Os lotes já feitos ficam feitos; retomar continua de onde parou.</p>{% endif %}
+    {% if run.processed.error_details %}<details class="text-sm mb-4"><summary style="cursor:pointer">Interruption diagnosis</summary><p class="mt-2">Etapa: {{ run.processed.error_details.stage }} · Tipo: {{ run.processed.error_details.type }}{% if run.processed.error_details.code %} · Código: {{ run.processed.error_details.code }}{% endif %} · Registro: {{ run.processed.error_details.at }}</p></details>{% endif %}
     <form method="post" hx-boost="false">
       {% csrf_token %}<input type="hidden" name="action" value="resume">
       <label class="block mb-3 text-sm"><input type="checkbox" name="scope" value="installation" required> Retomar a retenção de todas as organizações.</label>
       <button type="submit" class="btn btn-primary">Retomar</button>
     </form>
   {% endif %}
-  <a href="/settings/#retencao" hx-boost="false" class="btn btn-secondary mt-4">Voltar às configurações</a>
+  <a href="/settings/#retencao" hx-boost="false" class="btn btn-secondary mt-4">Back to settings</a>
 </div>
 {% endblock %}

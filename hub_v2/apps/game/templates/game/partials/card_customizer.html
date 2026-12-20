@@ -226,7 +226,7 @@
             </div>
             <h4>Exibição padrão</h4>
             <div class="gc-seg">
-              <button type="button" :class="s.default_tab === 'cities' && 'on'" @click="s.default_tab = 'cities'">Cidades</button>
+              <button type="button" :class="s.default_tab === 'cities' && 'on'" @click="s.default_tab = 'cities'">Cities</button>
               <button type="button" :class="s.default_tab === 'military' && 'on'" @click="s.default_tab = 'military'">Militar</button>
               <button type="button" :class="s.default_tab === 'buildings' && 'on'" @click="s.default_tab = 'buildings'">Construções</button>
               <button type="button" :class="s.default_tab === 'moves' && 'on'" @click="s.default_tab = 'moves'">Movimentos</button>
@@ -261,7 +261,7 @@
               <button type="button" :class="s.background === 'image' && 'on'" @click="s.background = 'image'; preview()">Imagem</button>
               <button type="button" :class="s.background === 'gradient' && 'on'" @click="s.background = 'gradient'; preview()">Degradê</button>
               <button type="button" :class="s.background === 'color' && 'on'" @click="s.background = 'color'; preview()">Cor</button>
-              <button type="button" :class="s.background === 'none' && 'on'" @click="s.background = 'none'; preview()">Nenhum</button>
+              <button type="button" :class="s.background === 'none' && 'on'" @click="s.background = 'none'; preview()">None</button>
             </div>
             <div x-show="s.background === 'image'" class="mt-2">
               <p class="text-[11px] text-muted mb-1">Minhas imagens <span x-show="!imageId">· usando a do tema</span></p>
@@ -284,13 +284,13 @@
             </div>
             <h4>Textura e rabiscos</h4>
             <div class="grid grid-cols-5 gap-1">
-              <template x-for="tx in [['none','Nenhuma'],['lines','Linhas'],['waves','Ondas'],['map','Mapa'],['scribbles','Rabiscos']]" :key="tx[0]">
+              <template x-for="tx in [['none','None'],['lines','Lines'],['waves','Waves'],['map','Map'],['scribbles','Scribbles']]" :key="tx[0]">
                 <button type="button" class="gc-tex-pick" :class="s.texture === tx[0] && 'on'" @click="s.texture = tx[0]; preview()" x-text="tx[1]"></button>
               </template>
             </div>
             <h4>Animação</h4>
             <select class="form-input w-full" x-model="s.animation" @change="preview()">
-              <option value="none">Nenhuma</option>
+              <option value="none">None</option>
               <option value="embers">Brasas (fogo)</option>
               <option value="sparkles">Faíscas douradas</option>
               <option value="stars">Estrelas</option>

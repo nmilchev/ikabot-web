@@ -26,7 +26,7 @@ data-filtered-count is read by the ancestor's syncFilteredCount() after each swa
     </a>
     <a href="?status=waiting" hx-get="?status=waiting" hx-target="#table-content" hx-swap="innerHTML" hx-push-url="true"
        class="{{ base }}" {% if cur == 'waiting' %}style="background: rgba(245,158,11,0.10);"{% endif %}>
-      <div class="text-[11px] uppercase tracking-wide text-muted">Aguardando</div>
+      <div class="text-[11px] uppercase tracking-wide text-muted">Waiting</div>
       <div class="mt-1 text-xl font-bold text-amber-500" data-wf-summary="waiting">{{ workflow_summary.waiting }}</div>
     </a>
     <a href="?status=problem" hx-get="?status=problem" hx-target="#table-content" hx-swap="innerHTML" hx-push-url="true"
@@ -72,7 +72,7 @@ data-filtered-count is read by the ancestor's syncFilteredCount() after each swa
     <div class="flex items-center gap-2 mb-2 mt-1">
       <i class="bi {{ group.icon }} text-sm flex-shrink-0" style="color: {{ group.color }};"></i>
       <span class="text-[11px] font-semibold uppercase tracking-wide text-muted">{{ group.label }}</span>
-      <span class="text-[10px] text-muted">({% if group.shown != group.total %}{{ group.shown }} de {{ group.total }} nesta página{% else %}{{ group.total }}{% endif %})</span>
+      <span class="text-[10px] text-muted">({% if group.shown != group.total %}{{ group.shown }} de {{ group.total }} on this page{% else %}{{ group.total }}{% endif %})</span>
       <span class="inline-flex items-center gap-2" data-wf-chips="sub">
       {% for item in group.statuses %}
       <span class="inline-flex items-center gap-1 text-xs text-muted" title="{{ item.label }}">
@@ -84,11 +84,11 @@ data-filtered-count is read by the ancestor's syncFilteredCount() after each swa
       {% if group.shown != group.total and group.filter_url %}
       <a href="{{ group.filter_url }}" hx-get="{{ group.filter_url }}"
          hx-target="#table-content" hx-swap="innerHTML" hx-push-url="true"
-         class="text-xs link-sea flex-shrink-0" title="Mostrar só {{ group.label }}">ver só este</a>
+         class="text-xs link-sea flex-shrink-0" title="Mostrar só {{ group.label }}">show only this</a>
       {% endif %}
       <span class="text-xs font-semibold flex-shrink-0" style="color: var(--ik-sea);" x-show="groupState($el) !== 'none'" x-cloak x-text="groupCount($el)"></span>
       <button type="button" class="wf-group-select flex flex-shrink-0 items-center justify-center transition-all"
-              :style="groupSelectStyle($el, 22)" :title="groupLabel($el) + ' de {{ group.label|escapejs }} nesta página'"
+              :style="groupSelectStyle($el, 22)" :title="groupLabel($el) + ' de {{ group.label|escapejs }} on this page'"
               @click.stop="toggleGroup($el)">
         <i class="bi text-xs" :class="groupState($el) === 'some' ? 'bi-dash-lg' : 'bi-check-lg'"></i>
       </button>
@@ -116,7 +116,7 @@ data-filtered-count is read by the ancestor's syncFilteredCount() after each swa
         <div class="min-w-0 flex-1">
           <div class="text-sm font-semibold text-ink truncate">{{ group.label }}</div>
           <div class="text-xs text-muted truncate">
-            {% if group.shown != group.total %}{{ group.shown }} de {{ group.total }} workflows nesta página{% else %}{{ group.total }} workflow{{ group.total|pluralize }}{% endif %}
+            {% if group.shown != group.total %}{{ group.shown }} de {{ group.total }} workflows on this page{% else %}{{ group.total }} workflow{{ group.total|pluralize }}{% endif %}
             &middot; {{ group.subgroups|length }} {% if group.is_account %}menu{{ group.subgroups|length|pluralize }}{% else %}{{ group.subgroups|length|pluralize:"ação,ações" }}{% endif %}
             {% if group.detail %}&middot; {{ group.detail }}{% endif %}
           </div>
@@ -136,14 +136,14 @@ data-filtered-count is read by the ancestor's syncFilteredCount() after each swa
            hx-target="#table-content" hx-swap="innerHTML" hx-push-url="true" @click.stop
            class="btn btn-secondary btn-sm flex-shrink-0"
            title="Mostrar só {{ group.label }}; depois use Selecionar todos para pegar todas as páginas">
-          <i class="bi bi-funnel"></i> Ver só este
+          <i class="bi bi-funnel"></i> Show only this
         </a>
         {% endif %}
         {# N-69: marca/desmarca as linhas do grupo nesta pagina; circulo vazio = nada, traco = parte, azul = tudo #}
         <span class="flex flex-shrink-0 items-center gap-2">
           <span class="text-xs font-semibold" style="color: var(--ik-sea);" x-show="groupState($el) !== 'none'" x-cloak x-text="groupCount($el)"></span>
           <button type="button" class="wf-group-select flex flex-shrink-0 items-center justify-center transition-all"
-                  :style="groupSelectStyle($el, 30)" :title="groupLabel($el) + ' de {{ group.label|escapejs }} nesta página'"
+                  :style="groupSelectStyle($el, 30)" :title="groupLabel($el) + ' de {{ group.label|escapejs }} on this page'"
                   @click.stop="toggleGroup($el)">
             <i class="bi text-sm" :class="groupState($el) === 'some' ? 'bi-dash-lg' : 'bi-check-lg'"></i>
           </button>
@@ -175,7 +175,7 @@ data-filtered-count is read by the ancestor's syncFilteredCount() after each swa
           <div class="flex-1 h-px" style="background: var(--ik-line);"></div>
           <span class="text-xs font-semibold flex-shrink-0" style="color: var(--ik-sea);" x-show="groupState($el) !== 'none'" x-cloak x-text="groupCount($el)"></span>
           <button type="button" class="wf-group-select flex flex-shrink-0 items-center justify-center transition-all"
-                  :style="groupSelectStyle($el, 24)" :title="groupLabel($el) + ' de {{ sub.label|escapejs }} nesta página'"
+                  :style="groupSelectStyle($el, 24)" :title="groupLabel($el) + ' de {{ sub.label|escapejs }} on this page'"
                   @click.stop="toggleGroup($el)">
             <i class="bi text-xs" :class="groupState($el) === 'some' ? 'bi-dash-lg' : 'bi-check-lg'"></i>
           </button>
@@ -209,7 +209,7 @@ data-filtered-count is read by the ancestor's syncFilteredCount() after each swa
       {% endif %}
     </div>
     <div class="flex items-center gap-1.5 text-xs text-muted">
-      <span>Por página:</span>
+      <span>Per page:</span>
       {% for option in per_page_options %}
       <a href="{{ option.url }}" hx-get="{{ option.url }}" hx-target="#table-content" hx-swap="innerHTML" hx-push-url="true"
          class="px-1.5 py-0.5 rounded {% if option.active %}bg-[var(--ik-sea)]/10 text-[var(--ik-sea)] font-semibold{% else %}hover:text-ink{% endif %}">{{ option.label }}</a>
@@ -226,16 +226,16 @@ data-filtered-count is read by the ancestor's syncFilteredCount() after each swa
     </span>
     <div class="flex gap-2">
       <button x-show="!selectAllFiltered" @click="selectCurrentPage()" class="btn btn-secondary btn-sm" type="button">
-        <i class="bi bi-check2"></i> Selecionar página
+        <i class="bi bi-check2"></i> Select page
       </button>
       <button x-show="selected.length > 0 && !selectAllFiltered" @click="selectAllFiltered = true; selected = []" class="btn btn-secondary btn-sm" type="button">
         <i class="bi bi-check2-all"></i> Selecionar todos (<span x-text="filteredCount"></span>)
       </button>
       <button @click="confirmArchive()" class="btn btn-secondary btn-sm" type="button">
-        <i class="bi bi-archive"></i> Arquivar selecionados
+        <i class="bi bi-archive"></i> Archive selecionados
       </button>
       <button @click="confirmDelete()" class="btn btn-danger btn-sm" type="button">
-        <i class="bi bi-trash3"></i> Excluir selecionados
+        <i class="bi bi-trash3"></i> Delete selecionados
       </button>
       <button @click="clearSelection()" class="btn btn-secondary btn-sm" type="button">
         Cancelar

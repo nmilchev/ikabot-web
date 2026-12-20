@@ -4,7 +4,7 @@
 <div class="max-w-2xl mx-auto">
   <div class="card">
     <div class="mb-6">
-      <h1 class="text-2xl font-bold text-ink">{% block form_title %}Formulário{% endblock %}</h1>
+      <h1 class="text-2xl font-bold text-ink">{% block form_title %}{{ UI.forms.form }}{% endblock %}</h1>
       <p class="text-sm text-muted mt-1">{% block form_subtitle %}{% endblock %}</p>
     </div>
 
@@ -55,10 +55,10 @@
       <div class="flex justify-end gap-3 mt-6 pt-5" style="border-top: 1px solid var(--ik-line);">
         {% block form_actions %}
         <a href="{% block cancel_url %}javascript:history.back(){% endblock %}" class="btn btn-secondary">
-          <i class="bi bi-x-lg"></i> Cancelar
+          <i class="bi bi-x-lg"></i> {{ UI.common.cancel }}
         </a>
         <button type="submit" class="btn btn-primary" data-tour="form-submit">
-          <i class="bi bi-check-lg"></i> {% block submit_label %}Salvar{% endblock %}
+          <i class="bi bi-check-lg"></i> {% block submit_label %}{{ UI.common.save }}{% endblock %}
         </button>
         {% endblock %}
       </div>

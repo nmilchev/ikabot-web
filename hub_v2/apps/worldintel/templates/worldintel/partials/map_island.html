@@ -28,7 +28,7 @@
       </div>
       <div class="flex-shrink-0 text-right">
         {% if city.read == "valid" %}
-        <span class="badge" style="background:rgba(95,140,78,.14); color:#4b7a3c;">válido até {{ city.until }}</span>
+        <span class="badge" style="background:rgba(95,140,78,.14); color:#4b7a3c;">valid until {{ city.until }}</span>
         {% elif city.read == "expired" %}
         <span class="badge" style="background:rgba(201,156,78,.16); color:#8a6420;">vencido {{ city.until }}</span>
         {% elif city.target %}

@@ -14,6 +14,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.translation import get_language
 
 from apps.accounts.models import GameAccount, Node
 from apps.game.models import AccountSnapshot
@@ -31,7 +32,7 @@ GOLD_RUNWAY_WARN = timedelta(hours=48)
 GOLD_RUNWAY_BAD = timedelta(hours=12)
 LEVELS = {"bad": 0, "warn": 1, "info": 2, "ok": 3}
 # N-126: one cache per organization (the scope of the request), never one for everybody
-CACHE_KEY = "dashboard:home:v2:{org}"
+CACHE_KEY = "dashboard:home:v3:{lang}:{org}"
 CACHE_SECONDS = 30
 HISTORY_CACHE_KEY = "dashboard:home:history24h:{org}"
 HISTORY_CACHE_SECONDS = 600
@@ -47,6 +48,14 @@ EMPIRE_CARDS = (
     ("score", "Pontuação", "#8e6fb0", "rgba(142,111,176,0.14)", "", "bi-trophy-fill"),
 )
 GOOD, BAD, MUTED = "#2d7a2d", "#b3402f", "var(--ik-muted)"
+
+
+def _english() -> bool:
+    return (get_language() or "pt").lower().startswith("en")
+
+
+def _text(portuguese: str, english: str) -> str:
+    return english if _english() else portuguese
 
 
 def _si(value, default=0) -> int:
@@ -65,11 +74,12 @@ def compact(value) -> str:
     """1234567 -> "1,23 mi": a number that fits a card."""
     value = _si(value)
     size = abs(value)
-    for limit, unit in ((10 ** 9, "bi"), (10 ** 6, "mi")):
+    units = ((10 ** 9, "bn" if _english() else "bi"), (10 ** 6, "m" if _english() else "mi"))
+    for limit, unit in units:
         if size >= limit:
             return f"{value / limit:.2f}".replace(".", ",") + f" {unit}"
     if size >= 10 ** 4:
-        return f"{value / 1000:.1f}".replace(".", ",") + " mil"
+        return f"{value / 1000:.1f}".replace(".", "." if _english() else ",") + ("k" if _english() else " mil")
     return dotted(value)
 
 
@@ -77,7 +87,7 @@ def human_span(seconds: float) -> str:
     """"3 min", "2h 10min", "4 dias": how long, for a person."""
     seconds = max(0, int(seconds))
     if seconds < 90:
-        return "1 min" if seconds >= 30 else "agora"
+        return "1 min" if seconds >= 30 else _text("agora", "now")
     minutes = seconds // 60
     if minutes < 60:
         return f"{minutes} min"
@@ -85,7 +95,7 @@ def human_span(seconds: float) -> str:
     if hours < 24:
         return f"{hours}h {minutes}min" if minutes else f"{hours}h"
     days, hours = divmod(hours, 24)
-    return f"{days} dia{'s' if days > 1 else ''}" + (f" {hours}h" if hours and days < 3 else "")
+    return _text(f"{days} dia{'s' if days > 1 else ''}", f"{days} day{'s' if days != 1 else ''}") + (f" {hours}h" if hours and days < 3 else "")
 
 
 def human_seconds(seconds: float) -> str:
@@ -110,7 +120,8 @@ def _action_name(code) -> str:
     from core.actions.registry import get_action_info
 
     info = get_action_info(_si(code)) or {}
-    return str(info.get("name") or f"Ação #{code}")
+    name = info.get("name_en") if _english() else info.get("name")
+    return str(name or (f"Action #{code}" if _english() else f"Ação #{code}"))
 
 
 def _units(value) -> int:
@@ -146,7 +157,7 @@ def account_row(game_account, snapshot, now, *, manual_control: bool = False) ->
                     "building": _building_name(str(building.get("building") or "")),
                     "level": _si(building.get("level")) + 1,
                     "end_at": end_at,
-                    "ends_in": human_span(left) if left > 0 else "concluindo",
+                    "ends_in": human_span(left) if left > 0 else _text("concluindo", "finishing"),
                     "soon": 0 < left <= 3600,
                 })
     works.sort(key=lambda work: work["end_at"] or 10 ** 12)
@@ -191,21 +202,21 @@ def account_row(game_account, snapshot, now, *, manual_control: bool = False) ->
         "resources_text": compact(resources),
     }
     if row["hostile"]:
-        row["state"], row["state_label"] = "bad", "Sob ataque"
+        row["state"], row["state_label"] = "bad", _text("Sob ataque", "Under attack")
     elif row["pirate_raids"]:
-        row["state"], row["state_label"] = "warn", "Assalto pirata"
+        row["state"], row["state_label"] = "warn", _text("Assalto pirata", "Pirate raid")
     elif blocked_until:
-        row["state"], row["state_label"] = "bad", "Login bloqueado"
+        row["state"], row["state_label"] = "bad", _text("Login bloqueado", "Login blocked")
     elif manual_control:
-        row["state"], row["state_label"] = "info", "Controle manual"
+        row["state"], row["state_label"] = "info", _text("Controle manual", "Manual control")
     elif vacation:
-        row["state"], row["state_label"] = "info", "Férias"
+        row["state"], row["state_label"] = "info", _text("Férias", "Vacation")
     elif row["stale"]:
-        row["state"], row["state_label"] = "warn", "Sem leitura"
+        row["state"], row["state_label"] = "warn", _text("Sem leitura", "No recent reading")
     elif row["gold_runway"]:
-        row["state"], row["state_label"] = ("bad" if row["gold_runway_bad"] else "warn"), "Ouro acabando"
+        row["state"], row["state_label"] = ("bad" if row["gold_runway_bad"] else "warn"), _text("Ouro acabando", "Gold running out")
     else:
-        row["state"], row["state_label"] = "ok", "Em ordem"
+        row["state"], row["state_label"] = "ok", _text("Em ordem", "All good")
     return row
 
 
@@ -219,64 +230,66 @@ def build_alerts(rows, nodes, now, *, problem_workflows=0, pending_captchas=0, p
 
     for row in rows:
         if row["hostile"]:
-            add("bad", "bi-exclamation-triangle-fill", f"{row['name']} está sob ataque", game,
-                f"{row['hostile']} movimento(s) hostil(is) a caminho.")
+            add("bad", "bi-exclamation-triangle-fill", _text(f"{row['name']} está sob ataque", f"{row['name']} is under attack"), game,
+                _text(f"{row['hostile']} movimento(s) hostil(is) a caminho.", f"{row['hostile']} hostile movement(s) incoming."))
         elif row["pirate_raids"]:
-            add("warn", "bi-flag-fill", f"{row['name']}: assalto pirata a caminho", game,
-                "Quem defende é a tripulação da Fortaleza dos Piratas da cidade.")
+            add("warn", "bi-flag-fill", _text(f"{row['name']}: assalto pirata a caminho", f"{row['name']}: pirate raid incoming"), game,
+                _text("Quem defende é a tripulação da Fortaleza dos Piratas da cidade.", "The city's Pirate Fortress crew will defend it."))
     for row in rows:
         if row["blocked_until"]:
             local = timezone.localtime(row["blocked_until"])
-            add("bad", "bi-lock-fill", f"{row['name']}: login bloqueado até {local:%d/%m %H:%M}",
+            add("bad", "bi-lock-fill", _text(f"{row['name']}: login bloqueado até {local:%d/%m %H:%M}", f"{row['name']}: login blocked until {local:%d/%m %H:%M}"),
                 reverse("accounts:account-list"), row["blocked_reason"])
     if pending_captchas:
-        add("bad", "bi-puzzle-fill", f"{pending_captchas} captcha(s) esperando resposta",
+        add("bad", "bi-puzzle-fill", _text(f"{pending_captchas} captcha(s) esperando resposta", f"{pending_captchas} captcha(s) awaiting a response"),
             reverse("captcha:config") if platform else "/organizacao/telegram/",
-            "Os jobs dessas contas ficam parados até alguém resolver.")
+            _text("Os jobs dessas contas ficam parados até alguém resolver.", "Jobs for these accounts are paused until someone solves them."))
     for node in nodes:
         if node["accounts"] and not node["online"]:
-            detail = f"Sem contato há {node['seen_ago']}; " if node["seen_ago"] else "Nunca se conectou; "
-            add("bad", "bi-hdd-network", f"Agente do nó {node['name']} está offline", reverse("accounts:node-list"),
-                detail + f"{node['accounts']} conta(s) dependem dele.")
+            detail = (_text(f"Sem contato há {node['seen_ago']}; ", f"No contact for {node['seen_ago']}; ") if node["seen_ago"]
+                      else _text("Nunca se conectou; ", "Never connected; "))
+            add("bad", "bi-hdd-network", _text(f"Agente do nó {node['name']} está offline", f"Node agent {node['name']} is offline"), reverse("accounts:node-list"),
+                detail + _text(f"{node['accounts']} conta(s) dependem dele.", f"{node['accounts']} account(s) depend on it."))
     if problem_workflows:
-        add("warn", "bi-bug-fill", f"{problem_workflows} workflow(s) com problema", jobs + "?workflow_state=problem",
-            "Pararam por erro e esperam uma decisão.")
+        add("warn", "bi-bug-fill", _text(f"{problem_workflows} workflow(s) com problema", f"{problem_workflows} workflow(s) with problems"), jobs + "?workflow_state=problem",
+            _text("Pararam por erro e esperam uma decisão.", "They stopped because of an error and need a decision."))
     for row in rows:
         if row["stale"] and not row["vacation"] and not row["blocked_until"] and not row["manual_control"]:
-            add("warn", "bi-clock-history", f"{row['name']} sem leitura" + (f" há {row['snapshot_age']}" if row["snapshot_age"] else ""),
-                jobs, "O Verificar Status desta conta não está rodando ou está falhando.")
+            add("warn", "bi-clock-history", _text(f"{row['name']} sem leitura", f"{row['name']} has no recent reading") + (f" {_text('há', 'for')} {row['snapshot_age']}" if row["snapshot_age"] else ""),
+                jobs, _text("O Verificar Status desta conta não está rodando ou está falhando.", "Status check is not running or is failing for this account."))
     if platform:
         from apps.game.services.ikabotapi_watch import is_stuck
 
         if is_stuck():
-            add("bad", "bi-robot", "ikabotapi não está gerando o blackbox", "",
-                "Os logins estão parados. Reinicie o ikabotapi.")
+            add("bad", "bi-robot", _text("ikabotapi não está gerando o blackbox", "ikabotapi is not generating the blackbox"), "",
+                _text("Os logins estão parados. Reinicie o ikabotapi.", "Logins are paused. Restart ikabotapi."))
     without_proxy = [str(name) for name in ((proxy_result or {}).get("without_proxy") or [])] if platform else []
     if without_proxy:
-        add("warn", "bi-shield-exclamation", "Sem proxy livre para: " + ", ".join(without_proxy[:4]), reverse("proxy:list"),
-            "A lista de proxies não tem reserva suficiente.")
+        add("warn", "bi-shield-exclamation", _text("Sem proxy livre para: ", "No free proxy for: ") + ", ".join(without_proxy[:4]), reverse("proxy:list"),
+            _text("A lista de proxies não tem reserva suficiente.", "The proxy list does not have enough spare capacity."))
     for row in rows:
         if row["gold_runway"] and not row["vacation"]:
-            add("bad" if row["gold_runway_bad"] else "warn", "bi-coin", f"{row['name']}: o ouro acaba em {row['gold_runway']}", game,
-                f"Tem {compact(row['gold'])} e perde {dotted(-row['income'])} por hora.")
+            add("bad" if row["gold_runway_bad"] else "warn", "bi-coin", _text(f"{row['name']}: o ouro acaba em {row['gold_runway']}", f"{row['name']}: gold runs out in {row['gold_runway']}"), game,
+                _text(f"Tem {compact(row['gold'])} e perde {dotted(-row['income'])} por hora.", f"Has {compact(row['gold'])} and loses {dotted(-row['income'])} per hour."))
     full = sum(row["full_cities"] for row in rows)
     if full:
-        add("warn", "bi-box-seam-fill", f"{full} cidade(s) com armazém cheio", game, "A produção do recurso cheio está sendo perdida.")
+        add("warn", "bi-box-seam-fill", _text(f"{full} cidade(s) com armazém cheio", f"{full} city/cities have a full warehouse"), game,
+            _text("A produção do recurso cheio está sendo perdida.", "Production of the full resource is being lost."))
     for node in nodes:
         if node["online"] and node["outdated"]:
-            add("info", "bi-arrow-repeat", f"Agente do nó {node['name']} tem atualização disponível", reverse("accounts:node-list"),
-                f"Está na versão {node['version']}.")
+            add("info", "bi-arrow-repeat", _text(f"Agente do nó {node['name']} tem atualização disponível", f"Node agent {node['name']} has an update available"), reverse("accounts:node-list"),
+                _text(f"Está na versão {node['version']}.", f"It is on version {node['version']}."))
     for row in rows:
         if row["manual_control"]:
-            add("info", "bi-controller", f"{row['name']} está em controle manual", game,
-                "A automação da conta está pausada até a aba do jogo fechar.")
+            add("info", "bi-controller", _text(f"{row['name']} está em controle manual", f"{row['name']} is under manual control"), game,
+                _text("A automação da conta está pausada até a aba do jogo fechar.", "Account automation is paused until the game tab closes."))
     negative = sorted((row for row in rows if row["income"] < 0 and not row["gold_runway"] and not row["vacation"]), key=lambda row: row["income"])
     if negative:
-        add("info", "bi-graph-down-arrow", f"{len(negative)} conta(s) com renda negativa", game,
-            ", ".join(f"{row['name']} ({dotted(row['income'])}/h)" for row in negative[:4]) + ". Nenhuma perto de ficar sem ouro.")
+        add("info", "bi-graph-down-arrow", _text(f"{len(negative)} conta(s) com renda negativa", f"{len(negative)} account(s) have negative income"), game,
+            ", ".join(f"{row['name']} ({dotted(row['income'])}/h)" for row in negative[:4]) + ". " + _text("Nenhuma perto de ficar sem ouro.", "None are close to running out of gold."))
     on_vacation = [row["name"] for row in rows if row["vacation"]]
     if on_vacation:
-        add("info", "bi-umbrella-fill", f"{len(on_vacation)} conta(s) de férias", game, ", ".join(on_vacation[:5]))
+        add("info", "bi-umbrella-fill", _text(f"{len(on_vacation)} conta(s) de férias", f"{len(on_vacation)} account(s) on vacation"), game, ", ".join(on_vacation[:5]))
     alerts.sort(key=lambda alert: LEVELS[alert["level"]])
     return alerts
 
@@ -318,9 +331,13 @@ def empire_cards(rows, history: dict | None) -> list[dict]:
     negative = sum(1 for row in rows if row["income"] < 0)
     full = sum(row["full_cities"] for row in rows)
     notes = {
-        "income": f"{negative} conta(s) no negativo" if negative else "",
-        "resources": f"{full} cidade(s) com armazém cheio" if full else "",
-        "cities": f"em {len(rows)} conta(s)",
+        "income": (_text(f"{negative} conta(s) no negativo", f"{negative} account(s) in the red") if negative else ""),
+        "resources": (_text(f"{full} cidade(s) com armazém cheio", f"{full} city/cities with a full warehouse") if full else ""),
+        "cities": _text(f"em {len(rows)} conta(s)", f"across {len(rows)} account(s)"),
+    }
+    english_labels = {
+        "Ouro": "Gold", "Renda líquida/h": "Net income/hour", "Recursos": "Resources", "Cidades": "Cities",
+        "Tropas": "Troops", "Navios": "Ships", "Pontuação": "Score",
     }
     cards = []
     for key, label, color, soft, image, icon in EMPIRE_CARDS:
@@ -329,13 +346,13 @@ def empire_cards(rows, history: dict | None) -> list[dict]:
         if trend is None:
             delta_text, delta_color = "", MUTED
         elif trend["delta"] == 0:
-            delta_text, delta_color = "estável em 24h", MUTED
+            delta_text, delta_color = _text("estável em 24h", "stable over 24h"), MUTED
         else:
             up = trend["delta"] > 0
-            delta_text = ("▲ +" if up else "▼ −") + compact(abs(trend["delta"])) + " em 24h"
+            delta_text = ("▲ +" if up else "▼ −") + compact(abs(trend["delta"])) + _text(" em 24h", " over 24h")
             delta_color = GOOD if up else BAD
         cards.append({
-            "key": key, "label": label, "color": color, "soft": soft, "image": image, "icon": icon,
+            "key": key, "label": english_labels.get(label, label) if _english() else label, "color": color, "soft": soft, "image": image, "icon": icon,
             "value": ("+" if key == "income" and value > 0 else "") + compact(value),
             "full": dotted(value),
             "value_color": (GOOD if value >= 0 else BAD) if key == "income" else "var(--ik-ink)",
@@ -375,6 +392,7 @@ ERROR_CAUSES = (
     ("orphan", "Agente parou de responder", "#6f6b63", ("orfa", "órfã", "orfã")),
     ("credentials", "Credenciais indisponíveis", "#8c6335", ("missing_credentials", "credenciais nao", "credenciais não")),
 )
+
 CAUSE_SAMPLE = 500
 
 
@@ -393,10 +411,17 @@ def error_causes(error_ids, error_ends) -> list[dict]:
     found: dict[str, dict] = {}
     for job_id in error_ids:
         text = str(last_message.get(job_id) or "").lower()
-        key, label, color = "other", "Outros", "#b3402f"
+        key, label, color = "other", _text("Outros", "Other"), "#b3402f"
         for cause_key, cause_label, cause_color, words in ERROR_CAUSES:
             if any(word in text for word in words):
-                key, label, color = cause_key, cause_label, cause_color
+                english_labels = {
+                    "ikabotapi lento ou travado (login)": "ikabotapi slow or stuck (login)",
+                    "Comunicação com o hub": "Hub communication",
+                    "O jogo recusou a ação": "The game rejected the action",
+                    "Agente parou de responder": "Agent stopped responding",
+                    "Credenciais indisponíveis": "Credentials unavailable",
+                }
+                key, label, color = cause_key, _text(cause_label, english_labels.get(cause_label, cause_label)), cause_color
                 break
         entry = found.setdefault(key, {"key": key, "label": label, "color": color, "count": 0, "last_at": None})
         entry["count"] += 1
@@ -483,7 +508,7 @@ def coming_up(rows, now) -> dict:
     upcoming = Job.objects.filter(status="scheduled", scheduled_for__isnull=False).select_related("game_account").order_by("scheduled_for")
     for job in upcoming[:8]:
         left = (job.scheduled_for - now).total_seconds()
-        scheduled.append({**job_line(job), "at": timezone.localtime(job.scheduled_for), "eta": human_span(left) if left > 30 else "agora"})
+        scheduled.append({**job_line(job), "at": timezone.localtime(job.scheduled_for), "eta": human_span(left) if left > 30 else _text("agora", "now")})
     running = []
     for job in Job.objects.filter(status="running").select_related("game_account").order_by("started_at")[:6]:
         running.append({**job_line(job), "since": human_span((now - job.started_at).total_seconds()) if job.started_at else ""})
@@ -599,7 +624,8 @@ def build_dashboard(now=None) -> dict:
 
 def dashboard_data() -> dict:
     """The dashboard, rebuilt at most every CACHE_SECONDS (the page refreshes itself every minute)."""
-    key = CACHE_KEY.format(org=_org_key())
+    lang = "en" if _english() else "pt"
+    key = CACHE_KEY.format(lang=lang, org=_org_key())
     data = cache.get(key)
     if data is None:
         data = build_dashboard()

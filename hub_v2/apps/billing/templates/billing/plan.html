@@ -1,13 +1,13 @@
 {% extends base_template|default:"base.html" %}
 
-{% block title %}Plano{% endblock %}
+{% block title %}Plan{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <span class="text-ink">Plano</span>
+  <span class="mx-1">/</span> <span class="text-ink">Plan</span>
 {% endblock %}
 
 {% block content %}
-{# N-124/N-126: plano da organização, faixas por subcontas ativas, pagamento pelo Asaas #}
+{# N-124/N-126: organization plan, tiers by active sub-accounts, payment through Asaas #}
 {% include "orgs/_org_head.html" %}
 <style>
   .pl-tiers { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
@@ -32,50 +32,50 @@
 <div class="pl-msg {{ message.tags }}"><i class="bi {% if message.tags == 'error' %}bi-exclamation-triangle{% else %}bi-check2-circle{% endif %}"></i> {{ message }}</div>
 {% endfor %}
 {% if returned %}
-<div class="pl-msg info"><i class="bi bi-hourglass-split"></i> De volta do pagamento: o plano muda assim que o Asaas confirmar — no cartão é na hora; no boleto/Pix, quando for pago.</div>
+<div class="pl-msg info"><i class="bi bi-hourglass-split"></i> Back from payment: the plan changes as soon as Asaas confirms it — immediately for cards, or when a boleto/Pix payment is paid.</div>
 {% endif %}
 
 <div class="org-cards">
   <div class="org-card">
     <span class="org-icon {% if state.code == 'exempt' or state.code == 'active' %}ok{% elif state.code == 'trial' or state.code == 'overdue' %}warn{% else %}bad{% endif %}">
       <i class="bi {% if state.code == 'exempt' or state.code == 'active' %}bi-check2-circle{% elif state.code == 'trial' %}bi-hourglass-split{% elif state.code == 'overdue' %}bi-exclamation-triangle{% else %}bi-pause-circle{% endif %}"></i></span>
-    <span style="min-width: 0;"><span class="org-card-label">Situação</span><span class="org-card-value" style="display: block;">{{ state.label }}</span>
-      <span class="org-card-note">{% if state.code == 'exempt' %}sem cobrança{% elif state.ends_at %}{% if state.code == 'trial' %}até{% elif state.code == 'active' %}{% if account.status == 'canceled' %}vale até{% else %}renova em{% endif %}{% else %}venceu em{% endif %} {{ state.ends_at|date:"d/m/Y" }}{% endif %}</span></span>
+    <span style="min-width: 0;"><span class="org-card-label">Status</span><span class="org-card-value" style="display: block;">{{ state.label }}</span>
+      <span class="org-card-note">{% if state.code == 'exempt' %}no charge{% elif state.ends_at %}{% if state.code == 'trial' %}until{% elif state.code == 'active' %}{% if account.status == 'canceled' %}valid until{% else %}renews on{% endif %}{% else %}expired on{% endif %} {{ state.ends_at|date:"d/m/Y" }}{% endif %}</span></span>
   </div>
   <a class="org-card" href="/organizacao/subcontas/">
     <span class="org-icon gold"><i class="bi bi-toggles"></i></span>
-    <span style="flex: 1; min-width: 0;"><span class="org-card-label">Subcontas ativas</span>
-      <span class="org-card-value" style="display: block;">{{ active }}{% if state.limit %} <small style="font-size: .8rem; color: var(--ik-muted);">de {{ state.limit }}</small>{% endif %}</span>
+    <span style="flex: 1; min-width: 0;"><span class="org-card-label">Active sub-accounts</span>
+      <span class="org-card-value" style="display: block;">{{ active }}{% if state.limit %} <small style="font-size: .8rem; color: var(--ik-muted);">of {{ state.limit }}</small>{% endif %}</span>
       {% if state.limit %}<span class="org-meter{% if active >= state.limit %} full{% endif %}" style="display: block;"><i style="width: {% widthratio active state.limit 100 %}%;"></i></span>{% endif %}</span>
   </a>
   {% if price and account.status != 'trial' and account.status != 'exempt' %}
   <div class="org-card">
     <span class="org-icon"><i class="bi bi-cash-coin"></i></span>
-    <span><span class="org-card-label">Mensal</span><span class="org-card-value" style="display: block;">{{ monthly|default:price }}</span>
-      {% if has_addons %}<span class="org-card-note">faixa {{ price }} + {{ agent_addons }} agente(s) + {{ addons }} pacote(s) de proxies por lobby</span>{% endif %}</span>
+    <span><span class="org-card-label">Monthly</span><span class="org-card-value" style="display: block;">{{ monthly|default:price }}</span>
+      {% if has_addons %}<span class="org-card-note">tier {{ price }} + {{ agent_addons }} agent(s) + {{ addons }} proxy package(s) per lobby</span>{% endif %}</span>
   </div>
   {% endif %}
   {% if sandbox and configured %}
   <div class="org-card"><span class="org-icon warn"><i class="bi bi-cone-striped"></i></span>
-    <span><span class="org-card-label">Pagamento</span><span class="org-card-value" style="display: block; font-size: .95rem;">Modo de teste</span></span></div>
+    <span><span class="org-card-label">Payment</span><span class="org-card-value" style="display: block; font-size: .95rem;">Test mode</span></span></div>
   {% endif %}
 </div>
 
 {% if account.upgrade_payment_id %}
 <div class="pl-msg info" style="align-items: center; flex-wrap: wrap;">
   <i class="bi bi-hourglass-split"></i>
-  <span style="flex: 1; min-width: 220px;">Subida para até <b>{{ account.upgrade_limit }} subcontas</b> esperando o pagamento da diferença ({{ upgrade_value }}). A faixa muda assim que ele for confirmado.</span>
+  <span style="flex: 1; min-width: 220px;">Upgrade to up to <b>{{ account.upgrade_limit }} sub-accounts</b> is waiting for the difference payment ({{ upgrade_value }}). The tier changes once it is confirmed.</span>
   {% if can_change %}
-  <a class="btn btn-primary btn-sm" href="{{ account.upgrade_url }}" hx-boost="false" target="_blank" rel="noopener"><i class="bi bi-credit-card"></i> Pagar</a>
-  <form method="post" hx-boost="false">{% csrf_token %}<input type="hidden" name="action" value="keep"><button class="btn btn-secondary btn-sm" type="submit">Desistir</button></form>
+  <a class="btn btn-primary btn-sm" href="{{ account.upgrade_url }}" hx-boost="false" target="_blank" rel="noopener"><i class="bi bi-credit-card"></i> Pay</a>
+  <form method="post" hx-boost="false">{% csrf_token %}<input type="hidden" name="action" value="keep"><button class="btn btn-secondary btn-sm" type="submit">Give up</button></form>
   {% endif %}
 </div>
 {% elif account.pending_limit %}
 <div class="pl-msg info" style="align-items: center; flex-wrap: wrap;">
   <i class="bi bi-calendar-event"></i>
-  <span style="flex: 1; min-width: 220px;">No vencimento de <b>{{ account.paid_until|date:"d/m" }}</b> a faixa passa para até <b>{{ account.pending_limit }} subcontas</b>. Se houver mais ativas, as mais recentes são pausadas.</span>
+  <span style="flex: 1; min-width: 220px;">On <b>{{ account.paid_until|date:"d/m" }}</b>, the tier changes to up to <b>{{ account.pending_limit }} sub-accounts</b>. If there are too many active accounts, the newest ones are paused.</span>
   {% if can_change %}
-  <form method="post" hx-boost="false">{% csrf_token %}<input type="hidden" name="action" value="keep"><button class="btn btn-secondary btn-sm" type="submit">Manter a atual</button></form>
+  <form method="post" hx-boost="false">{% csrf_token %}<input type="hidden" name="action" value="keep"><button class="btn btn-secondary btn-sm" type="submit">Keep the current tier</button></form>
   {% endif %}
 </div>
 {% endif %}
@@ -83,57 +83,57 @@
 {% if state.code != 'exempt' %}
 <div class="org-panel">
   {% if not configured %}
-  <p class="text-sm text-muted" style="margin: 0;">A cobrança ainda não está disponível nesta plataforma.</p>
+  <p class="text-sm text-muted" style="margin: 0;">Billing is not available on this platform yet.</p>
   {% elif not can_change %}
-  <p class="text-sm text-muted" style="margin: 0;">Só o dono da organização escolhe e paga o plano.</p>
+  <p class="text-sm text-muted" style="margin: 0;">Only the organization owner can choose and pay for the plan.</p>
   {% else %}
   <div class="pl-msg info" style="display: block;">
-    <b>Confira o custo completo antes de contratar</b>
-    <p>O plano considera personagens ativos (subcontas). Os adicionais consideram cada login GameForge (lobby), mesmo que reúna vários personagens.</p>
-    <p>{{ agent_addons }} agente(s) da plataforma × {{ agent_unit_price }} + {{ addons }} pacote(s) de {{ proxy_package_size }} proxies × {{ proxy_unit_price }} = <b>{{ addon_total }}/mês em adicionais</b>.</p>
-    <p>Os totais abaixo somam esses adicionais à faixa escolhida. Agente e proxies próprios não geram adicional no IkaHub; máquina e serviços externos são de sua responsabilidade.</p>
-    {% if not subscribed %}<p><b>Nesta contratação inicial, o checkout cobra a faixa do plano.</b> O total mensal com os adicionais ativos é mostrado separadamente para as renovações. Ativações posteriores podem ter cobrança proporcional, informada antes de confirmar.</p>{% endif %}
-    <a href="/pt/precos/#estimate" hx-boost="false">Entenda as unidades e simule outro cenário</a>
+    <b>Check the complete cost before subscribing</b>
+    <p>The plan counts active characters (sub-accounts). Add-ons count each GameForge login (lobby), even if it contains several characters.</p>
+    <p>{{ agent_addons }} platform agent(s) × {{ agent_unit_price }} + {{ addons }} package(s) of {{ proxy_package_size }} proxies × {{ proxy_unit_price }} = <b>{{ addon_total }}/month in add-ons</b>.</p>
+    <p>The totals below add these add-ons to the selected tier. Your own agents and proxies do not create an IkaHub add-on; the machine and external services are your responsibility.</p>
+    {% if not subscribed %}<p><b>The initial checkout charges the plan tier.</b> The monthly total with active add-ons is shown separately for renewals. Later activations may have a prorated charge shown before confirmation.</p>{% endif %}
+    <a href="/en/pricing/#estimate" hx-boost="false">Learn about the units and simulate another scenario</a>
   </div>
-  <h3><i class="bi bi-layers"></i> {% if account.subscription_id and account.status == 'active' %}Trocar de faixa{% else %}Escolha a faixa{% endif %}</h3>
+  <h3><i class="bi bi-layers"></i> {% if account.subscription_id and account.status == 'active' %}Change tier{% else %}Choose a tier{% endif %}</h3>
   <form method="post" hx-boost="false">
     {% csrf_token %}
     <div class="pl-tiers">
       {% for o in options %}
       <label class="pl-tier{% if not o.fits %} off{% endif %}">
         <input type="radio" name="limit" value="{{ o.limit }}" {% if not o.fits %}disabled{% endif %} {% if o.current or o.suggested and not account.subscription_id %}checked{% endif %}>
-        {% if o.current %}<span class="pl-tag cur">atual</span>{% elif o.suggested %}<span class="pl-tag sug">indicada</span>{% endif %}
-        <span class="n">até {{ o.limit }} subcontas</span>
+        {% if o.current %}<span class="pl-tag cur">current</span>{% elif o.suggested %}<span class="pl-tag sug">recommended</span>{% endif %}
+        <span class="n">up to {{ o.limit }} sub-accounts</span>
         <span class="p">{{ o.total }}<small>/mês</small></span>
         <span class="text-sm text-muted">plano {{ o.price }}{% if has_addons %} + adicionais {{ addon_total }}{% endif %}</span>
-        {% if o.now %}<span class="org-chip gold" style="margin-top: .25rem;">+{{ o.now }} agora</span>
-        {% elif o.later %}<span class="org-chip off" style="margin-top: .25rem;">no vencimento</span>{% endif %}
+        {% if o.now %}<span class="org-chip gold" style="margin-top: .25rem;">+{{ o.now }} now</span>
+        {% elif o.later %}<span class="org-chip off" style="margin-top: .25rem;">at renewal</span>{% endif %}
       </label>
       {% endfor %}
     </div>
     {% if more %}
     <div class="org-form" style="margin-top: .8rem; align-items: center;">
-      <span class="text-sm text-muted">Mais de 100:</span>
+      <span class="text-sm text-muted">More than 100:</span>
       <select name="limit_more" class="form-input" style="width: auto;" onchange="if (this.value) { this.form.querySelectorAll('input[name=limit]').forEach(i => i.checked = false); this.name = 'limit'; }">
-        <option value="">escolher</option>
-        {% for o in more %}<option value="{{ o.limit }}">até {{ o.limit }} — total {{ o.total }}/mês (plano {{ o.price }})</option>{% endfor %}
+        <option value="">choose</option>
+        {% for o in more %}<option value="{{ o.limit }}">up to {{ o.limit }} — total {{ o.total }}/month (plan {{ o.price }})</option>{% endfor %}
       </select>
     </div>
     {% endif %}
     <div class="org-form" style="margin-top: 1rem; align-items: center;">
       {% if account.subscription_id and account.status == 'active' %}
-      <button class="btn btn-primary" type="submit"><i class="bi bi-arrow-repeat"></i> Trocar de faixa</button>
-      <span class="org-chip off"><i class="bi bi-info-circle"></i> subir: paga a diferença dos dias que faltam · descer: no vencimento</span>
+      <button class="btn btn-primary" type="submit"><i class="bi bi-arrow-repeat"></i> Change tier</button>
+      <span class="org-chip off"><i class="bi bi-info-circle"></i> upgrade: pay the difference for the remaining days · downgrade: at renewal</span>
       {% else %}
-      <button class="btn btn-primary" type="submit"><i class="bi bi-credit-card"></i> Assinar</button>
-      <span class="org-chip off"><i class="bi bi-shield-lock"></i> cartão, boleto ou Pix · página do Asaas</span>
+      <button class="btn btn-primary" type="submit"><i class="bi bi-credit-card"></i> Subscribe</button>
+      <span class="org-chip off"><i class="bi bi-shield-lock"></i> card, boleto or Pix · Asaas page</span>
       {% endif %}
     </div>
   </form>
   {% if account.subscription_id and account.status == 'active' %}
-  <form method="post" style="margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--ik-line);" onsubmit="return confirm('Cancelar a assinatura? O plano vale até o fim do período pago e depois os jobs pausam.');">
+  <form method="post" style="margin-top: 1rem; padding-top: .9rem; border-top: 1px solid var(--ik-line);" onsubmit="return confirm('Cancel the subscription? The plan remains valid until the paid period ends, then jobs pause.');">
     {% csrf_token %}<input type="hidden" name="action" value="cancel">
-    <button class="btn btn-secondary btn-sm" type="submit"><i class="bi bi-x-circle"></i> Cancelar assinatura</button>
+    <button class="btn btn-secondary btn-sm" type="submit"><i class="bi bi-x-circle"></i> Cancel subscription</button>
   </form>
   {% endif %}
   {% endif %}

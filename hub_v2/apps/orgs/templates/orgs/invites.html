@@ -1,21 +1,21 @@
 {% extends base_template|default:"base.html" %}
 
-{% block title %}Convites{% endblock %}
+{% block title %}Invites{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <span class="text-ink">Convites</span>
+  <span class="mx-1">/</span> <span class="text-ink">Invites</span>
 {% endblock %}
 
 {% block content %}
-{# N-106: convites do beta; o link aparece uma vez, o hub guarda só a impressão do token #}
+{# N-106: invites do beta; o link aparece uma vez, o hub guarda só a impressão do token #}
 <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
-  <h1 class="text-xl font-bold text-ink flex items-center gap-2"><i class="bi bi-envelope-paper text-sea"></i> Convites</h1>
+  <h1 class="text-xl font-bold text-ink flex items-center gap-2"><i class="bi bi-envelope-paper text-sea"></i> Invites</h1>
   <a href="{% url 'terms' %}" target="_blank" class="text-sm link-sea" hx-boost="false">Termos do beta ({{ version }}) <i class="bi bi-box-arrow-up-right"></i></a>
 </div>
 
 {% if new_link %}
 <div class="card p-5 mb-5" style="border-color: rgba(201,156,78,.7);">
-  {% if sent_to %}<p class="text-sm mb-2" style="color: #2f6b3a;"><i class="bi bi-envelope-check"></i> Convite enviado por e-mail para <b>{{ sent_to }}</b>. O link fica aqui só agora (vale 7 dias), caso o e-mail não chegue.</p>
+  {% if sent_to %}<p class="text-sm mb-2" style="color: #2f6b3a;"><i class="bi bi-envelope-check"></i> Invite enviado por e-mail para <b>{{ sent_to }}</b>. O link fica aqui só agora (vale 7 dias), caso o e-mail não chegue.</p>
   {% else %}<p class="text-sm mb-2" style="color: #8a6420;"><i class="bi bi-exclamation-triangle"></i> O e-mail não saiu: copie e envie ao convidado. Este link só aparece agora e vale 7 dias.</p>{% endif %}
   <code style="display: block; padding: .7rem .8rem; border-radius: 10px; background: rgba(201,156,78,.1); word-break: break-all;">{{ new_link }}</code>
 </div>
@@ -24,9 +24,9 @@
 <div class="card p-5 mb-5">
   <form method="post" class="flex flex-wrap items-end gap-3">
     {% csrf_token %}
-    <div><label class="block text-xs font-medium text-muted mb-1">E-mail do convidado</label><input type="email" name="email" class="form-input" required value="{{ prefill.email }}"></div>
-    <div><label class="block text-xs font-medium text-muted mb-1">Nome da organização</label><input name="organization_name" class="form-input" required maxlength="120" value="{{ prefill.name }}"></div>
-    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-envelope-plus"></i> Gerar e enviar convite</button>
+    <div><label class="block text-xs font-medium text-muted mb-1">Email do convidado</label><input type="email" name="email" class="form-input" required value="{{ prefill.email }}"></div>
+    <div><label class="block text-xs font-medium text-muted mb-1">Nome da organization</label><input name="organization_name" class="form-input" required maxlength="120" value="{{ prefill.name }}"></div>
+    <button type="submit" class="btn btn-primary btn-sm"><i class="bi bi-envelope-plus"></i> Gerar e enviar invite</button>
   </form>
 </div>
 
@@ -38,14 +38,14 @@
     <div class="flex items-start justify-between gap-2">
       <div style="min-width: 0;">
         <div class="font-semibold text-ink" style="word-break: break-all;">{{ item.email }}</div>
-        <div class="text-xs text-muted">{% if item.name %}{{ item.name }} · {% endif %}{% if item.accounts %}{{ item.accounts }} conta(s) · {% endif %}{{ item.language|upper }} · {{ item.created_at|date:"d/m H:i" }}</div>
+        <div class="text-xs text-muted">{% if item.name %}{{ item.name }} · {% endif %}{% if item.accounts %}{{ item.accounts }} account(s) · {% endif %}{{ item.language|upper }} · {{ item.created_at|date:"d/m H:i" }}</div>
       </div>
     </div>
     {% if item.message %}<p class="text-sm mt-2" style="color: #4a4639; white-space: pre-line;">{{ item.message|truncatechars:280 }}</p>{% endif %}
     <div class="flex gap-2 mt-3">
-      <form method="post">{% csrf_token %}<input type="hidden" name="request" value="{{ item.pk }}"><button class="btn btn-primary btn-sm" type="submit" title="cria o convite e envia o e-mail para {{ item.email }}"><i class="bi bi-envelope-plus"></i> Convidar</button></form>
+      <form method="post">{% csrf_token %}<input type="hidden" name="request" value="{{ item.pk }}"><button class="btn btn-primary btn-sm" type="submit" title="cria o invite e envia o e-mail para {{ item.email }}"><i class="bi bi-envelope-plus"></i> Convidar</button></form>
       <form method="post">{% csrf_token %}<input type="hidden" name="handled" value="{{ item.pk }}"><button class="btn btn-secondary btn-sm" type="submit"><i class="bi bi-check2"></i> Atendido</button></form>
-      <a class="text-xs link-sea" style="align-self: center;" href="?email={{ item.email|urlencode }}&name={{ item.name|urlencode }}" title="preenche o formulário para mudar o nome da organização antes de enviar">ajustar antes</a>
+      <a class="text-xs link-sea" style="align-self: center;" href="?email={{ item.email|urlencode }}&name={{ item.name|urlencode }}" title="preenche o formulário para mudar o nome da organization antes de enviar">ajustar antes</a>
     </div>
   </div>
   {% endfor %}
@@ -54,17 +54,17 @@
 
 <div class="card overflow-hidden p-0">
   <table class="data-table">
-    <thead><tr><th>E-mail</th><th>Organização</th><th>Criado</th><th>Situação</th></tr></thead>
+    <thead><tr><th>Email</th><th>Organization</th><th>Created</th><th>Status</th></tr></thead>
     <tbody>
       {% for invite in invites %}
       <tr>
         <td>{{ invite.email }}</td>
         <td>{{ invite.organization_name }}</td>
         <td class="text-muted text-xs">{{ invite.created_at|date:"d/m H:i" }}</td>
-        <td>{% if invite.used_at %}<span class="badge badge-success">Usado {{ invite.used_at|date:"d/m" }}</span>{% elif invite.expires_at < now %}<span class="badge badge-secondary">Expirou</span>{% else %}<span class="badge badge-warning">Aguardando até {{ invite.expires_at|date:"d/m" }}</span>{% endif %}</td>
+        <td>{% if invite.used_at %}<span class="badge badge-success">Used {{ invite.used_at|date:"d/m" }}</span>{% elif invite.expires_at < now %}<span class="badge badge-secondary">Expired</span>{% else %}<span class="badge badge-warning">Waiting until {{ invite.expires_at|date:"d/m" }}</span>{% endif %}</td>
       </tr>
       {% empty %}
-      <tr><td colspan="4" class="text-center py-8 text-muted">Nenhum convite ainda.</td></tr>
+      <tr><td colspan="4" class="text-center py-8 text-muted">None invite ainda.</td></tr>
       {% endfor %}
     </tbody>
   </table>

@@ -2,16 +2,16 @@
 <div id="mk-contas" hx-get="{{ request.get_full_path }}" hx-trigger="marketParticipantsChanged from:body" hx-select="#mk-contas" hx-target="#mk-contas" hx-swap="outerHTML" hx-push-url="false">
   <div class="mk-bar-row">
     <div class="mk-seg">
-      <a href="?tab=contas" class="{% if not view %}on{% endif %}">Todas <em class="num">{{ counts.all }}</em></a>
-      <a href="?tab=contas&view=geral" class="{% if view == 'geral' %}on{% endif %}">Compram no geral</a>
-      <a href="?tab=contas&view=fechadas" class="{% if view == 'fechadas' %}on{% endif %}">Fechadas</a>
+      <a href="?tab=contas" class="{% if not view %}on{% endif %}">All <em class="num">{{ counts.all }}</em></a>
+      <a href="?tab=contas&view=geral" class="{% if view == 'geral' %}on{% endif %}">Buy on general market</a>
+      <a href="?tab=contas&view=fechadas" class="{% if view == 'fechadas' %}on{% endif %}">Closed</a>
     </div>
-    <div class="mk-legend"><span><i style="background:#c9a25a"></i>reservado</span><span><i style="background:#9aa7b4"></i>Res. Ouro</span><span><i style="background:var(--ik-good)"></i>disponível</span></div>
+    <div class="mk-legend"><span><i style="background:#c9a25a"></i>reserved</span><span><i style="background:#9aa7b4"></i>Gold reserve</span><span><i style="background:var(--ik-good)"></i>available</span></div>
   </div>
 
   <div class="mk-tbl">
     <table>
-      <thead><tr><th>Conta</th><th>Entre as contas</th><th>Mercado geral</th><th>Troca da sobra</th><th class="r">Preço máx.</th><th class="r">Estoque mín.</th><th class="r">Res. Ouro</th><th class="r">Ouro disponível</th><th class="r">Recurso disponível</th></tr></thead>
+      <thead><tr><th>Account</th><th>Between accounts</th><th>General market</th><th>Surplus exchange</th><th class="r">Max. price</th><th class="r">Min. stock</th><th class="r">Gold reserve</th><th class="r">Available gold</th><th class="r">Available resource</th></tr></thead>
       <tbody>
         {% for row in page %}{% with ga=row.ga %}
         <tr>
@@ -47,7 +47,7 @@
           </td>
         </tr>
         {% endwith %}{% empty %}
-        <tr><td colspan="9" class="mk-empty">Nenhuma conta.</td></tr>
+        <tr><td colspan="9" class="mk-empty">No accounts.</td></tr>
         {% endfor %}
       </tbody>
     </table>

@@ -38,7 +38,7 @@
         targetedConvertOptions: [
           {val: 'all',     icon: 'bi-arrow-repeat', label: 'Converter tudo',      desc: 'Converte todo o ganho do assalto especial antes de abandonar.'},
           {val: 'percent', icon: 'bi-percent',      label: 'Converter percentual', desc: 'Converte só uma parte do ganho do assalto especial.'},
-          {val: 'never',   icon: 'bi-slash-circle', label: 'Não converter',        desc: 'Abandona a colônia sem converter o ganho do assalto especial.'}
+          {val: 'never',   icon: 'bi-slash-circle', label: 'Não converter',        desc: 'Abandona a colony sem converter o ganho do assalto especial.'}
         ],
         init(cityId, missionLevel, scheduleByTime, dayMissionLevel, dayStartHour, dayEndHour,
              nightMissionLevel, nightStartHour, nightEndHour, maxRandomWait,
@@ -212,7 +212,7 @@
           {% endfor %}
         </div>
         {% else %}
-        <p class="text-sm text-muted">Nenhuma cidade com Fortaleza Pirata no snapshot. Execute um snapshot primeiro.</p>
+        <p class="text-sm text-muted">Nenhuma city com Fortaleza Pirata no snapshot. Execute um snapshot primeiro.</p>
         {% endif %}
       </div>
 
@@ -231,7 +231,7 @@
             </span>
           </button>
         </div>
-        <p class="text-[10px] text-muted mb-3">Missões acima do nível da fortaleza ficam desabilitadas.</p>
+        <p class="text-[10px] text-muted mb-3">Missions acima do level da fortaleza ficam desabilitadas.</p>
 
         {# Modo simples #}
         <div x-show="!scheduleByTime">
@@ -431,7 +431,7 @@
         <div class="flex items-center justify-between gap-3">
           <div>
             <label class="form-label text-xs block"><i class="bi bi-bullseye text-sea mr-1"></i>Ciclo especial por ranking</label>
-            <p class="text-[10px] text-muted mt-1">Prepara o fluxo de colonizar perto do alvo, atacar e abandonar a colônia depois.</p>
+            <p class="text-[10px] text-muted mt-1">Prepara o fluxo de colonizar perto do alvo, atacar e abandonar a colony depois.</p>
           </div>
           <button type="button" role="switch" :aria-checked="enableTargetedCycle"
                   class="flex items-center gap-2 select-none text-xs text-muted"
@@ -498,7 +498,7 @@
                   :class="targetRequireEtaEfficiency ? 'border-[var(--ik-sea)] bg-[var(--ik-sea)] text-white' : 'border-[var(--ik-line)] text-transparent'">
               <i class="bi bi-check text-[10px]"></i>
             </span>
-            <span class="text-xs text-ink">Só iniciar se a colônia for mais rápida que a missão de referência, ou se o ganho compensar essa missão</span>
+            <span class="text-xs text-ink">Só iniciar se a colony for mais rápida que a missão de referência, ou se o ganho compensar essa missão</span>
           </label>
         </div>
 
@@ -545,7 +545,7 @@
                 <div class="text-[10px] font-bold" style="color: var(--ik-sea);">{{ entry.score }}</div>
               </div>
               <div class="mt-1 truncate text-[11px] font-semibold text-ink">{{ entry.player_name }}</div>
-              <div class="text-[10px] text-muted">cidade {{ entry.target_city_id }}</div>
+              <div class="text-[10px] text-muted">city {{ entry.target_city_id }}</div>
             </div>
             {% endfor %}
           </div>

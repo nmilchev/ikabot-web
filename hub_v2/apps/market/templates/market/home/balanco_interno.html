@@ -82,7 +82,7 @@
   {% if not totals.orders %}
   <div class="mb-card text-center text-sm text-muted" style="padding: 2.5rem 1rem;">
     <i class="bi bi-cash-coin block mb-2 text-2xl"></i>
-    Nenhuma compra interna entregue neste período.
+    No internal purchases delivered during this period.
   </div>
   {% else %}
 
@@ -92,7 +92,7 @@
       <div class="mb-big">{{ totals.gold|intcomma }}</div>
     </div>
     <div class="mb-card">
-      <div class="mb-label">Recursos entregues</div>
+      <div class="mb-label">Resources delivered</div>
       <div class="mb-big">{{ totals.amount|intcomma }}</div>
     </div>
     <div class="mb-card">
@@ -107,7 +107,7 @@
   </div>
 
   <div>
-    <h2 class="mb-title">Contas</h2>
+    <h2 class="mb-title">Accounts</h2>
     <div class="mb-grid" style="grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));">
       {% for account in accounts %}
       <div class="mb-card mb-account">
@@ -222,7 +222,7 @@
   {% endif %}
 
   <div>
-    <h2 class="mb-title">Preço por recurso</h2>
+    <h2 class="mb-title">Price per resource</h2>
     <div class="mb-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));">
       {% for price in prices %}
       <div class="mb-card mb-price">
@@ -231,7 +231,7 @@
         <div class="mb-sub">{{ price.amount|intcomma }} em {{ price.orders }} compra{{ price.orders|pluralize }}{% if price.low != price.high %} · de {{ price.low }} a {{ price.high }}{% endif %}</div>
         {% if price.outside %}
         <span class="mb-tag {% if price.saved >= 0 %}good{% else %}bad{% endif %}" title="Menor oferta de fora vista nas varreduras do mercado geral: {{ price.outside }} de ouro. A mesma quantidade comprada lá a esse preço, menos o que foi pago aqui.">
-          Mercado geral {{ price.outside }} · {% if price.saved >= 0 %}{{ price.saved|intcomma }} a menos aqui{% else %}{{ price.saved|cut:"-"|intcomma }} a mais aqui{% endif %}
+          General market {{ price.outside }} · {% if price.saved >= 0 %}{{ price.saved|intcomma }} less here{% else %}{{ price.saved|cut:"-"|intcomma }} more here{% endif %}
         </span>
         {% endif %}
       </div>

@@ -25,10 +25,10 @@
            style="border-color: rgba(219,201,167,0.82); background: linear-gradient(180deg, rgba(255,255,255,0.52), rgba(255,255,255,0));">
         <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div class="max-w-2xl">
-            <div class="text-[11px] font-semibold uppercase tracking-[0.18em]" style="color: var(--ik-good);">Loop da doação</div>
+            <div class="text-[11px] font-semibold uppercase tracking-[0.18em]" style="color: var(--ik-good);">Loop da donation</div>
             <div class="mt-1 text-sm font-semibold text-ink">Defina o destino da madeira, a regra do cálculo e o intervalo entre ciclos</div>
             <p class="mt-1 text-xs leading-relaxed text-muted">
-              As cidades participantes ficam na seleção acima. Aqui você configura o comportamento recorrente do runner.
+              As citys participantes ficam na seleção acima. Aqui você configura o comportamento recorrente do runner.
             </p>
           </div>
           <div class="inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-medium"
@@ -67,7 +67,7 @@
                 {% if choice.0|stringformat:"s" == "wood" %}
                 <span class="inline-flex h-10 w-10 items-center justify-center rounded-2xl shrink-0"
                       style="background: rgba(95,140,78,0.12);">
-                  <img src="{% static 'game/resources/icon_wood.png' %}" alt="Madeira" class="h-5 w-5">
+                  <img src="{% static 'game/resources/icon_wood.png' %}" alt="Wood" class="h-5 w-5">
                 </span>
                 {% else %}
                 <span class="inline-flex h-10 w-10 items-center justify-center rounded-2xl shrink-0"
@@ -132,7 +132,7 @@
                   {% if choice.0|stringformat:"s" == "1" %}
                   Mantém uma folga de estoque e doa apenas o excedente.
                   {% elif choice.0|stringformat:"s" == "2" %}
-                  Usa um percentual da produção esperada até o próximo ciclo.
+                  Usa um percentual da production esperada até o próximo ciclo.
                   {% else %}
                   Repete a mesma quantidade fixa toda vez.
                   {% endif %}
@@ -196,7 +196,7 @@
             </div>
             <label for="{{ form.target_level.id_for_label }}" class="mb-1 block text-[11px] font-semibold uppercase tracking-[0.16em] text-muted">{{ form.target_level.label }}</label>
             {{ form.target_level }}
-            <p class="mt-1 text-[11px] text-muted">Se informar um nível, o loop para quando esse upgrade entrar ou já estiver concluído.</p>
+            <p class="mt-1 text-[11px] text-muted">Se informar um level, o loop para quando esse upgrade entrar ou já estiver completed.</p>
             {% for error in form.target_level.errors %}
             <p class="form-error mt-1"><i class="bi bi-exclamation-circle text-[10px]"></i> {{ error }}</p>
             {% endfor %}
@@ -227,7 +227,7 @@
                 {% for error in form.free_until_luxury.errors %}<p class="form-error mt-1"><i class="bi bi-exclamation-circle text-[10px]"></i> {{ error }}</p>{% endfor %}
               </div>
             </div>
-            <p class="mt-1 text-[11px] text-muted">Até o nível escolhido, o saldo grátis completa o nível de uma vez. Acima dele, vale a regra do job. Vazio = só a regra.</p>
+            <p class="mt-1 text-[11px] text-muted">Até o level escolhido, o saldo grátis completa o level de uma vez. Acima dele, vale a regra do job. Vazio = só a regra.</p>
           </section>
 
           <section class="rounded-[18px] border p-3"
@@ -239,7 +239,7 @@
               </span>
               <div>
                 <div class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: var(--ik-sea);">Pos-doacao</div>
-                <div class="text-xs text-muted">Qual ajuste de produção entra quando a obra começar.</div>
+                <div class="text-xs text-muted">Qual ajuste de production entra quando a building começar.</div>
               </div>
             </div>
             <div class="grid grid-cols-1 gap-2 md:grid-cols-2">
@@ -256,9 +256,9 @@
                      :style="postProductionMode === '{{ choice.0|escapejs }}' ? 'color: var(--ik-sea);' : ''">{{ choice.1 }}</div>
                 <div class="mt-1 text-[11px] text-muted">
                   {% if choice.0|stringformat:"s" == "preserve" %}
-                  Agenda o job 23 com o mesmo percentual atual da cidade antes da doação.
+                  Agenda o job 23 com o mesmo percentual atual da city antes da donation.
                   {% else %}
-                  Permite forçar um percentual específico, inclusive 150%.
+                  Permite strengthr um percentual específico, inclusive 150%.
                   {% endif %}
                 </div>
               </label>

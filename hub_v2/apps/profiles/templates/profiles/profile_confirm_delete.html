@@ -19,7 +19,7 @@
       Todos os dados associados a este perfil serão removidos.
     </p>
     <div class="flex justify-center gap-3">
-      <a href="{% url 'profiles:profile-detail' object.pk %}" class="btn btn-secondary">Cancelar</a>
+      <a href="{% url 'profiles:profile-detail' object.pk %}" class="btn btn-secondary">Cancel</a>
       <form method="post">
         {% csrf_token %}
         <button type="submit" class="btn btn-danger">Excluir</button>

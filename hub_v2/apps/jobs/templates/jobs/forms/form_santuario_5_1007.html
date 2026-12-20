@@ -25,21 +25,21 @@
            style="border-color: rgba(219,201,167,0.8); background: linear-gradient(180deg, rgba(255,255,255,0.58), rgba(255,255,255,0));">
         <div class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
           <div class="max-w-2xl">
-            <div class="text-[11px] font-semibold uppercase tracking-[0.18em]" style="color: var(--ik-sea);">Santuário dos Deuses</div>
+            <div class="text-[11px] font-semibold uppercase tracking-[0.18em]" style="color: var(--ik-sea);">Shrine dos Deuses</div>
             <h3 class="mt-2 text-xl font-bold text-ink">{% if action_code == 1007 %}Monte o loop de ativação com os deuses certos{% else %}Escolha quais deuses devem receber favor agora{% endif %}</h3>
             <p class="mt-2 text-sm leading-relaxed text-muted">
-              Cada ativação consome <strong>100 favor</strong> por deus. O runner usa a página real do jogo para validar pesquisa, favor disponível e estado atual do santuário.
+              Cada ativação consome <strong>100 favor</strong> por deus. O runner usa a página real do jogo para validar pesquisa, favor dispolevel e estado atual do shrine.
             </p>
           </div>
           <div class="grid grid-cols-2 gap-3 lg:min-w-[20rem]">
             <div class="rounded-2xl border px-4 py-3"
                  style="border-color: rgba(79,134,185,0.18); background: rgba(255,255,255,0.76);">
-              <div class="text-[10px] uppercase tracking-[0.16em] text-muted">Santuário</div>
+              <div class="text-[10px] uppercase tracking-[0.16em] text-muted">Shrine</div>
               {% if shrine_ui.summary.shrine_city %}
               <div class="mt-2 flex items-center gap-3">
                 <span class="inline-flex h-10 w-10 items-center justify-center rounded-2xl border"
                       style="border-color: rgba(79,134,185,0.18); background: linear-gradient(180deg, #fffdf8, #f4ecda);">
-                  <img src="{{ shrine_ui.summary.building_icon }}" alt="Santuário" class="h-7 w-7 object-contain">
+                  <img src="{{ shrine_ui.summary.building_icon }}" alt="Shrine" class="h-7 w-7 object-contain">
                 </span>
                 <div class="min-w-0">
                   <div class="truncate text-sm font-semibold text-ink">{{ shrine_ui.summary.shrine_city.city_name }}</div>
@@ -47,7 +47,7 @@
                 </div>
               </div>
               {% else %}
-              <div class="mt-2 text-sm text-[var(--ik-bad)]">Snapshot sem santuário detectado</div>
+              <div class="mt-2 text-sm text-[var(--ik-bad)]">Snapshot sem shrine detectado</div>
               <div class="mt-1 text-[11px] text-muted">O job ainda pode ser criado, mas a execução vai depender do próximo check status.</div>
               {% endif %}
             </div>
@@ -61,7 +61,7 @@
                 </span>
                 <div class="min-w-0">
                   {% if shrine_ui.summary.shrine_city.has_current_favor %}
-                  <div class="text-sm font-semibold text-ink">{{ shrine_ui.summary.shrine_city.current_favor }} disponível</div>
+                  <div class="text-sm font-semibold text-ink">{{ shrine_ui.summary.shrine_city.current_favor }} dispolevel</div>
                   <div class="text-[11px] text-muted">
                     custo da rodada: <span x-text="selectedCount() * {{ shrine_ui.summary.favor_cost_each }}"></span>
                     {% if shrine_ui.summary.shrine_city.shrine_updated_at %} • snapshot recente{% endif %}
@@ -187,8 +187,8 @@
                 <input type="checkbox" name="{{ form.keep_worshipped.html_name }}" x-model="keep" class="sr-only">
                 <img src="{{ shrine_ui.summary.building_icon }}" alt="" class="h-9 w-9 shrink-0 object-contain">
                 <span class="min-w-0 flex-1">
-                  <span class="block text-sm font-semibold text-ink">Deuses das cidades</span>
-                  <span class="block text-[11px] text-muted">graça para quem as cidades adoram</span>
+                  <span class="block text-sm font-semibold text-ink">Deuses das citys</span>
+                  <span class="block text-[11px] text-muted">graça para quem as citys adoram</span>
                 </span>
                 <span class="relative inline-block shrink-0 rounded-full transition-colors"
                       :style="'width: 38px; height: 22px; background: ' + (keep ? 'var(--ik-good)' : 'rgba(0,0,0,0.20)')">

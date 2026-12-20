@@ -7,32 +7,32 @@
       {# ── Distribuir Recursos: recursos como pills compactos + estratégia ── #}
       {% if action_code == 3 %}
       <div class="sm:col-span-2 md:col-span-3">
-        <label class="form-label text-xs mb-2 block">Recursos a distribuir <span class="text-[var(--ik-bad)]">*</span></label>
+        <label class="form-label text-xs mb-2 block">Resources to distribute <span class="text-[var(--ik-bad)]">*</span></label>
         <div class="flex flex-wrap gap-2">
           <label class="flex items-center gap-2 rounded-lg border border-[var(--ik-line)] px-3 py-2 cursor-pointer transition-all hover:border-[var(--ik-sea)]/60 has-[:checked]:border-[var(--ik-sea)] has-[:checked]:bg-[var(--ik-sea)]/10">
             <input type="checkbox" name="{{ form.wood.html_name }}" {% if form.wood.value %}checked{% endif %} class="sr-only peer">
             <img src="{% static 'game/resources/icon_wood.png' %}" alt="" class="h-4 w-4 object-contain">
-            <span class="text-xs font-medium text-muted peer-checked:text-[var(--ik-sea)] peer-checked:font-semibold">Madeira</span>
+            <span class="text-xs font-medium text-muted peer-checked:text-[var(--ik-sea)] peer-checked:font-semibold">Wood</span>
           </label>
           <label class="flex items-center gap-2 rounded-lg border border-[var(--ik-line)] px-3 py-2 cursor-pointer transition-all hover:border-[var(--ik-sea)]/60 has-[:checked]:border-[var(--ik-sea)] has-[:checked]:bg-[var(--ik-sea)]/10">
             <input type="checkbox" name="{{ form.wine.html_name }}" {% if form.wine.value %}checked{% endif %} class="sr-only peer">
             <img src="{% static 'game/resources/icon_wine.png' %}" alt="" class="h-4 w-4 object-contain">
-            <span class="text-xs font-medium text-muted peer-checked:text-[var(--ik-sea)] peer-checked:font-semibold">Vinho</span>
+            <span class="text-xs font-medium text-muted peer-checked:text-[var(--ik-sea)] peer-checked:font-semibold">Wine</span>
           </label>
           <label class="flex items-center gap-2 rounded-lg border border-[var(--ik-line)] px-3 py-2 cursor-pointer transition-all hover:border-[var(--ik-sea)]/60 has-[:checked]:border-[var(--ik-sea)] has-[:checked]:bg-[var(--ik-sea)]/10">
             <input type="checkbox" name="{{ form.marble.html_name }}" {% if form.marble.value %}checked{% endif %} class="sr-only peer">
             <img src="{% static 'game/resources/icon_marble.png' %}" alt="" class="h-4 w-4 object-contain">
-            <span class="text-xs font-medium text-muted peer-checked:text-[var(--ik-sea)] peer-checked:font-semibold">Mármore</span>
+            <span class="text-xs font-medium text-muted peer-checked:text-[var(--ik-sea)] peer-checked:font-semibold">Marble</span>
           </label>
           <label class="flex items-center gap-2 rounded-lg border border-[var(--ik-line)] px-3 py-2 cursor-pointer transition-all hover:border-[var(--ik-sea)]/60 has-[:checked]:border-[var(--ik-sea)] has-[:checked]:bg-[var(--ik-sea)]/10">
             <input type="checkbox" name="{{ form.crystal.html_name }}" {% if form.crystal.value %}checked{% endif %} class="sr-only peer">
             <img src="{% static 'game/resources/icon_glass.png' %}" alt="" class="h-4 w-4 object-contain">
-            <span class="text-xs font-medium text-muted peer-checked:text-[var(--ik-sea)] peer-checked:font-semibold">Cristal</span>
+            <span class="text-xs font-medium text-muted peer-checked:text-[var(--ik-sea)] peer-checked:font-semibold">Crystal</span>
           </label>
           <label class="flex items-center gap-2 rounded-lg border border-[var(--ik-line)] px-3 py-2 cursor-pointer transition-all hover:border-[var(--ik-sea)]/60 has-[:checked]:border-[var(--ik-sea)] has-[:checked]:bg-[var(--ik-sea)]/10">
             <input type="checkbox" name="{{ form.sulfur.html_name }}" {% if form.sulfur.value %}checked{% endif %} class="sr-only peer">
             <img src="{% static 'game/resources/icon_sulfur.png' %}" alt="" class="h-4 w-4 object-contain">
-            <span class="text-xs font-medium text-muted peer-checked:text-[var(--ik-sea)] peer-checked:font-semibold">Enxofre</span>
+            <span class="text-xs font-medium text-muted peer-checked:text-[var(--ik-sea)] peer-checked:font-semibold">Sulfur</span>
           </label>
         </div>
         {% for error in form.wood.errors %}
@@ -95,14 +95,14 @@
               <div class="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
                 <div class="max-w-2xl">
                   <div class="text-[11px] font-semibold uppercase tracking-[0.18em]" style="color: var(--ik-sea);">
-                    {% if action_code == 3 or action_code == 1003 %}Cidades participantes{% else %}Cidades da doação{% endif %}
+                    {% if action_code == 3 or action_code == 1003 %}Participating cities{% else %}Donation cities{% endif %}
                   </div>
-                  <div class="mt-1 text-sm font-semibold text-ink">Selecione uma ou mais cidades participantes</div>
+                  <div class="mt-1 text-sm font-semibold text-ink">Select one or more participating cities</div>
                   <p class="mt-1 text-xs leading-relaxed text-muted">
                     {% if action_code == 3 or action_code == 1003 %}
-                    Escolha as cidades que entram no planejamento logístico de recursos.
+                    Choose the cities included in the resource logistics plan.
                     {% else %}
-                    Mesmo visual do transporte, mas com seleção múltipla para montar a lista de cidades que vão doar.
+                    The same layout as transport, with multi-select to build the list of donating cities.
                     {% endif %}
                   </p>
                 </div>
@@ -111,13 +111,13 @@
                           class="rounded-full border px-3 py-1.5 text-[11px] font-medium transition-colors hover:text-ink"
                           style="border-color: rgba(79,134,185,0.24); color: var(--ik-sea); background: rgba(79,134,185,0.08);"
                           @click="selectAll()">
-                    Selecionar todas
+                    Select all
                   </button>
                   <button type="button"
                           class="rounded-full border px-3 py-1.5 text-[11px] font-medium transition-colors hover:text-ink"
                           style="border-color: rgba(219,201,167,0.88); color: var(--ik-muted, #7a6a52); background: rgba(255,255,255,0.66);"
                           @click="clearAll()">
-                    Limpar
+                    Clear
                   </button>
                 </div>
               </div>
@@ -159,7 +159,7 @@
                       <div class="min-w-0 flex-1">
                         <div class="flex items-start justify-between gap-2">
                           <div class="min-w-0">
-                            <div class="truncate text-sm font-semibold text-ink">{{ city.name|default:"Cidade" }}</div>
+                            <div class="truncate text-sm font-semibold text-ink">{{ city.name|default:"City" }}</div>
                             <div class="mt-1 text-[11px] text-muted">
                               {{ city.tradegood_name }}
                               {% if city.x and city.y %}<span> • <span class="ik-pv">[{{ city.x }}:{{ city.y }}]</span></span>{% endif %}
@@ -214,11 +214,11 @@
           <div class="flex gap-3 mt-1.5 px-1">
             <button type="button" class="text-[10px] link-sea"
                     onclick="this.closest('.sm\\:col-span-2').querySelectorAll('input[type=checkbox]').forEach(c=>c.checked=true)">
-              Selecionar todas
+              Select all
             </button>
             <button type="button" class="text-[10px] text-muted hover:text-ink"
                     onclick="this.closest('.sm\\:col-span-2').querySelectorAll('input[type=checkbox]').forEach(c=>c.checked=false)">
-              Limpar
+              Clear
             </button>
           </div>
           {% endif %}
@@ -269,15 +269,15 @@
                      {% if field.value == choice.0|stringformat:"s" %}checked{% endif %}
                      class="sr-only peer">
               {% if choice.0|stringformat:"s" == "wood" %}
-              <img src="{% static 'game/resources/icon_wood.png' %}" alt="Madeira" class="h-4 w-4">
+              <img src="{% static 'game/resources/icon_wood.png' %}" alt="Wood" class="h-4 w-4">
               {% elif choice.0|stringformat:"s" == "wine" %}
-              <img src="{% static 'game/resources/icon_wine.png' %}" alt="Vinho" class="h-4 w-4">
+              <img src="{% static 'game/resources/icon_wine.png' %}" alt="Wine" class="h-4 w-4">
               {% elif choice.0|stringformat:"s" == "marble" %}
-              <img src="{% static 'game/resources/icon_marble.png' %}" alt="Mármore" class="h-4 w-4">
+              <img src="{% static 'game/resources/icon_marble.png' %}" alt="Marble" class="h-4 w-4">
               {% elif choice.0|stringformat:"s" == "crystal" %}
-              <img src="{% static 'game/resources/icon_glass.png' %}" alt="Cristal" class="h-4 w-4">
+              <img src="{% static 'game/resources/icon_glass.png' %}" alt="Crystal" class="h-4 w-4">
               {% elif choice.0|stringformat:"s" == "sulfur" %}
-              <img src="{% static 'game/resources/icon_sulfur.png' %}" alt="Enxofre" class="h-4 w-4">
+              <img src="{% static 'game/resources/icon_sulfur.png' %}" alt="Sulfur" class="h-4 w-4">
               {% endif %}
               <span class="text-xs font-medium peer-checked:text-[var(--ik-sea)]">{{ choice.1 }}</span>
             </label>
@@ -369,15 +369,15 @@
                  style="border-color: var(--ik-line);">
             {{ field }}
             {% if field.name == "wood" %}
-            <img src="{% static 'game/resources/icon_wood.png' %}" alt="Madeira" class="h-5 w-5">
+              <img src="{% static 'game/resources/icon_wood.png' %}" alt="Wood" class="h-5 w-5">
             {% elif field.name == "wine" %}
-            <img src="{% static 'game/resources/icon_wine.png' %}" alt="Vinho" class="h-5 w-5">
+              <img src="{% static 'game/resources/icon_wine.png' %}" alt="Wine" class="h-5 w-5">
             {% elif field.name == "marble" %}
-            <img src="{% static 'game/resources/icon_marble.png' %}" alt="Mármore" class="h-5 w-5">
+              <img src="{% static 'game/resources/icon_marble.png' %}" alt="Marble" class="h-5 w-5">
             {% elif field.name == "crystal" %}
-            <img src="{% static 'game/resources/icon_glass.png' %}" alt="Cristal" class="h-5 w-5">
+              <img src="{% static 'game/resources/icon_glass.png' %}" alt="Crystal" class="h-5 w-5">
             {% elif field.name == "sulfur" %}
-            <img src="{% static 'game/resources/icon_sulfur.png' %}" alt="Enxofre" class="h-5 w-5">
+              <img src="{% static 'game/resources/icon_sulfur.png' %}" alt="Sulfur" class="h-5 w-5">
             {% endif %}
             <span class="text-xs font-medium text-ink">{{ field.label }}</span>
           </label>
@@ -402,15 +402,15 @@
           <div class="flex items-center gap-3 rounded-lg border px-3 py-2"
                style="border-color: var(--ik-line); background: var(--ik-sand-light);">
             {% if field.name == "wood" %}
-            <img src="{% static 'game/resources/icon_wood.png' %}" alt="Madeira" class="h-5 w-5">
+            <img src="{% static 'game/resources/icon_wood.png' %}" alt="Wood" class="h-5 w-5">
             {% elif field.name == "wine" %}
-            <img src="{% static 'game/resources/icon_wine.png' %}" alt="Vinho" class="h-5 w-5">
+            <img src="{% static 'game/resources/icon_wine.png' %}" alt="Wine" class="h-5 w-5">
             {% elif field.name == "marble" %}
-            <img src="{% static 'game/resources/icon_marble.png' %}" alt="Mármore" class="h-5 w-5">
+            <img src="{% static 'game/resources/icon_marble.png' %}" alt="Marble" class="h-5 w-5">
             {% elif field.name == "crystal" %}
-            <img src="{% static 'game/resources/icon_glass.png' %}" alt="Cristal" class="h-5 w-5">
+            <img src="{% static 'game/resources/icon_glass.png' %}" alt="Crystal" class="h-5 w-5">
             {% elif field.name == "sulfur" %}
-            <img src="{% static 'game/resources/icon_sulfur.png' %}" alt="Enxofre" class="h-5 w-5">
+            <img src="{% static 'game/resources/icon_sulfur.png' %}" alt="Sulfur" class="h-5 w-5">
             {% endif %}
             <div class="min-w-0 flex-1">
               <div class="text-[11px] font-medium text-ink">{{ field.label }}</div>
@@ -473,8 +473,8 @@
     {% if not action_meta.inputs and action_code != 1303 %}
     <div class="text-center py-6 rounded-lg" style="background: var(--ik-sand-light);">
       <i class="bi bi-check-circle text-[var(--ik-good)] text-xl"></i>
-      <p class="text-xs text-muted mt-1.5">Nenhuma configuração necessária.</p>
-      <p class="text-[10px] text-muted mt-0.5">O job será executado com as configurações padrão.</p>
+      <p class="text-xs text-muted mt-1.5">No configuration required.</p>
+      <p class="text-[10px] text-muted mt-0.5">The job will run with the default settings.</p>
     </div>
     {% endif %}
 
@@ -487,15 +487,15 @@
               hx-target="#job-modal-body"
               hx-swap="innerHTML"
               hx-push-url="false">
-        <i class="bi bi-arrow-left text-[10px]"></i> Voltar
+        <i class="bi bi-arrow-left text-[10px]"></i> Back
       </button>
       {% if action_code == 1303 %}
       <button type="submit" class="btn btn-sm" style="color: #fff; background: var(--ik-bad); border-color: var(--ik-bad);">
-        <i class="bi bi-trash3"></i> Demolir
+        <i class="bi bi-trash3"></i> Demolish
       </button>
       {% else %}
       <button type="submit" class="btn btn-primary btn-sm" {% if action_code == 703 and not form.consultations %}disabled{% endif %}>
-        <i class="bi bi-plus-circle"></i> {% if action_code == 703 and edit_job_id %}Salvar alterações{% elif action_code == 31 %}Enviar Mensagem{% elif action_code == 2 %}Criar Transporte{% elif action_code == 3 or action_code == 1003 %}Criar Distribuição{% elif action_code == 601 %}Iniciar Monitor{% elif action_code == 820 %}Fundar Colônia{% elif action_code == 1005 %}Criar Treino Militar{% elif action_code == 1202 %}Criar Movimentação{% else %}Criar Job{% endif %}
+        <i class="bi bi-plus-circle"></i> {% if action_code == 703 and edit_job_id %}Save changes{% elif action_code == 31 %}Send message{% elif action_code == 2 %}Create transport{% elif action_code == 3 or action_code == 1003 %}Create distribution{% elif action_code == 601 %}Start monitor{% elif action_code == 820 %}Found colony{% elif action_code == 1005 %}Create military training{% elif action_code == 1202 %}Create movement{% else %}Create job{% endif %}
       </button>
       {% endif %}
     </div>

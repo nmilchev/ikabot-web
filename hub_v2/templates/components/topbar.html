@@ -4,12 +4,12 @@
   <div class="flex items-center gap-3">
     <!-- Mobile sidebar toggle -->
     <button id="sidebar-toggle" type="button" class="text-muted hover:text-ink"
-            onclick="toggleSidebar()" aria-label="Abrir menu de navegação" aria-controls="main-sidebar" aria-expanded="false">
+            onclick="toggleSidebar()" aria-label="{{ UI.common.open_menu }}" aria-controls="main-sidebar" aria-expanded="false">
       <i class="bi bi-list text-xl" aria-hidden="true"></i>
     </button>
     {% block breadcrumb %}
     <nav class="text-sm text-muted">
-      <a href="/" class="hover:text-ink">Dashboard</a>
+      <a href="/" class="hover:text-ink">{{ UI.common.dashboard }}</a>
       {% block breadcrumb_items %}{% endblock %}
     </nav>
     {% endblock %}
@@ -17,7 +17,7 @@
   <div class="topbar-actions flex items-center gap-3 text-sm text-muted">
     {# ── Global "New Job" button ── #}
     <button type="button"
-            aria-label="Novo Job"
+            aria-label="{{ UI.common.new_job }}"
             class="btn btn-primary btn-sm"
             data-tour="novo-job"
             hx-get="{% url 'jobs:job-create' %}"
@@ -27,11 +27,11 @@
             hx-boost="false"
             onclick="event.stopPropagation(); this.dispatchEvent(new CustomEvent('open-modal-jobcreate', {bubbles: true}));">
       <i class="bi bi-plus-lg"></i>
-      <span class="hidden sm:inline">Novo Job</span>
+      <span class="hidden sm:inline">{{ UI.common.new_job }}</span>
     </button>
     {# N-204: the eye — blur the personal data on every page (prints, lives), remembered for this user #}
     <button type="button" class="ik-bell-btn" x-data="{ hidden: document.body.classList.contains('ik-private') }"
-            :title="hidden ? 'Mostrar meus dados' : 'Ocultar meus dados (desfoque)'" :aria-label="hidden ? 'Mostrar meus dados' : 'Ocultar meus dados'"
+            :title="hidden ? '{{ UI.common.show_my_data }}' : '{{ UI.common.hide_my_data }}'" :aria-label="hidden ? '{{ UI.common.show_my_data }}' : '{{ UI.common.hide_my_data }}'"
             :aria-pressed="hidden.toString()"
             @click="hidden = !hidden; document.body.classList.toggle('ik-private', hidden);
                     fetch('{% url 'account-privacy' %}', {method: 'POST', credentials: 'same-origin',
@@ -45,14 +45,14 @@
        so the page kept for "back" has it closed.{% endcomment %}
     <div class="ik-bell" x-data="{ open: false }" @click.outside="open = false" @keydown.escape.window="open = false"
          @htmx:before-history-save.window="open = false">
-      <button type="button" class="ik-bell-btn" :class="open && 'on'" title="Avisos" aria-label="Avisos"
+      <button type="button" class="ik-bell-btn" :class="open && 'on'" title="{{ UI.common.notifications }}" aria-label="{{ UI.common.notifications }}"
               @click="open = !open; if (open) htmx.trigger($el, 'ik-bell-open')"
               hx-get="{% url 'notifications:bell' %}" hx-target="#ik-bell-list" hx-swap="innerHTML" hx-push-url="false" hx-trigger="mouseenter once, focus once, ik-bell-open" hx-boost="false">
         <i class="bi" :class="open ? 'bi-bell-fill' : 'bi-bell'"></i>
         <span id="ik-bell-count" hx-get="{% url 'notifications:count' %}" hx-trigger="load, every 60s" hx-target="this" hx-swap="innerHTML" hx-push-url="false"></span>
       </button>
       <div class="ik-bell-panel" x-show="open" x-cloak>
-        <div id="ik-bell-list" class="ik-bell-inner"><div class="ik-bell-empty">Carregando…</div></div>
+        <div id="ik-bell-list" class="ik-bell-inner"><div class="ik-bell-empty">{{ UI.common.loading }}</div></div>
       </div>
     </div>
     <span class="topbar-local-clock hidden sm:inline text-muted text-xs" title="Hora do hub">
@@ -61,5 +61,11 @@
     <span class="topbar-game-clock text-muted text-xs" title="Hora do hub e do jogo">
       <i class="bi bi-globe2"></i> <span data-game-clock>--:--:--</span> <span data-game-tz class="opacity-60"></span>
     </span>
+    <form method="post" action="{% url 'set_language' %}" class="hidden sm:block">
+      {% csrf_token %}
+      <input type="hidden" name="language" value="{{ UI_ALTERNATE_CODE }}">
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button type="submit" class="text-xs text-muted hover:text-ink" title="{{ UI.common.language }}">{{ UI.common.switch_language }}</button>
+    </form>
   </div>
 </header>

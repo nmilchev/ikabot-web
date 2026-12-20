@@ -40,7 +40,7 @@
       Cancelar
     </button>
     <form method="post" action="{% url 'espionage:bulk-delete' %}"
-          @submit.prevent="if(confirm('Excluir ' + selected.length + ' relatório(s)?')) $el.submit()">
+          @submit.prevent="if(confirm('Delete ' + selected.length + ' report(s)?')) $el.submit()">
       {% csrf_token %}
       <template x-for="id in selected" :key="id">
         <input type="hidden" name="ids" :value="id">
@@ -65,7 +65,7 @@
           </th>
           <th>Subconta</th>
           <th>Alvo</th>
-          <th>Missão</th>
+          <th>Mission</th>
           <th>Resultado</th>
           <th class="text-center">Ag / Perd</th>
           <th>Data</th>
@@ -108,21 +108,21 @@
                  href="{% url 'worldintel:player-detail' %}?dump={{ report.intel_dump }}&{% if report.target_owner_key %}owner_id={{ report.target_owner_key|urlencode }}{% else %}owner_name={{ report.target_owner|urlencode }}{% endif %}">{{ report.target_owner }}</a>
               {% else %}<span class="text-muted">—</span>{% endif %}
               {% if report.target_ally_tag %}
-              <a class="text-xs font-semibold link-sea" title="Jogadores desta aliança em Inteligência"
+              <a class="text-xs font-semibold link-sea" title="Players from this alliance in Intelligence"
                  href="{% url 'worldintel:players' %}?dump={{ report.intel_dump }}&q={{ report.target_ally_tag|urlencode }}">[{{ report.target_ally_tag }}]</a>
               {% endif %}
-              {% if report.target_score is not None %}<span class="font-mono text-[11px] text-muted" title="Pontuação total no último dump">{{ report.target_score|dots }}</span>{% endif %}
+          {% if report.target_score is not None %}<span class="font-mono text-[11px] text-muted" title="Total score in the last dump">{{ report.target_score|dots }}</span>{% endif %}
             </div>
             <div class="text-xs text-muted">
               {% if report.target_city_id and report.city_in_dump %}
               <a class="hover:text-sea hover:underline" href="{% url 'worldintel:city-detail' %}?dump={{ report.intel_dump }}&city_id={{ report.target_city_id|urlencode }}">{{ report.target_city_name|default:report.target_city_id }}</a>
               {% else %}{{ report.target_city_name|default:"" }}{% endif %}
-              {% if report.target_x is not None %}<a class="font-mono hover:text-sea hover:underline" title="Jogadores desta ilha em Inteligência"
+          {% if report.target_x is not None %}<a class="font-mono hover:text-sea hover:underline" title="Players from this island in Intelligence"
                  href="{% url 'worldintel:players' %}?dump={{ report.intel_dump }}&q={{ report.target_x }}:{{ report.target_y }}"><span class="ik-pv">[{{ report.target_x }}:{{ report.target_y }}]</span></a>{% endif %}
             </div>
           </td>
 
-          <!-- Missão: icon + name + brief data -->
+          <!-- Mission: icon + name + brief data -->
           <td>
             <div class="flex items-center gap-1.5">
               {% if report.mission_id == 1 %}<i class="bi bi-person-walking text-sea"></i>
@@ -221,7 +221,7 @@
           <!-- Delete -->
           <td @click.stop class="px-2">
             <button class="text-muted hover:text-[var(--ik-bad)] transition-colors p-1 rounded"
-                    title="Excluir relatório"
+                    title="Delete report"
                     hx-post="{% url 'espionage:delete' report.pk %}"
                     hx-target="body"
                     hx-swap="none"

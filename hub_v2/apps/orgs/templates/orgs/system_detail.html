@@ -1,7 +1,7 @@
 {% extends base_template|default:"base.html" %}
-{% block title %}{{ row.organization.name }} · Organizações{% endblock %}
+{% block title %}{{ row.organization.name }} · Organizations{% endblock %}
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <a href="{% url 'system-organizations' %}" class="hover:text-ink transition-colors">Organizações</a>
+  <span class="mx-1">/</span> <a href="{% url 'system-organizations' %}" class="hover:text-ink transition-colors">Organizations</a>
   <span class="mx-1">/</span> <span class="text-ink">{{ row.organization.name }}</span>
 {% endblock %}
 {% block content %}
@@ -28,29 +28,29 @@
 <div class="mb-4 flex items-center gap-3 flex-wrap">
   <h1 class="text-xl font-bold text-ink">{{ org.name }}</h1>
   {% include "orgs/_system_state.html" with state=row.state active=org.active %}
-  {% if row.is_platform %}<span class="text-sm text-muted">organização da plataforma</span>
-  {% elif row.state.ends_at %}<span class="text-sm text-muted">até {{ row.state.ends_at|date:"d/m/Y" }}</span>{% endif %}
+  {% if row.is_platform %}<span class="text-sm text-muted">organization da plataforma</span>
+  {% elif row.state.ends_at %}<span class="text-sm text-muted">until {{ row.state.ends_at|date:"d/m/Y" }}</span>{% endif %}
 </div>
 {% for message in messages %}
 <div class="card mb-3 px-4 py-2 text-sm" style="border-left: 4px solid {% if message.tags == 'error' %}#b04a3a{% else %}#5f8c4e{% endif %};">{{ message }}</div>
 {% endfor %}
 
 <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-5">
-  <div class="card sx-stat"><small>Subcontas</small><b>{{ row.subaccounts }}{% if row.state.limit %}<span>/{{ row.state.limit }}</span>{% endif %}</b></div>
-  <div class="card sx-stat"><small>Agentes online</small><b>{{ row.nodes_online }}<span>/{{ row.nodes }}</span></b></div>
+  <div class="card sx-stat"><small>Subaccounts</small><b>{{ row.subaccounts }}{% if row.state.limit %}<span>/{{ row.state.limit }}</span>{% endif %}</b></div>
+  <div class="card sx-stat"><small>Agents online</small><b>{{ row.nodes_online }}<span>/{{ row.nodes }}</span></b></div>
   <div class="card sx-stat"><small>Contas</small><b>{{ row.accounts|length }}</b></div>
   {% if row.is_platform %}
-  <div class="card sx-stat"><small>Membros</small><b>{{ row.members|length }}</b></div>
+  <div class="card sx-stat"><small>Members</small><b>{{ row.members|length }}</b></div>
   {% else %}
-  <div class="card sx-stat"><small>Proxies · agente</small><b>{{ row.proxies_on }}<span> · </span>{{ row.agents_on }}</b></div>
+  <div class="card sx-stat"><small>Proxies · agent</small><b>{{ row.proxies_on }}<span> · </span>{{ row.agents_on }}</b></div>
   {% endif %}
 </div>
 
 {% if not row.is_platform %}
 <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3 mb-5">
   <form method="post" class="card sx-tile" hx-boost="false">{% csrf_token %}<input type="hidden" name="action" value="extend">
-    <h3><i class="bi bi-hourglass-split"></i> Teste grátis</h3>
-    <div class="big">{% if row.billing.trial_ends_at %}até {{ row.billing.trial_ends_at|date:"d/m/Y" }}{% else %}—{% endif %}</div>
+    <h3><i class="bi bi-hourglass-split"></i> Free trial</h3>
+    <div class="big">{% if row.billing.trial_ends_at %}until {{ row.billing.trial_ends_at|date:"d/m/Y" }}{% else %}—{% endif %}</div>
     <div class="sx-row">
       <button class="sx-pill" name="days" value="7">+7 dias</button>
       <button class="sx-pill" name="days" value="14">+14</button>
@@ -60,7 +60,7 @@
 
   <form method="post" class="card sx-tile" hx-boost="false">{% csrf_token %}
     <h3><i class="bi bi-gift"></i> Cortesia</h3>
-    <div class="big">{% if row.billing.addons_free_until %}até {{ row.billing.addons_free_until|date:"d/m/Y" }}{% else %}não{% endif %}</div>
+    <div class="big">{% if row.billing.addons_free_until %}until {{ row.billing.addons_free_until|date:"d/m/Y" }}{% else %}não{% endif %}</div>
     <div class="sx-row">
       <input type="date" name="until" class="form-input" style="max-width:10rem;padding:.25rem .5rem;" required
              min="{{ today|date:'Y-m-d' }}" value="{{ row.billing.addons_free_until|date:'Y-m-d' }}">
@@ -79,11 +79,11 @@
   </form>
 
   <form method="post" class="card sx-tile" hx-boost="false">{% csrf_token %}
-    <h3><i class="bi bi-power"></i> Situação</h3>
-    <div class="big">{% if org.active %}ativa{% else %}pausada{% endif %}</div>
+    <h3><i class="bi bi-power"></i> Status</h3>
+    <div class="big">{% if org.active %}active{% else %}paused{% endif %}</div>
     <div class="sx-row">
       {% if org.active %}<button class="sx-pill" name="action" value="pause">Pausar</button>
-      {% else %}<button class="sx-pill on" name="action" value="resume">Reativar</button>{% endif %}
+      {% else %}<button class="sx-pill on" name="action" value="resume">Reactiver</button>{% endif %}
     </div>
   </form>
 </div>
@@ -94,61 +94,61 @@
   <div>
     {% for a in row.accounts %}
     <div class="sx-acc">
-      <span class="sx-dot" style="background:{% if a.node_online %}#5f8c4e{% else %}#b04a3a{% endif %};" title="{% if a.node_online %}agente online{% else %}agente offline{% endif %}"></span>
+      <span class="sx-dot" style="background:{% if a.node_online %}#5f8c4e{% else %}#b04a3a{% endif %};" title="{% if a.node_online %}agent online{% else %}agent offline{% endif %}"></span>
       <div class="flex-1 min-w-0">
         <b class="text-ink">{{ a.account.label }}</b>{% if not a.account.active %} <span class="text-xs text-muted">desligada</span>{% endif %}
-        <div class="text-xs text-muted">{{ a.worlds }} mundo{{ a.worlds|pluralize }} · {{ a.account.node.name|default:"sem nó" }}</div>
+        <div class="text-xs text-muted">{{ a.worlds }} mundo{{ a.worlds|pluralize }} · {{ a.account.node.name|default:"sem node" }}</div>
       </div>
       {% if row.is_platform %}
         {% if a.account.platform_agent %}
           <span class="sx-pill">
-            {% if a.node_online %}Agente conectado
+            {% if a.node_online %}Agent conectado
             {% elif a.provision.status == "failed" %}Falha na implantação
             {% elif a.provision.status == "queued" %}Implantação na fila
-            {% elif a.provision.status == "running" %}Criando agente
-            {% else %}Aguardando conexão do agente{% endif %}
+            {% elif a.provision.status == "running" %}Criando agent
+            {% else %}Waiting conexão do agent{% endif %}
           </span>
         {% elif a.account.active %}
           <form method="post" hx-boost="false">
             {% csrf_token %}
             <input type="hidden" name="account" value="{{ a.account.pk }}">
-            <button class="sx-pill" name="action" value="internal_agent_on"><i class="bi bi-cpu"></i> Implantar agente</button>
+            <button class="sx-pill" name="action" value="internal_agent_on"><i class="bi bi-cpu"></i> Implantar agent</button>
           </form>
         {% endif %}
       {% else %}
       <form method="post" class="sx-row" hx-boost="false">{% csrf_token %}<input type="hidden" name="account" value="{{ a.account.pk }}">
         <button class="sx-pill{% if a.account.platform_proxies %} on{% endif %}" name="action" value="{% if a.account.platform_proxies %}proxies_off{% else %}proxies_on{% endif %}"
                 title="{% if a.account.platform_proxies %}Clique para desligar{% else %}Clique para ligar{% endif %}">
-          <i class="bi bi-shield-lock"></i> Proxies{% if a.account.platform_proxies_ends_at %} · até {{ a.account.platform_proxies_ends_at|date:"d/m" }}{% endif %}
+          <i class="bi bi-shield-lock"></i> Proxies{% if a.account.platform_proxies_ends_at %} · until {{ a.account.platform_proxies_ends_at|date:"d/m" }}{% endif %}
         </button>
         <button class="sx-pill{% if a.account.platform_agent %} on{% endif %}" name="action" value="{% if a.account.platform_agent %}agent_off{% else %}agent_on{% endif %}"
                 title="{% if a.account.platform_agent %}Clique para desligar{% elif not a.account.platform_proxies %}Ligue os proxies antes{% else %}Clique para ligar{% endif %}">
-          <i class="bi bi-cpu"></i> Agente{% if a.account.platform_agent_ends_at %} · até {{ a.account.platform_agent_ends_at|date:"d/m" }}{% endif %}
+          <i class="bi bi-cpu"></i> Agent{% if a.account.platform_agent_ends_at %} · until {{ a.account.platform_agent_ends_at|date:"d/m" }}{% endif %}
         </button>
       </form>
       {% endif %}
     </div>
-    {% empty %}<div class="sx-acc text-muted text-sm">Nenhuma conta</div>{% endfor %}
+    {% empty %}<div class="sx-acc text-muted text-sm">No account</div>{% endfor %}
   </div>
 </section>
 
 <section class="card mb-5">
-  <div class="card-header"><h2 class="font-semibold"><i class="bi bi-people"></i> Membros</h2></div>
+  <div class="card-header"><h2 class="font-semibold"><i class="bi bi-people"></i> Members</h2></div>
   <div>
     {% for m in row.members %}
     <div class="sx-acc">
       <i class="bi bi-person-circle text-muted"></i>
       <div class="flex-1 min-w-0"><b class="text-ink">{{ m.user.username }}</b>{% if not m.user.is_active %} <span class="text-xs text-muted">desligado</span>{% endif %}
-        <div class="text-xs text-muted">{{ m.role }} · último acesso {{ m.last_login|date:"d/m H:i"|default:"nunca" }}</div></div>
+        <div class="text-xs text-muted">{{ m.role }} · last acesso {{ m.last_login|date:"d/m H:i"|default:"nunca" }}</div></div>
       <span class="sx-pill{% if m.tour_done %} on{% endif %}" style="cursor:default;"><i class="bi bi-signpost-2"></i> {% if m.tour_done %}tutorial concluído{% else %}tutorial pendente{% endif %}</span>
     </div>
-    {% empty %}<div class="sx-acc text-muted text-sm">Nenhum membro</div>{% endfor %}
+    {% empty %}<div class="sx-acc text-muted text-sm">None membro</div>{% endfor %}
   </div>
 </section>
 
 {% if not row.is_platform %}
 <details class="card" style="border-color: rgba(176,74,58,.35);">
-  <summary class="px-5 py-3 text-sm font-semibold" style="color:#9a3b2e;cursor:pointer;"><i class="bi bi-trash"></i> Apagar organização</summary>
+  <summary class="px-5 py-3 text-sm font-semibold" style="color:#9a3b2e;cursor:pointer;"><i class="bi bi-trash"></i> Apagar organization</summary>
   <form method="post" class="px-5 pb-4 sx-row" hx-boost="false">{% csrf_token %}<input type="hidden" name="action" value="delete">
     <input name="confirm_name" class="form-input" style="max-width:16rem;padding:.3rem .6rem;" autocomplete="off" placeholder="digite {{ org.name }}">
     <button class="btn btn-danger btn-sm">Apagar</button>

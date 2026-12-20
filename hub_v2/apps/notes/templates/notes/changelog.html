@@ -150,7 +150,7 @@
                   {# N-261: a queued update can be given up; the node goes back to taking jobs #}
                   <form method="post" action="{% url 'notes:agent-update' node.pk %}" class="inline" hx-boost="false">
                     {% csrf_token %}<input type="hidden" name="cancel" value="1">
-                    <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-x-circle"></i> Cancelar</button>
+                    <button type="submit" class="btn btn-secondary btn-sm"><i class="bi bi-x-circle"></i> Cancel</button>
                   </form>
                 {% elif not node.central_update %}
                   <span class="text-xs text-muted">Atualização pelo cliente</span>

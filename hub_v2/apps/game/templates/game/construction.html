@@ -1,10 +1,10 @@
 {% extends base_template|default:"base.html" %}
 {% load static hub_tags humanize %}
 
-{% block title %}Construções{% endblock %}
+{% block title %}{{ UI.construction.title }}{% endblock %}
 
 {% block breadcrumb_items %}
-  <span class="mx-1">/</span> <span class="text-ink">Construções</span>
+  <span class="mx-1">/</span> <span class="text-ink">{{ UI.construction.title }}</span>
 {% endblock %}
 
 {% block content %}
@@ -114,13 +114,13 @@
   {# ===== Cabeçalho ===== #}
   <div class="mb-6 flex flex-wrap items-end justify-between gap-3">
     <div>
-      <h1 class="text-2xl font-bold text-ink">Construções</h1>
-      <p class="mt-1 text-sm text-muted">Obras, cidades paradas e planos de todas as contas</p>
+      <h1 class="text-2xl font-bold text-ink">{{ UI.construction.title }}</h1>
+      <p class="mt-1 text-sm text-muted">{{ UI.construction.title }} — {{ UI.dashboard.accounts }}</p>
     </div>
     <a href="{% url 'jobs:job-create' %}?action=1002"
        class="inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-semibold text-white shadow-sm transition hover:opacity-90"
        style="background: var(--ik-sea);">
-      <i class="bi bi-building-gear"></i> Novo plano
+      <i class="bi bi-building-gear"></i> {{ UI.construction.new_plan }}
     </a>
   </div>
 
@@ -128,60 +128,60 @@
   <section class="cb-section" id="cb-summary">
     <div class="cb-tiles">
       <div class="cb-tile" style="border-left-color: #4f86b9;">
-        <span style="color: #3d74a6;">Em obra agora</span>
-        <b>{{ kpi_cities.working }} <small>de {{ kpi_cities.total }} cidades</small></b>
-        <em>{% if kpi_next_eta %}próxima conclusão em <strong class="font-mono" x-text="countdown({{ kpi_next_eta }})"></strong>{% else %}nenhuma obra em andamento{% endif %}</em>
+        <span style="color: #3d74a6;">{{ UI.construction.title }}</span>
+        <b>{{ kpi_cities.working }} <small>{{ UI.construction.of }} {{ kpi_cities.total }} {{ UI.construction.cities|lower }}</small></b>
+        <em>{% if kpi_next_eta %}{{ UI.construction.next_completion }} <strong class="font-mono" x-text="countdown({{ kpi_next_eta }})"></strong>{% else %}{{ UI.construction.none_in_progress }}{% endif %}</em>
       </div>
       <div class="cb-tile" style="border-left-color: #c9662e;">
-        <span style="color: #b3521f;">Paradas por recurso</span>
-        <b>{{ kpi_cities.waiting }} <small>cidade{{ kpi_cities.waiting|pluralize }}</small></b>
-        <em>{% if kpi_missing %}para começar faltam {% for item in kpi_missing %}<span class="cb-res miss" title="{{ item.label }}" style="display: inline-flex;"><img src="{{ item.icon }}" alt="{{ item.label }}">{{ item.text }}</span> {% endfor %}{% else %}nenhuma parada por recurso{% endif %}</em>
+        <span style="color: #b3521f;">{{ UI.construction.missing_to_start|capfirst }}</span>
+        <b>{{ kpi_cities.waiting }} <small>{{ UI.construction.cities|lower }}</small></b>
+        <em>{% if kpi_missing %}{{ UI.construction.missing_to_start }} {% for item in kpi_missing %}<span class="cb-res miss" title="{{ item.label }}" style="display: inline-flex;"><img src="{{ item.icon }}" alt="{{ item.label }}">{{ item.text }}</span> {% endfor %}{% else %}{{ UI.construction.none_in_progress }}{% endif %}</em>
       </div>
       <div class="cb-tile" style="border-left-color: #c9a23e;">
-        <span style="color: #8f7016;">Na fila do plano</span>
-        <b>{{ kpi_cities.queued }} <small>cidade{{ kpi_cities.queued|pluralize }}</small></b>
-        <em>têm recurso, começam no próximo ciclo</em>
+        <span style="color: #8f7016;">{{ UI.construction.next_cycle|capfirst }}</span>
+        <b>{{ kpi_cities.queued }} <small>{{ UI.construction.cities|lower }}</small></b>
+        <em>{{ UI.construction.ready_next_cycle }}</em>
       </div>
       <div class="cb-tile" style="border-left-color: #a9a294;{% if kpi_cities.idle %} background: rgba(120, 113, 100, .08);{% endif %}">
-        <span style="color: #6f6a5f;">Ociosas</span>
-        <b>{{ kpi_cities.idle }} <small>cidade{{ kpi_cities.idle|pluralize }}</small></b>
-        <em>{% if kpi_cities.idle %}sem obra e sem plano{% else %}toda cidade tem obra ou plano{% endif %}</em>
+        <span style="color: #6f6a5f;">{{ UI.construction.no_work_or_plan }}</span>
+        <b>{{ kpi_cities.idle }} <small>{{ UI.construction.cities|lower }}</small></b>
+        <em>{% if kpi_cities.idle %}{{ UI.construction.no_work_or_plan }}{% else %}{{ UI.construction.no_stopped_cities }}{% endif %}</em>
       </div>
       <div class="cb-tile" style="border-left-color: #5f8c4e;">
-        <span style="color: var(--ik-good);">Planos ativos</span>
+        <span style="color: var(--ik-good);">{{ UI.construction.active_plans }}</span>
         <b>{{ kpi_active_plans }}</b>
-        <em>{% if kpi_plans_waiting %}{{ kpi_plans_waiting }} com cidade parada por recurso{% else %}nenhum com cidade parada{% endif %}</em>
+        <em>{% if kpi_plans_waiting %}{{ kpi_plans_waiting }} with a city waiting for resources{% else %}no city waiting{% endif %}</em>
       </div>
     </div>
     {% if kpi_cities.total %}
-    <div class="cb-split" title="Como estão as {{ kpi_cities.total }} cidades">
+    <div class="cb-split" title="Status of the {{ kpi_cities.total }} cities">
       <i class="cb-working" style="flex: {{ kpi_cities.working }};"></i>
       <i class="cb-waiting" style="flex: {{ kpi_cities.waiting }};"></i>
       <i class="cb-queued" style="flex: {{ kpi_cities.queued }};"></i>
       <i class="cb-idle" style="flex: {{ kpi_cities.idle }};"></i>
     </div>
     <div class="cb-legend">
-      <span><i class="cb-working"></i>{{ kpi_cities.working }} em obra</span>
-      <span><i class="cb-waiting"></i>{{ kpi_cities.waiting }} paradas por recurso</span>
-      <span><i class="cb-queued"></i>{{ kpi_cities.queued }} na fila do plano</span>
-      <span><i class="cb-idle"></i>{{ kpi_cities.idle }} ociosas</span>
+      <span><i class="cb-working"></i>{{ kpi_cities.working }} under construction</span>
+      <span><i class="cb-waiting"></i>{{ kpi_cities.waiting }} waiting for resources</span>
+      <span><i class="cb-queued"></i>{{ kpi_cities.queued }} queued in plan</span>
+      <span><i class="cb-idle"></i>{{ kpi_cities.idle }} idle</span>
     </div>
     {% endif %}
   </section>
 
   {# ===== Cidades: um cartão por cidade, por conta ===== #}
   <section class="cb-section" id="cb-now">
-    <h2 class="cb-h2"><i class="bi bi-buildings" style="color: var(--ik-sea);"></i> Cidades</h2>
+    <h2 class="cb-h2"><i class="bi bi-buildings" style="color: var(--ik-sea);"></i> {{ UI.construction.cities }}</h2>
     {% for acc in board_accounts %}
     <div class="cb-acc">
       <div class="cb-acc-head">
         <h3>{{ acc.name }} <small>· {{ acc.account }}</small></h3>
         <div class="cb-right">
-          {% if acc.counts.working %}<span class="cb-pill working">{{ acc.counts.working }} em obra</span>{% endif %}
-          {% if acc.counts.waiting %}<span class="cb-pill waiting">{{ acc.counts.waiting }} parada{{ acc.counts.waiting|pluralize }} por recurso</span>{% endif %}
-          {% if acc.counts.queued %}<span class="cb-pill queued">{{ acc.counts.queued }} na fila</span>{% endif %}
-          {% if acc.counts.idle %}<span class="cb-pill idle">{{ acc.counts.idle }} ociosa{{ acc.counts.idle|pluralize }}</span>{% endif %}
-          {% if acc.job_id %}<a class="cb-btn ghost" href="{% url 'jobs:job-detail' acc.job_id %}">Ver plano <i class="bi bi-arrow-right"></i></a>{% endif %}
+          {% if acc.counts.working %}<span class="cb-pill working">{{ acc.counts.working }} under construction</span>{% endif %}
+          {% if acc.counts.waiting %}<span class="cb-pill waiting">{{ acc.counts.waiting }} waiting for resources</span>{% endif %}
+          {% if acc.counts.queued %}<span class="cb-pill queued">{{ acc.counts.queued }} queued</span>{% endif %}
+          {% if acc.counts.idle %}<span class="cb-pill idle">{{ acc.counts.idle }} idle</span>{% endif %}
+          {% if acc.job_id %}<a class="cb-btn ghost" href="{% url 'jobs:job-detail' acc.job_id %}">{{ UI.construction.view_plan }} <i class="bi bi-arrow-right"></i></a>{% endif %}
         </div>
       </div>
       <div class="cb-grid">
@@ -199,7 +199,7 @@
               <div class="cb-lv"><span>Lv {{ city.work.from_level }}</span><i class="bi bi-arrow-right" style="font-size: .6rem;"></i><span class="to">Lv {{ city.work.to_level }}</span></div>
             </div>
           </div>
-          {% if city.work.end_at %}<div class="cb-cc-timer"><span>Conclui em</span><b x-text="countdown({{ city.work.end_at }})"></b></div>{% endif %}
+          {% if city.work.end_at %}<div class="cb-cc-timer"><span>{{ UI.construction.completed|capfirst }}</span><b x-text="countdown({{ city.work.end_at }})"></b></div>{% endif %}
           {% elif city.next %}
           <div class="cb-cc-main">
             <span class="cb-cc-icon"><img src="{{ city.next.icon }}" alt=""></span>
@@ -210,21 +210,21 @@
           </div>
           {% if city.missing %}
           <div class="cb-cc-miss">
-            <span>Falta para começar</span>
+            <span>{{ UI.construction.missing_to_start|capfirst }}</span>
             <div class="cb-row">{% for item in city.missing %}<span class="cb-res miss" title="{{ item.amount }} de {{ item.label }}"><img src="{{ item.icon }}" alt="{{ item.label }}">{{ item.text }}</span>{% endfor %}</div>
           </div>
           {% else %}
-          <div class="cb-cc-foot"><i class="bi bi-clock"></i> Começa no próximo ciclo do plano</div>
+          <div class="cb-cc-foot"><i class="bi bi-clock"></i> {{ UI.construction.start_next_cycle }}</div>
           {% endif %}
           {% elif city.queue %}
-          <div class="cb-cc-foot"><i class="bi bi-clock"></i> Na fila do plano</div>
+          <div class="cb-cc-foot"><i class="bi bi-clock"></i> {{ UI.construction.next_cycle|capfirst }}</div>
           {% else %}
-          <div class="cb-cc-foot">Sem obra e sem plano{% if city.free_slots %} · {{ city.free_slots }} espaço{{ city.free_slots|pluralize }} livre{{ city.free_slots|pluralize }}{% endif %}</div>
+          <div class="cb-cc-foot">{{ UI.construction.no_work_or_plan }}{% if city.free_slots %} · {{ city.free_slots }} {{ UI.construction.free_slots }}{% endif %}</div>
           {% endif %}
           {% if city.queue %}
           <div class="cb-cc-queue">
-            <span>No plano:</span>
-            {% for step in city.queue|slice:":2" %}<span class="cb-chip" title="{{ step.name }}{% if step.p_order %}: prioridade {{ step.p_order }}, só ele até o nível {{ step.p_level }}{% endif %}"{% if step.p_order %} style="border-color: var(--ik-sea);"{% endif %}>{% if step.p_order %}<i class="bi bi-star-fill" style="color: var(--ik-sea); font-size: .6rem;"></i>{% endif %}<img src="{{ step.icon }}" alt="">{{ step.name }} <code>{{ step.cur }}→{% if step.p_order %}{{ step.p_level }}{% else %}{{ step.target }}{% endif %}</code></span>{% endfor %}
+            <span>{{ UI.construction.view_plan }}:</span>
+            {% for step in city.queue|slice:":2" %}<span class="cb-chip" title="{{ step.name }}{% if step.p_order %}: priority {{ step.p_order }}, only this building through level {{ step.p_level }}{% endif %}"{% if step.p_order %} style="border-color: var(--ik-sea);"{% endif %}>{% if step.p_order %}<i class="bi bi-star-fill" style="color: var(--ik-sea); font-size: .6rem;"></i>{% endif %}<img src="{{ step.icon }}" alt="">{{ step.name }} <code>{{ step.cur }}→{% if step.p_order %}{{ step.p_level }}{% else %}{{ step.target }}{% endif %}</code></span>{% endfor %}
             {% if city.queue|length > 2 or city.queue_more %}<span>+{{ city.queue|length|add:city.queue_more|add:"-2" }}</span>{% endif %}
           </div>
           {% endif %}
@@ -233,22 +233,22 @@
       </div>
     </div>
     {% empty %}
-    <div class="cb-empty"><i class="bi bi-moon-stars mb-2 block text-2xl"></i> Nenhuma conta com obra ou plano de construção agora.</div>
+    <div class="cb-empty"><i class="bi bi-moon-stars mb-2 block text-2xl"></i> {{ UI.construction.no_work_or_plan }}.</div>
     {% endfor %}
   </section>
 
   {# ===== Paradas: sem plano, ou sem recurso para a próxima obra ===== #}
   <section class="cb-section" id="cb-stopped">
-    <h2 class="cb-h2"><i class="bi bi-sign-stop" style="color: #b3521f;"></i> Paradas
-      <small>{{ kpi_cities.idle }} sem obra e sem plano · {{ kpi_cities.waiting }} por recurso</small></h2>
+    <h2 class="cb-h2"><i class="bi bi-sign-stop" style="color: #b3521f;"></i> Waiting
+      <small>{{ kpi_cities.idle }} without work or plan · {{ kpi_cities.waiting }} for resources</small></h2>
 
     {% if bottlenecks %}
     <div class="cb-list" style="margin-bottom: .9rem;">
       {% for b in bottlenecks %}
       <div class="cb-note" style="border-left-color: #c9662e;">
         <h4>{{ b.city_name }} <small>· {{ b.ga_name }}</small>
-          {% if b.job_id %}<a class="cb-btn ghost" style="margin-left: auto;" href="{% url 'jobs:job-detail' b.job_id %}">Ver plano</a>{% endif %}</h4>
-        <p>Para começar {% if b.next %}<strong style="color: var(--ik-ink);">{{ b.next.name }} {{ b.next.cur }}→{{ b.next.target }}</strong>{% else %}a próxima obra{% endif %} falta:</p>
+          {% if b.job_id %}<a class="cb-btn ghost" style="margin-left: auto;" href="{% url 'jobs:job-detail' b.job_id %}">View plan</a>{% endif %}</h4>
+        <p>To start {% if b.next %}<strong style="color: var(--ik-ink);">{{ b.next.name }} {{ b.next.cur }}→{{ b.next.target }}</strong>{% else %}the next construction{% endif %}, missing:</p>
         <div class="cb-row" style="margin-top: .35rem;">
           {% for item in b.items %}<span class="cb-res miss" title="{{ item.amount }} de {{ item.label }}"><img src="{{ item.icon }}" alt="{{ item.label }}">{{ item.text }}</span>{% endfor %}
         </div>
@@ -261,7 +261,7 @@
     <div class="cb-list">
       {% for acc in idle_groups %}
       <div class="cb-note" style="border-left-color: #a9a294;">
-        <h4>{{ acc.name }} <small>· {{ acc.counts.total }} cidade{{ acc.counts.total|pluralize }} sem obra e sem plano{% if acc.counts.free_slots %} · {{ acc.counts.free_slots }} espaço{{ acc.counts.free_slots|pluralize }} livre{{ acc.counts.free_slots|pluralize }}{% endif %}</small></h4>
+        <h4>{{ acc.name }} <small>· {{ acc.counts.total }} cit{{ acc.counts.total|pluralize:"y,ies" }} without work or plan{% if acc.counts.free_slots %} · {{ acc.counts.free_slots }} free slot{{ acc.counts.free_slots|pluralize }}{% endif %}</small></h4>
         <div class="cb-row">
           {% for city in acc.cities %}<span class="cb-chip"><img src="{{ city.tradegood_icon }}" alt=""><span class="ik-pv">{{ city.name }}</span></span>{% endfor %}
         </div>
@@ -269,7 +269,7 @@
           <button type="button" class="cb-btn"
                   hx-get="{% url 'jobs:job-form' %}?ga={{ acc.ga_id }}&action=1002"
                   hx-target="#job-modal-body" hx-swap="innerHTML" hx-push-url="false"
-                  onclick="this.dispatchEvent(new CustomEvent('open-modal-jobcreate', {bubbles: true}));"><i class="bi bi-building-gear"></i> Criar plano de construção</button>
+                  onclick="this.dispatchEvent(new CustomEvent('open-modal-jobcreate', {bubbles: true}));"><i class="bi bi-building-gear"></i> Create construction plan</button>
         </div>
       </div>
       {% endfor %}
@@ -283,7 +283,7 @@
       {% endif %}
     </div>
     {% elif not bottlenecks %}
-    <div class="cb-empty"><i class="bi bi-check-circle mb-1 block text-2xl" style="color: var(--ik-good);"></i> Nenhuma cidade parada: todas têm obra ou plano com recurso.</div>
+    <div class="cb-empty"><i class="bi bi-check-circle mb-1 block text-2xl" style="color: var(--ik-good);"></i> No waiting cities: all have work or a funded plan.</div>
     {% endif %}
   </section>
 
@@ -299,24 +299,24 @@
         <div class="cb-row" style="justify-content: space-between; align-items: flex-start;">
           <div style="min-width: 0;">
             <div class="text-sm font-bold text-ink">{{ p.ga_name }} <span class="font-normal text-muted">· {{ p.account }}</span></div>
-            <div class="text-[12px] text-muted">{{ p.cities_pending }} de {{ p.cities_total }} cidade{{ p.cities_total|pluralize }} com obra a fazer{% if p.cities_waiting %} · <span style="color: #b3521f; font-weight: 600;">{{ p.cities_waiting }} parada{{ p.cities_waiting|pluralize }} por recurso</span>{% endif %}</div>
+            <div class="text-[12px] text-muted">{{ p.cities_pending }} of {{ p.cities_total }} cit{{ p.cities_total|pluralize:"y,ies" }} with work remaining{% if p.cities_waiting %} · <span style="color: #b3521f; font-weight: 600;">{{ p.cities_waiting }} waiting for resources</span>{% endif %}</div>
           </div>
           <div class="cb-row">
-            {% if p.running %}<span class="cb-pill working">Rodando agora</span>
-            {% elif p.next_run_in %}<span class="cb-pill queued plain"><i class="bi bi-clock"></i> próximo ciclo em {{ p.next_run_in }}</span>{% endif %}
+            {% if p.running %}<span class="cb-pill working">Running now</span>
+            {% elif p.next_run_in %}<span class="cb-pill queued plain"><i class="bi bi-clock"></i> next cycle in {{ p.next_run_in }}</span>{% endif %}
             <select x-model="strategy" @change="setStrategy()"
                     class="rounded-full border px-2 py-0.5 text-[10px] font-semibold"
                     style="border-color: rgba(95,140,78,0.35); color: var(--ik-good); background: rgba(95,140,78,0.08);"
-                    title="Prioridade do plano">
-              <option value="smart">Balanceado</option>
-              <option value="eta_first">Menor ETA</option>
-              <option value="fifo">Ordem do plano</option>
+                    title="Plan priority">
+              <option value="smart">Balanced</option>
+              <option value="eta_first">Shortest ETA</option>
+              <option value="fifo">Plan order</option>
             </select>
           </div>
         </div>
 
         <div class="mt-3 mb-1 flex items-center justify-between text-[12px]">
-          <span class="text-muted">{{ p.done }} de {{ p.total }} etapas concluídas</span>
+          <span class="text-muted">{{ p.done }} of {{ p.total }} steps completed</span>
           <span class="font-mono font-semibold text-ink">{{ p.pct }}%</span>
         </div>
         <div class="h-2 overflow-hidden rounded-full bg-black/10">
@@ -324,27 +324,27 @@
         </div>
 
         <div class="cb-row" style="margin-top: .7rem;">
-          <span class="text-[11px] text-muted">Próximas etapas:</span>
+          <span class="text-[11px] text-muted">Next steps:</span>
           {% for ns in p.next_steps %}
           <span class="cb-chip"><img src="{{ ns.icon }}" alt="">{{ ns.name }} <code>{{ ns.cur }}→{{ ns.target }}</code></span>
           {% empty %}
-          <span class="text-[12px] text-muted">Plano concluído, aguardando a próxima leitura.</span>
+          <span class="text-[12px] text-muted">Plan completed, waiting for the next reading.</span>
           {% endfor %}
         </div>
 
         <div class="cb-facts">
-          <div class="cb-fact" title="Tempo de obra da cidade mais demorada do plano; não conta a espera por recurso"><span>Tempo de obra restante</span><b>{{ p.eta_label|default:"—" }}{% if p.finish_at %} <em>até ~{{ p.finish_at|date:"d/m" }}</em>{% endif %}</b></div>
-          <div class="cb-fact"><span>Níveis a construir</span><b>{{ p.remaining_levels }}</b></div>
-          <div class="cb-fact" style="grid-column: 1 / -1;"><span>Custo do plano inteiro (o que falta construir)</span>
-            <div class="cb-row" style="margin-top: .15rem;">{% for item in p.remaining_cost %}<span class="cb-res" title="{{ item.amount }} de {{ item.label }}"><img src="{{ item.icon }}" alt="{{ item.label }}">{{ item.text }}</span>{% empty %}<span class="text-[12px] text-muted">sem dado de custo</span>{% endfor %}</div>
+          <div class="cb-fact" title="Construction time of the slowest city in the plan; resource wait is excluded"><span>Construction time remaining</span><b>{{ p.eta_label|default:"—" }}{% if p.finish_at %} <em>until ~{{ p.finish_at|date:"d/m" }}</em>{% endif %}</b></div>
+          <div class="cb-fact"><span>Levels to build</span><b>{{ p.remaining_levels }}</b></div>
+          <div class="cb-fact" style="grid-column: 1 / -1;"><span>Total plan cost (remaining construction)</span>
+            <div class="cb-row" style="margin-top: .15rem;">{% for item in p.remaining_cost %}<span class="cb-res" title="{{ item.amount }} of {{ item.label }}"><img src="{{ item.icon }}" alt="{{ item.label }}">{{ item.text }}</span>{% empty %}<span class="text-[12px] text-muted">no cost data</span>{% endfor %}</div>
           </div>
-          <div class="cb-fact" style="grid-column: 1 / -1;"><span>Falta para as cidades paradas começarem</span>
-            <div class="cb-row" style="margin-top: .15rem;">{% for item in p.missing %}<span class="cb-res miss" title="{{ item.amount }} de {{ item.label }}"><img src="{{ item.icon }}" alt="{{ item.label }}">{{ item.text }}</span>{% empty %}<span class="text-[12px]" style="color: var(--ik-good); font-weight: 600;"><i class="bi bi-check-circle-fill"></i> nenhuma cidade parada por recurso</span>{% endfor %}</div>
+          <div class="cb-fact" style="grid-column: 1 / -1;"><span>Missing for waiting cities to start</span>
+            <div class="cb-row" style="margin-top: .15rem;">{% for item in p.missing %}<span class="cb-res miss" title="{{ item.amount }} of {{ item.label }}"><img src="{{ item.icon }}" alt="{{ item.label }}">{{ item.text }}</span>{% empty %}<span class="text-[12px]" style="color: var(--ik-good); font-weight: 600;"><i class="bi bi-check-circle-fill"></i> no cities waiting for resources</span>{% endfor %}</div>
           </div>
         </div>
 
         {% if p.issue %}
-        <div class="cb-issue"><i class="bi bi-exclamation-triangle-fill"></i><span><strong>Último aviso do plano</strong> (há {{ p.issue.ago }}): {{ p.issue.text }}</span></div>
+        <div class="cb-issue"><i class="bi bi-exclamation-triangle-fill"></i><span><strong>Latest plan warning</strong> ({{ p.issue.ago }} ago): {{ p.issue.text }}</span></div>
         {% endif %}
 
         {# Ações inline #}
@@ -352,21 +352,21 @@
           <button type="button" @click="tab = tab==='steps' ? null : 'steps'"
                   class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition"
                   :style="tab==='steps' ? 'border-color: var(--ik-sea); color: white; background: var(--ik-sea);' : 'border-color: var(--ik-line); color: var(--ik-sea);'">
-            <i class="bi bi-sliders"></i> Editar etapas
+            <i class="bi bi-sliders"></i> Edit steps
           </button>
           <button type="button" @click="tab = tab==='send' ? null : 'send'"
                   class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition"
                   :style="tab==='send' ? 'border-color: var(--ik-gold-dark); color: white; background: var(--ik-gold-dark);' : 'border-color: var(--ik-line); color: var(--ik-gold-dark);'">
-            <i class="bi bi-truck"></i> Enviar recursos
+            <i class="bi bi-truck"></i> Send resources
           </button>
           <a href="{% url 'jobs:job-detail' p.job_id %}" class="ml-auto inline-flex items-center gap-1 text-[12px] font-semibold" style="color: var(--ik-sea);">
-            Ver job <i class="bi bi-arrow-right"></i>
+            View job <i class="bi bi-arrow-right"></i>
           </a>
         </div>
 
         {# Editor de etapas (N-108): prioridade até um nível, em ordem; tirar de um nível para cima #}
         <div x-show="tab==='steps'" x-transition class="mt-2 rounded-[14px] border p-2" style="border-color: rgba(79,134,185,0.25); background: rgba(79,134,185,0.04);">
-          <template x-if="steps.length === 0"><div class="py-3 text-center text-[11px] text-muted">Nenhuma etapa pendente.</div></template>
+          <template x-if="steps.length === 0"><div class="py-3 text-center text-[11px] text-muted">No pending steps.</div></template>
           <div style="max-height: 24rem; overflow-y: auto; display: flex; flex-direction: column; gap: .55rem;">
             {# by city: the order of the priorities (1ª, 2ª...) is the order inside that city #}
             <template x-for="g in groups()" :key="g.city_id">
@@ -378,43 +378,43 @@
                 <img :src="st.icon" class="h-6 w-6 shrink-0 object-contain" alt="">
                 <div class="min-w-0 flex-1">
                   <div class="truncate text-[11px] font-semibold text-ink" x-text="st.name"></div>
-                  <div class="truncate text-[10px] text-muted">nível <span class="font-mono" x-text="st.cur + '→' + st.target"></span></div>
+                  <div class="truncate text-[10px] text-muted">level <span class="font-mono" x-text="st.cur + '→' + st.target"></span></div>
                 </div>
                 <template x-if="st.p_order">
-                  <span class="cb-step-badge" :title="'Nesta cidade só este prédio é construído até o nível ' + st.p_level">
+                  <span class="cb-step-badge" :title="'Only this building is upgraded in this city through level ' + st.p_level">
                     <b x-text="st.p_order + 'ª'"></b> até <span x-text="st.p_level"></span>
                   </span>
                 </template>
-                <select class="cb-step-level" x-model.number="st.lv" title="Nível">
+                <select class="cb-step-level" x-model.number="st.lv" title="Level">
                   <template x-for="l in levels(st)" :key="l"><option :value="l" :selected="l === st.lv" x-text="'Nv ' + l"></option></template>
                 </select>
                 <button type="button" class="cb-step-btn" :class="st.p_order ? 'active' : ''" :disabled="busy" @click="prioritize(st)"
-                        :title="(st.p_order ? 'Mudar a prioridade: ' : 'Priorizar: nesta cidade, ') + 'só ' + st.name + ' até o nível ' + st.lv"><i class="bi bi-star-fill"></i></button>
+                        :title="(st.p_order ? 'Change priority: ' : 'Prioritize: in this city, ') + 'only ' + st.name + ' through level ' + st.lv"><i class="bi bi-star-fill"></i></button>
                 <button type="button" class="cb-step-btn off" x-show="st.p_order" :disabled="busy" @click="unprioritize(st)"
-                        title="Tirar a prioridade desta etapa"><i class="bi bi-star"></i><i class="bi bi-slash-lg"></i></button>
+                        title="Remove priority from this step"><i class="bi bi-star"></i><i class="bi bi-slash-lg"></i></button>
                 <button type="button" class="cb-step-btn cut" :disabled="busy" @click="cut(st)"
-                        :title="st.lv === st.target ? 'Tirar do plano o nível ' + st.lv : 'Tirar do plano do nível ' + st.lv + ' ao ' + st.target"><i class="bi bi-scissors"></i></button>
+                        :title="st.lv === st.target ? 'Remove level ' + st.lv + ' from the plan' : 'Remove levels ' + st.lv + ' through ' + st.target + ' from the plan'"><i class="bi bi-scissors"></i></button>
               </div>
             </template>
               </div>
               </div>
             </template>
           </div>
-          <p class="mt-2 text-[10px] text-muted"><i class="bi bi-star-fill"></i> prioriza até o nível escolhido (1ª, 2ª... é a ordem dentro da cidade) · estrela riscada tira a prioridade · <i class="bi bi-scissors"></i> tira do plano o nível escolhido e os acima · vale a partir do próximo ciclo</p>
+          <p class="mt-2 text-[10px] text-muted"><i class="bi bi-star-fill"></i> prioritizes through the selected level (1st, 2nd... is the order within the city) · crossed star removes priority · <i class="bi bi-scissors"></i> removes the selected level and above from the plan · applies from the next cycle</p>
         </div>
 
         {# Enviar recursos #}
         <div x-show="tab==='send'" x-transition class="mt-2 rounded-[14px] border p-3" style="border-color: rgba(201,156,78,0.3); background: rgba(201,156,78,0.06);">
           <div class="grid grid-cols-2 gap-2">
             <label class="block">
-              <span class="mb-0.5 block text-[10px] uppercase tracking-wide text-muted">Origem</span>
+              <span class="mb-0.5 block text-[10px] uppercase tracking-wide text-muted">Origin</span>
               <select x-model="fromCity" class="form-input text-[12px]">
                 <option value="">—</option>
                 <template x-for="c in cities" :key="'f'+c.id"><option :value="c.id" x-text="c.name"></option></template>
               </select>
             </label>
             <label class="block">
-              <span class="mb-0.5 block text-[10px] uppercase tracking-wide text-muted">Destino</span>
+              <span class="mb-0.5 block text-[10px] uppercase tracking-wide text-muted">Destination</span>
               <select x-model="toCity" class="form-input text-[12px]">
                 <option value="">—</option>
                 <template x-for="c in cities" :key="'t'+c.id"><option :value="c.id" x-text="c.name"></option></template>
@@ -432,14 +432,14 @@
           <button type="button" @click="sendResources()" :disabled="sending"
                   class="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-lg px-3 py-1.5 text-[12px] font-semibold text-white disabled:opacity-50"
                   style="background: var(--ik-gold-dark);">
-            <i class="bi bi-truck"></i> <span x-text="sending ? 'Enviando…' : 'Enviar transporte'"></span>
+            <i class="bi bi-truck"></i> <span x-text="sending ? 'Sending…' : 'Send transport'"></span>
           </button>
         </div>
       </div>
       {% endfor %}
     </div>
     {% else %}
-    <div class="cb-empty"><i class="bi bi-clipboard-check mb-2 block text-2xl"></i> Nenhum plano de construção ativo.</div>
+    <div class="cb-empty"><i class="bi bi-clipboard-check mb-2 block text-2xl"></i> No active construction plans.</div>
     {% endif %}
   </section>
 
@@ -447,8 +447,8 @@
   <section class="mb-4">
     <div class="mb-3 flex items-center gap-2">
       <i class="bi bi-grid-3x3-gap" style="color: var(--ik-sea);"></i>
-      <h2 class="text-lg font-bold text-ink">Mapa de níveis</h2>
-      <span class="text-[11px] text-muted">todos os edifícios de cada cidade · <i class="bi bi-arrow-up-circle-fill text-amber-500"></i> em obra · <i class="bi bi-arrows-move"></i> reorganizar os edifícios da cidade</span>
+      <h2 class="text-lg font-bold text-ink">Level map</h2>
+      <span class="text-[11px] text-muted">all buildings in each city · <i class="bi bi-arrow-up-circle-fill text-amber-500"></i> under construction · <i class="bi bi-arrows-move"></i> reorder city buildings</span>
     </div>
     {% for acc in level_map %}
     <div class="mb-4 rounded-[18px] border p-3" style="border-color: var(--ik-line); background: rgba(255,255,255,0.85);">
@@ -476,7 +476,7 @@
               <td class="sticky left-0 z-10 whitespace-nowrap bg-paper p-1.5 font-semibold text-ink">
                 {# the row is the levels; the one action here is a small button that keeps the names aligned #}
                 <span class="cb-lm-city"><img src="{{ row.tradegood_icon }}" class="h-4 w-4 object-contain" alt=""><span>{{ row.city_name }}</span>
-                  <button type="button" class="cb-lm-move" title="Reorganizar edifícios de {{ row.city_name }}" aria-label="Reorganizar edifícios de {{ row.city_name }}"
+                  <button type="button" class="cb-lm-move" title="Reorder buildings in {{ row.city_name }}" aria-label="Reorder buildings in {{ row.city_name }}"
                           @click="$dispatch('open-reorder', {key: '{{ row.reorder_key }}'})"><i class="bi bi-arrows-move"></i></button>
                 </span>
               </td>
@@ -534,16 +534,16 @@
         <div class="mt-2 w-full rounded-[22px] border bg-paper p-4 shadow-2xl" style="max-width: 1400px; border-color: var(--ik-line);">
           <div class="mb-3 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <div class="text-[11px] font-semibold uppercase" style="letter-spacing: 0.16em; color: var(--ik-sea);">Reorganizar edifícios</div>
+              <div class="text-[11px] font-semibold uppercase" style="letter-spacing: 0.16em; color: var(--ik-sea);">Reorder buildings</div>
               <h3 class="text-lg font-bold text-ink"><span x-text="meta.city_name"></span> <span class="text-sm font-normal text-muted" x-text="'· ' + meta.ga_name"></span></h3>
-              <p class="mt-1 text-[11px] text-muted">Arraste um edifício para outra posição (ou clique em um e depois no destino). Se o destino tiver edifício, os dois trocam de lugar. Só valem as trocas que o próprio jogo aceita.</p>
+              <p class="mt-1 text-[11px] text-muted">Drag a building to another position (or click one and then the destination). If the destination has a building, they swap places. Only swaps accepted by the game are allowed.</p>
             </div>
             <button type="button" class="text-xl text-muted hover:text-ink" @click="close()" title="Fechar"><i class="bi bi-x-lg"></i></button>
           </div>
 
           <template x-if="!meta.ready">
             <div class="rounded-[14px] border border-dashed p-4 text-sm text-muted" style="border-color: var(--ik-line);">
-              <i class="bi bi-info-circle"></i> Ainda não sei quais edifícios cada posição aceita nesta cidade. Rode o <strong>Check Status</strong> desta conta e recarregue a página para habilitar a reorganização.
+              <i class="bi bi-info-circle"></i> I do not know which buildings each position accepts in this city yet. Run <strong>Check Status</strong> for this account and reload the page to enable reordering.
             </div>
           </template>
 
@@ -657,7 +657,7 @@ function planCard(jobId, strategy) {
       return [
         {k:'wood', label:'Madeira', icon:this.resIcons.wood},
         {k:'wine', label:'Vinho', icon:this.resIcons.wine},
-        {k:'marble', label:'Mármore', icon:this.resIcons.marble},
+        {k:'marble', label:'Marble', icon:this.resIcons.marble},
         {k:'crystal', label:'Cristal', icon:this.resIcons.crystal},
         {k:'sulfur', label:'Enxofre', icon:this.resIcons.sulfur},
       ];
@@ -703,7 +703,7 @@ function planCard(jobId, strategy) {
     prioritize(st) { return this.planAction({action: 'prioritize', step: st.id, level: st.lv}); },
     unprioritize(st) { return this.planAction({action: 'unprioritize', step: st.id}); },
     cut(st) {
-      const what = st.lv === st.target ? `o nível ${st.lv}` : `do nível ${st.lv} ao ${st.target}`;
+      const what = st.lv === st.target ? `level ${st.lv}` : `levels ${st.lv} through ${st.target}`;
       if (!confirm(`Tirar do plano ${what} de ${st.name} em ${st.city_name}?`)) return;
       return this.planAction({action: 'cut', step: st.id, level: st.lv, current: st.cur});
     },
@@ -777,12 +777,12 @@ function reorderModal() {
     hasBuilding(slot) { return slot && slot.b !== 'empty' && slot.id !== null && slot.id !== undefined; },
     isMovable(idx) { const s = this.slots[idx]; return this.meta.ready && this.hasBuilding(s) && !s.u; },
     rejection(from, to) {
-      if (from === null || from === to) return 'mesma posição';
+      if (from === null || from === to) return 'same position';
       const a = this.slots[from], b = this.slots[to];
-      if (!this.hasBuilding(a)) return 'não há edifício na origem';
-      if (a.u || b.u) return 'edifício em obra';
-      if (!(b.a || []).includes(a.id)) return `a posição #${b.p} não aceita ${a.n}`;
-      if (this.hasBuilding(b) && !(a.a || []).includes(b.id)) return `a posição #${a.p} não aceita ${b.n}`;
+      if (!this.hasBuilding(a)) return 'there is no building at the origin';
+      if (a.u || b.u) return 'building under construction';
+      if (!(b.a || []).includes(a.id)) return `position #${b.p} does not accept ${a.n}`;
+      if (this.hasBuilding(b) && !(a.a || []).includes(b.id)) return `position #${a.p} does not accept ${b.n}`;
       return '';
     },
     // Ground belongs to the position, not to the building that moves.
@@ -804,7 +804,7 @@ function reorderModal() {
     },
     tryMove(from, to) {
       const why = this.rejection(from, to);
-      if (why) { this.notice = {text: `Troca não permitida: ${why}.`, type: 'warn'}; return false; }
+      if (why) { this.notice = {text: `Swap not allowed: ${why}.`, type: 'warn'}; return false; }
       this.applySwap(from, to);
       this.notice = {text: '', type: ''};
       return true;
@@ -950,8 +950,8 @@ function reorderModal() {
       }
       const label = (layouts[sourceKey] || {}).city_name || 'modelo';
       this.notice = missing
-        ? {text: `Layout de ${label}: ${this.swaps.length} troca(s). ${missing} posição(ões) não puderam ser igualadas (edifício que não existe aqui, em obra ou terreno diferente).`, type: 'warn'}
-        : {text: `Layout de ${label}: ${this.swaps.length} troca(s) para igualar.`, type: ''};
+        ? {text: `Layout for ${label}: ${this.swaps.length} swap(s). ${missing} position(s) could not be matched (building does not exist here, is under construction, or has different terrain).`, type: 'warn'}
+        : {text: `Layout for ${label}: ${this.swaps.length} swap(s) to match.`, type: ''};
     },
     async save() {
       if (!this.swaps.length) return;
@@ -972,7 +972,7 @@ function constructionPanel(nowTs) {
     init() { setInterval(() => { this.now = this._start + Math.floor((Date.now()/1000) - this._start); }, 1000); },
     countdown(ts) {
       let s = ts - this.now;
-      if (s <= 0) return 'concluído';
+      if (s <= 0) return 'completed';
       const d = Math.floor(s / 86400); s -= d*86400;
       const h = Math.floor(s / 3600); s -= h*3600;
       const m = Math.floor(s / 60); s -= m*60;

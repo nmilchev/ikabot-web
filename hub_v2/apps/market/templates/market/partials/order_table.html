@@ -8,7 +8,7 @@
       <div class="text-xs text-muted">
         <span id="market-bulk-action-count">0</span> selecionada(s)
         {% if cancelable_count == 0 and deletable_count == 0 %}
-        <span class="ml-2">Nenhuma ordem desta lista aceita ação em lote.</span>
+        <span class="ml-2">No order in this list supports bulk actions.</span>
         {% endif %}
       </div>
       <div class="flex items-center gap-2">
@@ -16,13 +16,13 @@
                 id="market-bulk-cancel-button"
                 class="btn btn-danger btn-sm opacity-50 pointer-events-none"
                 onclick="return marketConfirmBulkAction('cancel', this.form);">
-          <i class="bi bi-x-lg"></i> Cancelar selecionadas
+          <i class="bi bi-x-lg"></i> Cancel selected
         </button>
         <button type="button"
                 id="market-bulk-delete-button"
                 class="btn btn-danger btn-sm opacity-50 pointer-events-none"
                 onclick="return marketConfirmBulkAction('delete', this.form);">
-          <i class="bi bi-trash"></i> Excluir selecionadas
+          <i class="bi bi-trash"></i> Delete selected
         </button>
       </div>
     </div>
@@ -36,16 +36,16 @@
                      id="market-bulk-action-master"
                      {% if cancelable_count == 0 and deletable_count == 0 %}disabled{% endif %}
                      onchange="marketToggleAllBulkAction(this)"
-                     title="Selecionar todas as ordens com ação em lote">
+                     title="Select all orders with bulk actions">
             </th>
             <th>Recurso</th>
             <th class="text-right">Qtd.</th>
-            <th class="text-right">Preço/un.</th>
+            <th class="text-right">Price/unit</th>
             <th class="text-right">Total</th>
             <th>Comprador</th>
-            <th>Cidade compra</th>
+            <th>Buyer city</th>
             <th>Vendedor</th>
-            <th>Cidade venda</th>
+            <th>Seller city</th>
             <th>Status</th>
             <th>Criado em</th>
             <th></th>
@@ -62,7 +62,7 @@
                      data-can-delete="{% if order.can_delete %}1{% else %}0{% endif %}"
                      {% if not order.can_cancel and not order.can_delete %}disabled{% endif %}
                      onchange="marketSyncBulkActionState()"
-                     title="{% if order.can_cancel %}Selecionar ordem cancelável{% elif order.can_delete %}Selecionar ordem excluível{% else %}Esta ordem não aceita ação em lote{% endif %}">
+                     title="{% if order.can_cancel %}Select cancellable order{% elif order.can_delete %}Select deletable order{% else %}This order does not support bulk actions{% endif %}">
             </td>
             <td>
               <a href="{% url 'market:order-detail' order.pk %}" hx-boost="false" class="flex items-center gap-2 link-sea">
@@ -92,7 +92,7 @@
               <div class="text-xs text-muted">{{ order.seller_game_account.name|default:order.seller_game_account.server_id }}</div>
               {% endif %}
               {% else %}
-              <span class="text-muted text-xs">Aguardando...</span>
+              <span class="text-muted text-xs">Waiting...</span>
               {% endif %}
             </td>
             <td class="text-xs text-muted">
@@ -116,27 +116,27 @@
               {% if order.can_cancel %}
               <button type="button"
                       onclick="return openConfirm({
-                        title: 'Cancelar ordem',
-                        message: 'Cancelar esta ordem de {{ order.amount }} x {{ order.get_resource_idx_display }}?',
+                        title: 'Cancel order',
+                        message: 'Cancel this order for {{ order.amount }} x {{ order.get_resource_idx_display }}?',
                         style: 'danger',
-                        confirmLabel: 'Cancelar',
+                        confirmLabel: 'Cancel',
                         onConfirm: () => htmx.ajax('POST', '{% url 'market:order-cancel' order.pk %}', {swap: 'none'})
                       })"
                       class="btn btn-danger btn-sm !px-2 !py-0.5"
-                      title="Cancelar ordem">
+                      title="Cancel order">
                 <i class="bi bi-x-lg text-[10px]"></i>
               </button>
               {% elif order.can_delete %}
               <button type="button"
                       onclick="return openConfirm({
-                        title: 'Excluir ordem',
-                        message: 'Excluir esta ordem de {{ order.amount }} x {{ order.get_resource_idx_display }}?',
+                        title: 'Delete order',
+                        message: 'Delete this order for {{ order.amount }} x {{ order.get_resource_idx_display }}?',
                         style: 'danger',
-                        confirmLabel: 'Excluir',
+                        confirmLabel: 'Delete',
                         onConfirm: () => htmx.ajax('POST', '{% url 'market:order-delete' order.pk %}', {swap: 'none'})
                       })"
                       class="btn btn-danger btn-sm !px-2 !py-0.5"
-                      title="Excluir ordem">
+                      title="Delete order">
                 <i class="bi bi-trash text-[10px]"></i>
               </button>
               {% endif %}
@@ -146,7 +146,7 @@
           <tr>
             <td colspan="12" class="text-center py-8 text-muted">
               <i class="bi bi-shop text-2xl block mb-2"></i>
-              Nenhuma ordem encontrada para os filtros aplicados.
+              No orders found for the selected filters.
             </td>
           </tr>
           {% endfor %}
@@ -217,8 +217,8 @@
     const url = action === 'cancel'
       ? "{% url 'market:order-bulk-cancel' %}"
       : "{% url 'market:order-bulk-delete' %}";
-    const title = action === 'cancel' ? 'Cancelar ordens' : 'Excluir ordens';
-    const verb = action === 'cancel' ? 'Cancelar' : 'Excluir';
+    const title = action === 'cancel' ? 'Cancel orders' : 'Delete orders';
+    const verb = action === 'cancel' ? 'Cancel' : 'Delete';
     return openConfirm({
       title: title,
       message: `${verb} ${selected.length} ordem(ns) selecionada(s)?`,
@@ -234,6 +234,6 @@
 {% else %}
 <div class="px-4 py-10 text-center text-sm text-muted">
   <i class="bi bi-shop text-2xl block mb-2"></i>
-  Nenhuma ordem criada ainda.
+  No orders created yet.
 </div>
 {% endif %}

@@ -127,7 +127,7 @@
             <h3 class="mt-2 text-xl font-bold text-ink">Configure quais unidades evoluir</h3>
             <p class="mt-2 text-sm leading-relaxed text-muted">
               Defina separadamente os ramos de <strong>ataque</strong> e <strong>defesa</strong> por unidade, além da prioridade global do job.
-              Se deixar tudo desmarcado, o runner evolui <strong>qualquer melhoria disponível</strong>.
+              Se deixar tudo desmarcado, o runner evolui <strong>qualquer melhoria dispolevel</strong>.
             </p>
             <div class="mt-3 flex flex-wrap gap-1.5" data-upgrade-summary>
               <template x-for="item in summaryItems()" :key="'sum-' + item.key">
@@ -136,7 +136,7 @@
                   <b class="text-ink" x-text="item.name"></b><span class="text-muted" x-text="item.text"></span>
                 </span>
               </template>
-              <span x-show="!summaryItems().length" class="text-[11px] text-muted">Nada escolhido: evolui qualquer melhoria disponível.</span>
+              <span x-show="!summaryItems().length" class="text-[11px] text-muted">Nada escolhido: evolui qualquer melhoria dispolevel.</span>
               <span class="text-[11px] text-muted">· prioridade <b class="text-ink" x-text="{offensive_first: 'ataque primeiro', defensive_first: 'defesa primeiro', shortest_first: 'menor tempo', cheapest_first: 'menor custo'}[priorityMode] || priorityMode"></b></span>
               <span class="text-[11px] text-muted" x-show="(parseInt(minCrystal) || 0) || (parseInt(minGold) || 0)">· reserva <span x-text="(parseInt(minCrystal) || 0) + ' cristal / ' + (parseInt(minGold) || 0) + ' ouro'"></span></span>
             </div>
@@ -146,7 +146,7 @@
             <div class="rounded-2xl border px-4 py-3" x-show="isPreset"
                  style="border-color: rgba(50,145,210,0.18); background: rgba(255,255,255,0.76);">
               <div class="text-[10px] uppercase tracking-[0.16em] text-muted">Cidades</div>
-              <div class="mt-2 text-sm font-semibold text-ink">Todas com Oficina</div>
+              <div class="mt-2 text-sm font-semibold text-ink">All com Oficina</div>
               <div class="mt-1 text-[11px] text-muted">Em cada conta do preset</div>
             </div>
             <div class="rounded-2xl border px-4 py-3" x-show="!isPreset"
@@ -166,7 +166,7 @@
               </template>
               <template x-if="!selectedCity()">
                 <div class="mt-2">
-                  <div class="text-sm font-semibold text-ink">{{ upgrade_units_ui.summary.city_count }} cidade{% if upgrade_units_ui.summary.city_count != 1 %}s{% endif %}</div>
+                  <div class="text-sm font-semibold text-ink">{{ upgrade_units_ui.summary.city_count }} city{% if upgrade_units_ui.summary.city_count != 1 %}s{% endif %}</div>
                   <div class="mt-1 text-[11px] text-muted">Vazio = todas com Oficina detectada{% if upgrade_units_ui.summary.city_count > 1 %}s{% endif %}</div>
                 </div>
               </template>
@@ -182,9 +182,9 @@
                 </span>
                 <div class="min-w-0">
                   <div class="text-sm font-semibold text-ink">
-                    <span x-text="branchCount() === 0 ? 'Todas' : branchCount() + ' selecionado' + (branchCount() === 1 ? '' : 's')"></span>
+                    <span x-text="branchCount() === 0 ? 'All' : branchCount() + ' selecionado' + (branchCount() === 1 ? '' : 's')"></span>
                   </div>
-                  <div class="text-[11px] text-muted" x-text="branchCount() === 0 ? 'Evolui qualquer disponível' : 'Ataque e defesa filtrados'"></div>
+                  <div class="text-[11px] text-muted" x-text="branchCount() === 0 ? 'Evolui qualquer dispolevel' : 'Ataque e defesa filtrados'"></div>
                 </div>
               </div>
             </div>
@@ -300,7 +300,7 @@
                                placeholder="max"
                                class="w-16 rounded-lg border px-2 py-0.5 text-center text-xs font-semibold text-ink focus:outline-none"
                                style="border-color: {{ unit.accent }}; background: rgba(255,255,255,0.9);">
-                        <span class="text-[10px] text-muted">nível ou 0=max</span>
+                        <span class="text-[10px] text-muted">level ou 0=max</span>
                       </div>
                       <div class="flex items-center gap-2" x-show="units.{{ unit.key }}.defense" x-cloak>
                         <span class="min-w-[3.75rem] text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Defesa</span>
@@ -311,7 +311,7 @@
                                placeholder="max"
                                class="w-16 rounded-lg border px-2 py-0.5 text-center text-xs font-semibold text-ink focus:outline-none"
                                style="border-color: {{ unit.accent }}; background: rgba(255,255,255,0.9);">
-                        <span class="text-[10px] text-muted">nível ou 0=max</span>
+                        <span class="text-[10px] text-muted">level ou 0=max</span>
                       </div>
                     </div>
                   </div>
@@ -380,7 +380,7 @@
                                placeholder="max"
                                class="w-16 rounded-lg border px-2 py-0.5 text-center text-xs font-semibold text-ink focus:outline-none"
                                style="border-color: {{ unit.accent }}; background: rgba(255,255,255,0.9);">
-                        <span class="text-[10px] text-muted">nível ou 0=max</span>
+                        <span class="text-[10px] text-muted">level ou 0=max</span>
                       </div>
                     </div>
                   </div>
@@ -426,7 +426,7 @@
                                placeholder="max"
                                class="w-16 rounded-lg border px-2 py-0.5 text-center text-xs font-semibold text-ink focus:outline-none"
                                style="border-color: {{ unit.accent }}; background: rgba(255,255,255,0.9);">
-                        <span class="text-[10px] text-muted">nível ou 0=max</span>
+                        <span class="text-[10px] text-muted">level ou 0=max</span>
                       </div>
                       <div class="flex items-center gap-2" x-show="units.{{ unit.key }}.defense" x-cloak>
                         <span class="min-w-[3.75rem] text-[10px] font-semibold uppercase tracking-[0.12em] text-muted">Defesa</span>
@@ -437,7 +437,7 @@
                                placeholder="max"
                                class="w-16 rounded-lg border px-2 py-0.5 text-center text-xs font-semibold text-ink focus:outline-none"
                                style="border-color: {{ unit.accent }}; background: rgba(255,255,255,0.9);">
-                        <span class="text-[10px] text-muted">nível ou 0=max</span>
+                        <span class="text-[10px] text-muted">level ou 0=max</span>
                       </div>
                     </div>
                   </div>
@@ -462,12 +462,12 @@
                           class="rounded-full border px-3 py-1 text-[11px] font-medium text-ink transition hover:border-[var(--ik-sea)]/45"
                           style="border-color: rgba(219,201,167,0.9); background: rgba(255,255,255,0.82);"
                           @click="cityId = ''">
-                    Todas
+                    All
                   </button>
                 </div>
                 <label class="mt-3 block">
-                  <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar cidades</span>
-                  <input type="text" x-model="cityQuery" class="form-input" placeholder="Buscar por cidade, recurso ou coordenada">
+                  <span class="mb-1 block text-[11px] uppercase tracking-[0.14em] text-muted">Filtrar citys</span>
+                  <input type="text" x-model="cityQuery" class="form-input" placeholder="Buscar por city, recurso ou coordenada">
                 </label>
                 <div class="mt-3 grid max-h-[22rem] grid-cols-1 gap-2 overflow-y-auto p-1">
                   <template x-for="city in filteredCities()" :key="`workshop-${city.id}`">
@@ -550,8 +550,8 @@
                 <div class="mt-3 space-y-3">
                   <div>
                     <label class="mb-1 flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: var(--ik-sea);">
-                      <img src="{{ upgrade_units_ui.summary.crystal_icon }}" alt="Cristal" class="h-3.5 w-3.5 object-contain">
-                      Reserva de Cristal
+                      <img src="{{ upgrade_units_ui.summary.crystal_icon }}" alt="Crystal" class="h-3.5 w-3.5 object-contain">
+                      Reserva de Crystal
                     </label>
                     <input type="number" min="0" x-model="minCrystal" placeholder="0"
                            class="w-full rounded-xl border px-3 py-2 text-sm text-ink focus:outline-none"
@@ -566,7 +566,7 @@
                     <input type="number" min="0" x-model="minGold" placeholder="0"
                            class="w-full rounded-xl border px-3 py-2 text-sm text-ink focus:outline-none"
                            style="border-color: rgba(201,156,78,0.25); background: rgba(255,255,255,0.88);">
-                    <p class="mt-1 text-[10px] text-muted">Se o ouro disponível for menor que este valor, a melhoria não é iniciada.</p>
+                    <p class="mt-1 text-[10px] text-muted">Se o ouro dispolevel for menor que este valor, a melhoria não é iniciada.</p>
                   </div>
                 </div>
               </div>
@@ -579,7 +579,7 @@
               <div class="mt-2 space-y-2 text-sm text-muted">
                 <div class="flex items-start gap-2">
                   <i class="bi bi-check2-circle mt-0.5 shrink-0 text-[var(--ik-good)]"></i>
-                  <span>O runner acessa a Oficina do Inventor em cada cidade e inicia a próxima melhoria disponível.</span>
+                  <span>O runner acessa a Oficina do Inventor em cada city e inicia a próxima melhoria dispolevel.</span>
                 </div>
                 <div class="flex items-start gap-2">
                   <i class="bi bi-check2-circle mt-0.5 shrink-0 text-[var(--ik-good)]"></i>

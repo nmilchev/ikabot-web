@@ -23,8 +23,8 @@ no navegador para 128px antes de enviar.
           <i x-show="!preview" class="bi bi-person text-2xl text-muted"></i>
         </span>
         <div class="min-w-0">
-          <h3 class="text-sm font-bold text-ink truncate">Imagem de <span x-text="name"></span></h3>
-          <p class="text-xs text-muted">Aparece no Painel do Jogo e na Fila de Jobs.</p>
+          <h3 class="text-sm font-bold text-ink truncate">Image for <span x-text="name"></span></h3>
+          <p class="text-xs text-muted">Shown in the Game Dashboard and Job Queue.</p>
         </div>
       </div>
       <button type="button" @click="open = false" class="text-muted hover:text-ink p-1"><i class="bi bi-x-lg text-base"></i></button>
@@ -33,11 +33,11 @@ no navegador para 128px antes de enviar.
     <div class="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-4">
       <div class="flex flex-wrap items-center gap-2">
         <label class="btn btn-secondary btn-sm cursor-pointer">
-          <i class="bi bi-upload"></i> Enviar uma imagem
+          <i class="bi bi-upload"></i> Upload an image
           <input type="file" accept="image/png,image/jpeg,image/webp" class="sr-only" @change="upload($event)">
         </label>
-        <button type="button" class="btn btn-secondary btn-sm" @click="clear()"><i class="bi bi-person-x"></i> Sem imagem (iniciais)</button>
-        <span class="text-xs text-muted">ou escolha uma arte do jogo abaixo</span>
+        <button type="button" class="btn btn-secondary btn-sm" @click="clear()"><i class="bi bi-person-x"></i> No image (initials)</button>
+        <span class="text-xs text-muted">or choose game artwork below</span>
       </div>
       <p class="form-error" x-show="error" x-text="error"></p>
 
@@ -60,9 +60,9 @@ no navegador para 128px antes de enviar.
     </div>
 
     <div class="flex items-center justify-end gap-2 px-5 py-3" style="border-top: 1px solid var(--ik-line);">
-      <button type="button" class="btn btn-secondary btn-sm" @click="open = false">Cancelar</button>
+      <button type="button" class="btn btn-secondary btn-sm" @click="open = false">Cancel</button>
       <button type="button" class="btn btn-primary btn-sm" :disabled="saving || choice === null" @click="save()">
-        <i class="bi bi-check-lg"></i> <span x-text="saving ? 'Salvando...' : 'Salvar'"></span>
+        <i class="bi bi-check-lg"></i> <span x-text="saving ? 'Saving...' : 'Save'"></span>
       </button>
     </div>
   </div>
@@ -86,7 +86,7 @@ function avatarPicker(urlTemplate) {
       reader.onload = () => {
         const image = new Image();
         image.onload = () => {
-          // recorta um quadrado do centro e reduz: a imagem viaja e fica guardada pequena
+          // Crop a centered square and resize it before upload.
           const size = 128;
           const canvas = document.createElement('canvas');
           canvas.width = canvas.height = size;
@@ -98,7 +98,7 @@ function avatarPicker(urlTemplate) {
           this.choice = canvas.toDataURL('image/jpeg', 0.85);
           this.preview = this.choice; this.previewCover = true; this.error = '';
         };
-        image.onerror = () => { this.error = 'Não foi possível ler essa imagem.'; };
+        image.onerror = () => { this.error = 'Unable to read this image.'; };
         image.src = reader.result;
       };
       reader.readAsDataURL(file);
@@ -111,10 +111,10 @@ function avatarPicker(urlTemplate) {
       fetch(url, { method: 'POST', headers: { 'X-CSRFToken': csrf }, body: new URLSearchParams({ avatar: this.choice, csrfmiddlewaretoken: csrf }) })
         .then(response => response.json().then(data => ({ ok: response.ok, data })))
         .then(({ ok, data }) => {
-          if (!ok) { this.error = data.error || 'Falha ao salvar a imagem.'; this.saving = false; return; }
+          if (!ok) { this.error = data.error || 'Unable to save the image.'; this.saving = false; return; }
           location.reload();
         })
-        .catch(() => { this.error = 'Falha ao salvar a imagem.'; this.saving = false; });
+        .catch(() => { this.error = 'Unable to save the image.'; this.saving = false; });
     },
   };
 }
