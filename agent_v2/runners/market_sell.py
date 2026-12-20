@@ -74,6 +74,7 @@ class MarketSellToRequestRunner(BaseRunner):
             result = SellToRequestAction(client).execute(
                 city_id=city_id, branchoffice_pos=_to_int(bo_pos), buyer_city_id=buyer_city_id,
                 resource_idx=resource_idx, amount=amount, min_unit_price=min_unit_price, dry_run=dry_run,
+                ships_held=self.ships_held(jid, ga_id),
             )
             self.save_game_client(ga_id or aid, client)
             if result["amount"] < amount:

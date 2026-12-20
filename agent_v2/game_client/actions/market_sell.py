@@ -167,6 +167,7 @@ class SellToRequestAction(BuyAction):
         in_stock = int(stock.get(resource_idx, 0)) if stock else None
         ships_available = _parse_free_transporters(take_html, use_freighters=False)
         ship_capacity = max(1, _parse_ship_capacity(take_html, ships_available, use_freighters=False))
+        ships_available = max(0, ships_available - int(kwargs.get("ships_held") or 0))   # N-378: raids' ships
         sell = max(0, int(amount))
         if wanted > 0:
             sell = min(sell, wanted)

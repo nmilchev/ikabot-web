@@ -598,6 +598,8 @@ def prepare_transport(
     requested: dict[str, int],
     use_freighters: bool = False,
     capacity_percent: int = 100,
+    held_ships: int = 0,
+    max_ships: int = 0,
 ) -> TransportPlan:
     from_city_id = str(from_city_id)
     to_city_id = str(to_city_id)
@@ -634,6 +636,11 @@ def prepare_transport(
         free_transporters,
         use_freighters=use_freighters,
     )
+    # N-378: merchant ships kept for raids stay in port; a raid's loot shipping takes at most its own ships
+    if not use_freighters and held_ships > 0:
+        free_transporters = max(0, free_transporters - int(held_ships))
+    if max_ships > 0:
+        free_transporters = min(free_transporters, int(max_ships))
     normalized_capacity_percent = _normalize_transport_load_percent(capacity_percent)
     capacity_step = _capacity_step_from_percent(normalized_capacity_percent)
     effective_ship_capacity = max(1, int(ship_capacity * normalized_capacity_percent / 100))

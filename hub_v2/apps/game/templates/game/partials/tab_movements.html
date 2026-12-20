@@ -35,6 +35,18 @@
         <p class="gm-stat-s">{{ card.free_transporters|intcomma }} de {{ card.max_transporters|intcomma }} no porto</p>
       </div>
     </div>
+    {% if mv.raid_ships %}{% with rs=mv.raid_ships %}
+    {# N-378: the part of the merchant ships each raid keeps; no other job loads them #}
+    <div class="gm-stat" style="--gm-c: var(--ik-bad); --gm-soft: rgba(187,81,67,.12);">
+      <span class="gm-stat-ic" style="color: var(--ik-bad); font-size: 18px;"><i class="bi bi-lock-fill"></i></span>
+      <div class="min-w-0">
+        <p class="gm-stat-l">Mercantes reservados</p>
+        <p class="gm-stat-v">{{ rs.kept|intcomma }}</p>
+        {% for row in rs.rows %}<p class="gm-stat-s truncate" title="Roubar {{ row.name }}">{{ row.name }} · {{ row.share|intcomma }}{% if row.ships_out %} <span style="color: var(--ik-sea);">({{ row.ships_out|intcomma }} no mar)</span>{% endif %}</p>{% endfor %}
+        {% if rs.reserve %}<p class="gm-stat-s">Baldeação · {{ rs.reserve|intcomma }}</p>{% endif %}
+      </div>
+    </div>
+    {% endwith %}{% endif %}
     {% if card.max_freighters %}
     <div class="gm-stat" style="--gm-c: #8b5e34; --gm-soft: rgba(139,94,52,.12);">
       <span class="gm-stat-ic gm-unit" title="Cargueiro" @mouseenter="$dispatch('unit-card', { ga: '{{ card.game_account_id }}', name: 'Cargueiro', el: $el })" @mouseleave="$dispatch('unit-card-hide')"><img src="{% static 'game/units/cargueiro.png' %}" alt=""></span>

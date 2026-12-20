@@ -140,6 +140,7 @@ class MarketSellSurplusRunner(BaseRunner):
                     result = SellToRequestAction(client).execute(
                         city_id=city_id, branchoffice_pos=bo_pos, buyer_city_id=_to_int(request.get("city_id")),
                         resource_idx=resource_idx, amount=qty, min_unit_price=max(min_price, 1),
+                        ships_held=self.ships_held(jid, ga_id),
                     )
                 except Exception as exc:
                     text = str(exc)

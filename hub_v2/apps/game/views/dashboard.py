@@ -115,6 +115,9 @@ class DashboardView(LoginRequiredMixin, TemplateView):
         total_resources = 0
         total_troops = 0
         total_ships = 0
+        # N-378: the merchant ships each character's raids keep (Movimentos)
+        from apps.jobs.services.raid_ships import active_raids, ship_plan, target_names
+        raids_by_ga = active_raids([str(pk) for pk in game_account_ids]) if game_account_ids else {}
         total_income = 0
         total_score = 0
         account_cards = []
@@ -377,6 +380,14 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                 # and of others, e.g. a market buyer's ships) joins the routes; a job route of the same origin,
                 # resource and city is the same transport, so the reading's one stays
                 moves = account_movements(snapshot.movements if snapshot else {}, [city.get("id") for city in enriched_cities])
+                if raids_by_ga.get(str(ga.pk)):
+                    plan = ship_plan(base or {}, raids_by_ga[str(ga.pk)])
+                    labels = target_names(ga.server_id, [r["target"] for r in plan["raids"]])
+                    plan["rows"] = [{"name": labels.get(r["target"], r["target"]), "share": plan["share"],
+                                     "at_sea": min(plan["share"], r["ships_out"]) if r["ships_out"] else 0,
+                                     "ships_out": r["ships_out"]} for r in plan["raids"]]
+                    plan["kept"] = plan["share"] * len(plan["raids"]) + plan["reserve"]
+                    moves["raid_ships"] = plan
                 link_hostile_players(moves, ga.server_id)
                 add_job_sends(moves, job_sends, {str(c.get("id")): str(c.get("name") or "") for c in enriched_cities})
                 decorate(moves, {str(c.get("id")): (str(c.get("name") or ""), _si(c.get("x")), _si(c.get("y")))

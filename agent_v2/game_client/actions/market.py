@@ -432,6 +432,7 @@ class BuyAction(BaseAction):
             ships_available,
             use_freighters=False,
         )
+        ships_available = max(0, ships_available - int(kwargs.get("ships_held") or 0))   # N-378: raids' ships
         capacity_step = _capacity_step_from_percent(100)
         ships = max(1, math.ceil(amount / max(1, ship_capacity)))
         if ships > ships_available and kwargs.get("cap_to_ships") and ships_available > 0:

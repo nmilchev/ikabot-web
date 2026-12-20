@@ -151,6 +151,7 @@ class BuyMarketRunner(BaseRunner):
                 max_unit_price=max_unit_price,
                 cap_to_available=True,
                 cap_to_ships=True,
+                ships_held=self.ships_held(jid, ga_id),
             )
             self.save_game_client(ga_id or aid, client)
             bought = getattr(action, "last_purchase", None) or {"amount": amount, "unit_price": 0, "ships": 0}

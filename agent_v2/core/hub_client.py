@@ -710,6 +710,11 @@ class HubClient:
         has going, the asking one included, so each takes its part of the merchant ships."""
         return self._get(f"/api/agent/jobs/{job_id}/raid-share/")
 
+    def get_ships_held(self, game_account_id: str, exclude_job_id: str = "") -> dict:
+        """GET /api/agent/ships/held/ (N-378) — {"held": n}: merchant ships in port that are a raid's part; no other
+        job loads them (the asking raid's own part left out)."""
+        return self._get("/api/agent/ships/held/", {"game_account_id": game_account_id, "exclude_job_id": exclude_job_id})
+
     def get_troop_reservations(self, game_account_id: str, exclude_job_id: str = "") -> dict:
         """GET /api/agent/troops/reserved/ (N-194) — {"reserved": {city_id: {unit_id: count}}, "islands": {workflow:
         [island ids]}}: the troops no job may use or move (the assault team) and the islands other barbarian jobs farm."""

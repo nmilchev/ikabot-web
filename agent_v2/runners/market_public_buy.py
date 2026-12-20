@@ -175,6 +175,7 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
 
     def execute(self, job: dict[str, Any]) -> RunnerResult:
         jid, aid, ga_id = job["job_id"], job["account_id"], job.get("game_account_id")
+        self._ga_id = str(ga_id or "")   # N-378: forwarding the goods leaves the raids' ships alone
         inputs = dict(job.get("inputs") or {})
         order_id = str(inputs.get("public_order_id") or "")
         resource_idx = _to_int(inputs.get("resource_idx"))
@@ -329,7 +330,8 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
 
         key = RESOURCE_INPUT_KEYS.get(resource_idx, "wood")
         try:
-            plan = prepare_transport(client, from_city_id=buyer_city_id, to_city_id=target_city_id, requested={key: amount})
+            plan = prepare_transport(client, from_city_id=buyer_city_id, to_city_id=target_city_id, requested={key: amount},
+                                     held_ships=self.ships_held(jid, getattr(self, "_ga_id", "")))
             result = submit_transport(client, plan)
         except Exception as exc:
             self.log(jid, "warn", f"Mercado geral: envio de {buyer_name} para {target_name} nao feito ({exc}); o plano leva depois")

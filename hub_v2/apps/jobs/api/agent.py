@@ -706,41 +706,46 @@ class JobStatusReadView(APIView):
         })
 
 
-RAID_ACTION_CODE = 1008
-
-
-def active_raid_targets(job: Job) -> list[str]:
-    """N-378: the targets the character is raiding right now (the asking raid included): each raid job still to run,
-    one per target, since a raid lives on as a chain of rescheduled jobs."""
-    def target(pk, inputs):
-        if isinstance(inputs, str):
-            try:
-                inputs = json.loads(inputs or "{}")
-            except ValueError:
-                inputs = {}
-        return str((inputs if isinstance(inputs, dict) else {}).get("target_city_id") or pk)
-
-    targets = {target(job.pk, job.inputs_json)}
-    if job.game_account_id:
-        rows = Job.objects.filter(game_account_id=job.game_account_id, action_code=RAID_ACTION_CODE,
-                                  status__in=("queued", "running", "scheduled")).values_list("pk", "inputs_json")
-        targets.update(target(pk, inputs) for pk, inputs in rows)
-    return sorted(targets)
-
-
 class RaidShareView(APIView):
-    """GET /api/agent/jobs/<uuid:job_id>/raid-share/ (N-378) — how many raids the job's character has going, so each
-    takes its part of the merchant ships: {"raids": n, "targets": [city ids]}."""
+    """GET /api/agent/jobs/<uuid:job_id>/raid-share/ (N-378) — the merchant ships the job's raid may take: {"raids": n,
+    "targets": [...], "share": ships per raid, "reserve": ships kept for shipping the loot on, "total", "freighter"}."""
 
     authentication_classes = [AgentTokenAuthentication]
     permission_classes = [IsAgent]
 
     def get(self, request, job_id):
+        from apps.game.models import AccountSnapshot
+        from apps.jobs.services.raid_ships import _inputs, active_raids, held_ships, ship_plan
+
         job = Job.objects.filter(pk=job_id).first()
         if job is None:
             return Response({"error": "not_found"}, status=status.HTTP_404_NOT_FOUND)
-        targets = active_raid_targets(job)
-        return Response({"raids": len(targets), "targets": targets})
+        ga_id = str(job.game_account_id or "")
+        snap = AccountSnapshot._base_manager.filter(game_account_id=ga_id).only("base_snapshot").first() if ga_id else None
+        raids = active_raids([ga_id]).get(ga_id, []) if ga_id else []
+        plan = ship_plan((snap.base_snapshot if snap else {}) or {}, raids,
+                         extra_target=str(_inputs(job.inputs_json).get("target_city_id") or job.pk))
+        return Response({"raids": len(plan["raids"]), "targets": sorted(r["target"] for r in plan["raids"]),
+                         "share": plan["share"], "reserve": plan["reserve"], "total": plan["total"],
+                         "freighter": plan["freighter"],
+                         # the other raids' parts still in port: this one leaves them alone
+                         "held_by_others": held_ships(ga_id, str(job.pk))["held"] if ga_id else 0})
+
+
+class ShipsHeldView(APIView):
+    """GET /api/agent/ships/held/?game_account_id=X[&exclude_job_id=Y] (N-378) — merchant ships in port kept for the
+    character's raids: every job that loads merchant ships leaves these alone. {"held": n, ...}."""
+
+    authentication_classes = [AgentTokenAuthentication]
+    permission_classes = [IsAgent]
+
+    def get(self, request):
+        from apps.jobs.services.raid_ships import held_ships
+
+        ga_id = str(request.query_params.get("game_account_id") or "")
+        if not ga_id:
+            return Response({"held": 0})
+        return Response(held_ships(ga_id, str(request.query_params.get("exclude_job_id") or "")))
 
 
 class ActiveSpyTargetsView(APIView):

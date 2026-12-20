@@ -3802,7 +3802,8 @@ class ConstructionPlanRunner(_CityActionMixin, BaseRunner):
         merchant_cap, freighter_cap = account_ship_capacity(base_snap)   # N-347: with the Workshop's cargo levels
         freighter_threshold = max(0, _to_int(freighter_threshold, 30000))
         if getattr(self, "_merchants_left", None) is None:
-            self._merchants_left = max(0, _to_int(base_snap.get("free_transporters"), 0))
+            self._merchants_left = max(0, _to_int(base_snap.get("free_transporters"), 0)
+                                       - self.ships_held(job_id, str(game_account_id or "")))
         room = self._merchants_left * merchant_cap
 
         merchant_cargo = {field: 0 for field in fields}

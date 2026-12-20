@@ -144,6 +144,19 @@ class BaseRunner:
                                  f"Nova tentativa em {wait // 60} min.")
         return wait
 
+    def ships_held(self, job_id: str, game_account_id: str | None, exclude_job_id: str = "") -> int:
+        """N-378: merchant ships in port kept for the character's raids (each raid's part less what it has at sea).
+        Every job that loads merchant ships leaves these alone. 0 when the hub can't say (an older hub)."""
+        if not game_account_id:
+            return 0
+        try:
+            held = int((self.hub.get_ships_held(str(game_account_id), exclude_job_id) or {}).get("held") or 0)
+        except Exception:  # noqa: BLE001 - without the answer the job uses the free ships, as before
+            return 0
+        if held > 0 and job_id:
+            self.log(job_id, "info", f"{held} barco(s) mercante(s) reservados para roubos ficam de fora.")
+        return max(0, held)
+
     def log(self, job_id: str, level: str, msg: str) -> None:
         """Send a structured log line to the hub."""
         normalized_level = _LOG_LEVEL_ALIASES.get(str(level or "").strip().lower(), str(level or "info").strip().lower() or "info")

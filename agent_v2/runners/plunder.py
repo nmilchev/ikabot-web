@@ -59,12 +59,15 @@ logger = logging.getLogger(__name__)
 
 BATTLE_CYCLE_SECONDS  = 15 * 60   # cada ciclo de batalha = 15 min
 RETURN_BUFFER_SECONDS = 5  * 60   # buffer após estimativa de retorno
-# N-378: the merchant ships kept out of the raids for the redistribution (when the character has no freighter)
+# N-378: the merchant ships kept out of the raids for shipping the loot on (when the character has no freighter)
 REDISTRIBUTION_SHIPS_SHARE = 0.10
 STORAGE_FULL_SHARE = 0.90          # the trip waits when its loot would take a resource past this share of the warehouse
 STORAGE_WAIT_SECONDS = 30 * 60
 STORAGE_MAX_WAITS = 8              # 4 h waiting for room, then the trip goes anyway (what fits is kept)
 RESOURCE_KEYS = ("wood", "wine", "marble", "crystal", "sulfur")
+TRANSSHIP_MIN = 2000               # a route smaller than this is not worth a trip
+TRANSSHIP_MAX_ROUTES = 5
+TRANSSHIP_FREIGHTER_MIN = 30000    # from this load a free freighter carries it
 ERROR_RESCHEDULE      = 5  * 60
 
 
@@ -276,9 +279,15 @@ class RaidCityRunner(BaseRunner):
             transporters = self._size_transporters(jid, ga_id, target_city_id, units, transporters,
                                                    _parse_int(inputs.get("_looted_total"), 0))
 
-        # N-378: the loot comes home to the source city; when it would not fit, the cities share it out first
+        # N-378: the loot of the last trip is home: ship it on to the other cities now (Enviar Recursos), and the
+        # next trip waits only while its loot would still not fit
+        outgoing = {}
+        if trips_done > 0 and _parse_int(inputs.get("_shipped_trip"), -1) != trips_done:
+            outgoing = self._transship(jid, ga_id, snap, source_city_id, inputs)
+            inputs = {**inputs, "_shipped_trip": trips_done}
         if transporters > 0:
-            waiting = self._storage_gate(jid, ga_id, client, snap, source_city_id, target_city_id, transporters, inputs)
+            waiting = self._storage_gate(jid, ga_id, client, snap, source_city_id, target_city_id, transporters, inputs,
+                                         outgoing=outgoing)
             if waiting is not None:
                 return waiting
 
@@ -615,9 +624,7 @@ class RaidCityRunner(BaseRunner):
                      f"rounds={report.get('rounds')} saque={loot} total={total_loot:,}")
 
             inputs = {**inputs, "_looted_total": looted_before + int(total_loot or 0)}
-            last_loot = _loot_by_resource(loot)
-            if last_loot:
-                inputs["_last_loot"] = last_loot
+            inputs["_last_loot"] = _loot_by_resource(loot)     # N-378: this trip's loot only, shipped on once
             # Se navios cheios → provavelmente mais recursos → re-raid (cheios = os navios que foram)
             sent = _parse_int(inputs.get("_transporters_sent"), 0)
             if not sent:
@@ -627,6 +634,7 @@ class RaidCityRunner(BaseRunner):
             ships_full = total_loot >= capacity * 0.9 if capacity > 0 else False
         else:
             self.log(jid, "info", "[Raid] Sem relatório recente. Assumindo que terminou.")
+            inputs = {**inputs, "_last_loot": {}}
             ships_full = False
 
         # Se ETA ainda no futuro (exército voltando) → aguardar retorno antes do próximo raid
@@ -1137,29 +1145,36 @@ class RaidCityRunner(BaseRunner):
 
     def _ship_share(self, jid: str, snap: dict, free: int, units: dict) -> int:
         """N-378: the merchant ships this raid may take. The character's ships are split between the raids it has
-        going (2 raids -> half each, 3 -> a third), with 10% kept for the redistribution of the loot unless a
-        freighter can do it; the troops always get the ships that carry them. A single raid with freighters takes
-        every free ship, as before."""
-        base = snap.get("base_snapshot") or {}
-        total = int(base.get("max_transporters") or 0) or free
+        going (2 raids -> half each, 3 -> a third), with 10% kept for shipping the loot on unless a freighter can do
+        it; the other raids' parts still in port are left alone; the troops always get the ships that carry them."""
         try:
-            raids = max(1, int((self.hub.get_raid_share(jid) or {}).get("raids") or 1))
+            answer = self.hub.get_raid_share(jid) or {}
         except Exception as exc:  # noqa: BLE001 - an older hub or a failed call: the raid goes as before
             self.log(jid, "warn", f"[Raid] Divisão dos mercantes indisponível ({exc}); usando os livres.")
             return free
-        has_freighter = int(base.get("free_freighters") or 0) > 0
-        reserve = 0 if has_freighter or total < 20 else math.ceil(total * REDISTRIBUTION_SHIPS_SHARE)
-        share = max(1, (total - reserve) // raids)
+        raids = max(1, int(answer.get("raids") or 1))
+        base = snap.get("base_snapshot") or {}
+        total = int(answer.get("total") or base.get("max_transporters") or 0) or free
+        if "share" in answer:
+            share, reserve = int(answer.get("share") or 0) or total, int(answer.get("reserve") or 0)
+        else:
+            reserve = 0 if int(base.get("free_freighters") or 0) > 0 or total < 20 else math.ceil(total * REDISTRIBUTION_SHIPS_SHARE)
+            share = max(1, (total - reserve) // raids)
+        others = max(0, int(answer.get("held_by_others") or 0))
         try:
             from game_client.actions.barbarians import calculate_transporters
             troops = calculate_transporters(units) if units else 0
         except Exception:  # noqa: BLE001
             troops = 0
-        take = min(free, max(share, troops))
+        take = max(0, min(free - others, max(share, troops)))
+        if troops and take < troops:
+            take = min(free, troops)      # the troops cannot go without their ships
         if take < free:
             parts = [f"{raids} roubo(s) ativos: parte de {share} de {total}"]
             if reserve:
-                parts.append(f"{reserve} ficam para redistribuir")
+                parts.append(f"{reserve} para a baldeação")
+            if others:
+                parts.append(f"{others} são de outro roubo")
             self.log(jid, "info", f"[Raid] Mercantes: {take} de {free} livres ({'; '.join(parts)}).")
         return take
 
@@ -1203,11 +1218,75 @@ class RaidCityRunner(BaseRunner):
                 break
         return current, limits
 
-    def _storage_gate(self, jid, ga_id, client, snap, source_city_id, target_city_id, transporters, inputs):
+    def _transship(self, jid, ga_id, snap, source_city_id, inputs) -> dict[str, int]:
+        """N-378: what the last trip brought home goes on to the other cities right away, split by the room each one
+        has (up to 90% of its warehouse). Big loads go by freighter when one is free; otherwise merchant ships, at
+        most the ships kept out of the raids for this, so the raids keep theirs. Returns what was sent on."""
+        loot = {k: int(v) for k, v in (inputs.get("_last_loot") or {}).items() if k in RESOURCE_KEYS and int(v or 0) > 0}
+        if not loot:
+            return {}
+        keys = {"wood": "resource", "wine": "1", "marble": "2", "crystal": "3", "sulfur": "4"}
+        rooms = []
+        for city in snap.get("cities") or []:
+            if not isinstance(city, dict) or not city.get("id") or str(city.get("id")) == str(source_city_id):
+                continue
+            cur = city.get("current_resources") if isinstance(city.get("current_resources"), dict) else {}
+            mx = city.get("max_resources") if isinstance(city.get("max_resources"), dict) else {}
+            room = {}
+            for name, k in keys.items():
+                limit = int(float(mx.get(k) or 0)) or int(city.get("warehouse_capacity") or 0)
+                room[name] = max(0, int(limit * STORAGE_FULL_SHARE) - int(float(cur.get(k) or 0)))
+            rooms.append((str(city.get("id")), str(city.get("name") or city.get("id")), room))
+        if not rooms:
+            return {}
+        routes: dict[str, dict[str, int]] = {}
+        for name, amount in loot.items():
+            space = sum(r[2][name] for r in rooms)
+            if space <= 0:
+                continue
+            send = min(amount, space)
+            for cid, _, room in rooms:
+                part = int(send * room[name] / space)
+                if part > 0:
+                    routes.setdefault(cid, {})[name] = part
+        routes = {cid: res for cid, res in routes.items() if sum(res.values()) >= TRANSSHIP_MIN}
+        if not routes:
+            return {}
+        biggest = sorted(routes, key=lambda cid: -sum(routes[cid].values()))[:TRANSSHIP_MAX_ROUTES]
+        base = snap.get("base_snapshot") or {}
+        free_freighters = int(base.get("free_freighters") or 0)
+        try:
+            answer = self.hub.get_raid_share(jid) or {}
+        except Exception:  # noqa: BLE001
+            answer = {}
+        reserve = int(answer.get("reserve") or 0)
+        names = {cid: name for cid, name, _ in rooms}
+        sent: dict[str, int] = {}
+        for cid in biggest:
+            res = routes[cid]
+            total = sum(res.values())
+            freighters = free_freighters > 0 and total >= TRANSSHIP_FREIGHTER_MIN
+            ships = 0 if freighters else max(1, reserve // len(biggest)) if reserve else 0
+            try:
+                self.hub.spawn_job(jid, action_code=2, inputs={
+                    "from_city": str(source_city_id), "to_city": cid, "to_city_name": names.get(cid, cid),
+                    "use_freighters": freighters, "max_ships": ships, "transport_load_percent": "100",
+                    "confirm_arrival": True, "confirmation_margin_minutes": 2, "raid_transship": True, **res})
+            except Exception as exc:  # noqa: BLE001 - the loot stays home; the warehouse check still guards it
+                self.log(jid, "warn", f"[Raid] Baldeação para {names.get(cid, cid)} não criada: {exc}")
+                continue
+            for k, v in res.items():
+                sent[k] = sent.get(k, 0) + v
+        if sent:
+            how = "cargueiro" if free_freighters else (f"até {reserve} mercantes" if reserve else "mercantes livres")
+            self.log(jid, "info", f"[Raid] Baldeação do saque: {sum(sent.values()):,} para {len(biggest)} cidade(s) ({how}).")
+        return sent
+
+    def _storage_gate(self, jid, ga_id, client, snap, source_city_id, target_city_id, transporters, inputs, outgoing=None):
         """N-378: before a trip, does its loot fit in the source city? The loot is expected as the last trip's
-        (or the spied stock), up to what the ships carry. When a resource would pass 90% of the warehouse, the
-        cities share the stock out (Distribuir Recursos, equalizing, freighters for the big loads) and the trip
-        waits for room. After 4 h without room the trip goes anyway. None = go now."""
+        (or the spied stock), up to what the ships carry; what is being shipped on already counts as gone. When a
+        resource would pass 90% of the warehouse the trip waits for room, checking every 30 min; after 4 h it goes
+        anyway. None = go now."""
         shape = {k: int(v) for k, v in (inputs.get("_last_loot") or {}).items() if k in RESOURCE_KEYS and int(v or 0) > 0}
         if not shape:
             intel = self._check_remaining_resources(jid, ga_id, target_city_id) or {}
@@ -1219,6 +1298,8 @@ class RaidCityRunner(BaseRunner):
         scale = min(1.0, cap / total) if total else 0
         expected = {k: int(v * scale) for k, v in shape.items()}
         current, limits = self._city_storage(client, snap, source_city_id)
+        for k, v in (outgoing or {}).items():
+            current[k] = max(0, current.get(k, 0) - int(v))
         full = [k for k, v in expected.items()
                 if limits.get(k) and current.get(k, 0) + v > limits[k] * STORAGE_FULL_SHARE]
         if not full:
@@ -1232,28 +1313,8 @@ class RaidCityRunner(BaseRunner):
             self.log(jid, "warn", f"[Raid] Armazém ainda cheio ({detail}) depois de {waits * STORAGE_WAIT_SECONDS // 3600} h; "
                                   "seguindo assim mesmo (o que não couber se perde).")
             return None
-        if waits == 0:
-            cities = [str(c.get("id")) for c in snap.get("cities") or [] if isinstance(c, dict) and c.get("id")]
-            if len(cities) >= 2:
-                try:
-                    self.hub.spawn_job(jid, action_code=3, inputs={
-                        "cities": cities, "strategy": "evenly",
-                        **{k: True for k in RESOURCE_KEYS},
-                        "minimum_stock": 0, "target_stock": 0, "origin_reserve_stock": 0,
-                        "useful_transfer_min": 5000, "evenly_tolerance_percent": 10,
-                        "shipment_cap": 500000, "max_routes_per_cycle": 10,
-                        "transport_load_percent": "100", "freighter_threshold": 30000,
-                        "confirm_arrival": True, "confirmation_margin_minutes": 2, "loop_enabled": False,
-                        "min_recheck_minutes": 30, "max_recheck_minutes": 120,
-                    })
-                    self.log(jid, "info", f"[Raid] Armazém perto de lotar ({detail}). Redistribuindo entre as cidades "
-                                          "antes da próxima viagem.")
-                except Exception as exc:  # noqa: BLE001 - the wait still gives the stock time to go
-                    self.log(jid, "warn", f"[Raid] Armazém perto de lotar ({detail}); redistribuição não criada: {exc}")
-            else:
-                self.log(jid, "info", f"[Raid] Armazém perto de lotar ({detail}) e só uma cidade: aguardando espaço.")
-        else:
-            self.log(jid, "info", f"[Raid] Armazém ainda sem espaço ({detail}). Nova checagem em {STORAGE_WAIT_SECONDS // 60}min.")
+        self.log(jid, "info", f"[Raid] Armazém sem espaço para o próximo saque ({detail}). "
+                              f"Nova checagem em {STORAGE_WAIT_SECONDS // 60}min.")
         return RunnerResult(success=True, reschedule_seconds=STORAGE_WAIT_SECONDS,
                             reschedule_inputs={**inputs, "_phase": "send", "_storage_waits": waits + 1,
                                                "_source_city_id": source_city_id})
