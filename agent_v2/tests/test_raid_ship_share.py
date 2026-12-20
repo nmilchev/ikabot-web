@@ -132,3 +132,23 @@ class StorageGateTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class NoShipsTests(unittest.TestCase):
+    def test_waits_for_the_first_ships_back_without_an_error(self):
+        import time
+        hub = _Hub()
+        now = int(time.time())
+        hub.get_military_movements = lambda ga: {"movements": {"movement_details": [
+            {"is_own": True, "is_returning": True, "event_time": now + 3600},
+            {"is_own": True, "is_returning": True, "event_time": now + 7200},
+            {"is_own": False, "is_returning": True, "event_time": now + 600}]}}
+        res = _runner(hub)._wait_for_ships("j", "ga", {"target_city_id": "23966"}, "98025")
+        self.assertTrue(res.success)
+        self.assertTrue(3600 <= res.reschedule_seconds <= 3600 + 5 * 60 + 1)
+        self.assertEqual(res.reschedule_inputs["_source_city_id"], "98025")
+
+    def test_without_a_reading_looks_again_in_half_an_hour(self):
+        hub = _Hub()
+        hub.get_military_movements = lambda ga: {}
+        self.assertEqual(_runner(hub)._wait_for_ships("j", "ga", {}, "1").reschedule_seconds, 30 * 60)

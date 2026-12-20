@@ -65,6 +65,7 @@ STORAGE_FULL_SHARE = 0.90          # the trip waits when its loot would take a r
 STORAGE_WAIT_SECONDS = 30 * 60
 STORAGE_MAX_WAITS = 8              # 4 h waiting for room, then the trip goes anyway (what fits is kept)
 RESOURCE_KEYS = ("wood", "wine", "marble", "crystal", "sulfur")
+NO_SHIPS_RECHECK_SECONDS = 30 * 60  # no ship at sea known: look again in this long
 TRANSSHIP_MIN = 2000               # a route smaller than this is not worth a trip
 TRANSSHIP_MAX_ROUTES = 5
 TRANSSHIP_FREIGHTER_MIN = 30000    # from this load a free freighter carries it
@@ -255,6 +256,9 @@ class RaidCityRunner(BaseRunner):
         transporters = _parse_int(inputs.get("transporters"), 0)
         if transporters <= 0:
             transporters = self._get_transporters(snap, source_city_id, client=client, jid=jid)
+        if trips_done == 0 and transporters <= 0:
+            # 20/12: a raid started while every merchant ship was away is not an error: it waits for them
+            return self._wait_for_ships(jid, ga_id, inputs, source_city_id)
         if trips_done > 0 and transporters <= 0:
             self.log(
                 jid,
@@ -276,6 +280,8 @@ class RaidCityRunner(BaseRunner):
         # them away for both legs of the trip
         if not _parse_int(inputs.get("transporters"), 0) and transporters > 0:
             transporters = self._ship_share(jid, snap, transporters, units)
+            if transporters <= 0:       # the free ones are another raid's part
+                return self._wait_for_ships(jid, ga_id, inputs, source_city_id)
             transporters = self._size_transporters(jid, ga_id, target_city_id, units, transporters,
                                                    _parse_int(inputs.get("_looted_total"), 0))
 
@@ -377,6 +383,9 @@ class RaidCityRunner(BaseRunner):
             if self.is_ip_sharing_refusal(exc):
                 wait = self.interaction_refused(jid, ga_id, str(exc), city_id=target_city_id)
                 return RunnerResult(success=True, reschedule_seconds=wait, reschedule_inputs={**inputs})
+            text = str(exc).lower()
+            if trips_done == 0 and ("barcos mercantes disponíveis" in text or "não têm espaço suficiente" in text):
+                return self._wait_for_ships(jid, ga_id, inputs, source_city_id)
             self.log(jid, "error", f"[Raid] Plunder falhou: {exc}")
             if trips_done > 0 and "barcos de comércio não têm espaço suficiente" in str(exc).lower():
                 self.log(
@@ -1142,6 +1151,29 @@ class RaidCityRunner(BaseRunner):
         except Exception as exc:
             self.log(jid, "warn", f"[Raid] Falha ao verificar recursos restantes: {exc}")
             return None
+
+    def _wait_for_ships(self, jid, ga_id, inputs, source_city_id) -> RunnerResult:
+        """No merchant ship free: wait until the first of the character's ships at sea comes back (from the last
+        movements reading), then try again. Not an error."""
+        now = int(time.time())
+        back = []
+        try:
+            details = ((self.hub.get_military_movements(ga_id) or {}).get("movements") or {}).get("movement_details") or []
+        except Exception:  # noqa: BLE001 - without the reading it checks again in a while
+            details = []
+        for m in details:
+            if not isinstance(m, dict) or not m.get("is_own", True):
+                continue
+            t = _parse_int(m.get("event_time"), 0)
+            if t > now and (m.get("is_returning") or m.get("cargo") or "transport" in str(m.get("fleet") or "")):
+                back.append(t)
+        wait = (min(back) - now + RETURN_BUFFER_SECONDS) if back else NO_SHIPS_RECHECK_SECONDS
+        wait = max(5 * 60, min(wait, 6 * 3600))
+        when = time.strftime("%H:%M", time.localtime(now + wait))
+        self.log(jid, "info", f"[Raid] Nenhum mercante livre agora (todos no mar). Aguardando o retorno dos barcos; "
+                              f"nova tentativa às {when}.")
+        return RunnerResult(success=True, reschedule_seconds=int(wait),
+                            reschedule_inputs={**inputs, "_phase": "send", "_source_city_id": source_city_id})
 
     def _ship_share(self, jid: str, snap: dict, free: int, units: dict) -> int:
         """N-378: the merchant ships this raid may take. The character's ships are split between the raids it has
