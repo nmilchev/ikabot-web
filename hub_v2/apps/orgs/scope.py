@@ -59,12 +59,14 @@ SCOPES: dict[str, tuple[str, str, bool]] = {
     # by game account (sub-account)
     "diplomacy.DiplomacyMessage": ("game_account", "game_account", False),
     "diplomacy.IPSharingSnapshot": ("game_account", "game_account", False),
+    "diplomacy.PlayerInteraction": ("game_account", "game_account", False),   # N-377
     "diplomacy.IPSharingPairResult": ("game_account", "game_account", False),   # N-334
     "diplomacy.ExitIPRecord": ("game_account", "game_account", False),          # N-297
     "diplomacy.ExitIPCrossing": ("game_account_a", "game_account", False),
     "game.DashboardCardPref": ("game_account", "game_account", False),   # N-274: a user's card of an account
     "espionage.SpyReport": ("game_account", "game_account", False),
     "espionage.RaidAlertSent": ("game_account", "game_account", False),
+    "espionage.SafehouseReading": ("game_account", "game_account", False),   # N-377
     "combat.CombatReport": ("game_account", "game_account", False),
     "combat.BattleIntel": ("report__game_account", "game_account", False),
     "combat.SimulationCheck": ("report__game_account", "game_account", True),     # checks without a report: the simulator's own
