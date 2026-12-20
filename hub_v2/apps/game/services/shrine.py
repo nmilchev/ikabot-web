@@ -13,6 +13,7 @@ from django.utils import timezone
 
 from apps.accounts.models import GameAccount
 from apps.game.models import AccountSnapshot
+from apps.jobs.services.eligibility import enabled_game_accounts
 
 GODS = {
     1: {"name": "Pã", "image": "game/gods/pan.png", "good": "madeira", "tradegood": None},
@@ -100,7 +101,8 @@ def shrines_for_organization(chosen: dict | None = None) -> list[Shrine]:
     `chosen` = {tradegood id: god id}, the organization's god for each luxury good."""
     chosen = {str(k): int(v) for k, v in (chosen or GOD_BY_TRADEGOOD_STR).items()}
     shrines = []
-    accounts = GameAccount.objects.filter(active=True, account__active=True)
+    # 20/12: also blocked characters and disabled agents stay out
+    accounts = GameAccount.objects.filter(enabled_game_accounts())
     for snap in AccountSnapshot.objects.filter(game_account__in=accounts).select_related("game_account"):
         cities = snap.cities if isinstance(snap.cities, list) else []
         state = next((c.get("shrine_state") for c in cities if isinstance(c, dict) and c.get("shrine_state")), None)

@@ -22,6 +22,7 @@ from apps.game.bbcode import ICONS as PAGE_ICONS, render as bbcode
 from apps.game.safe_html import clean as clean_html
 from apps.game.models import AccountSnapshot
 from apps.proxy.models import AccountProxyReservation
+from apps.jobs.services.eligibility import enabled_game_accounts
 
 logger = logging.getLogger(__name__)
 RESOURCES = [("gold", "Ouro", "icon_gold"), ("wood", "Madeira", "icon_wood"), ("wine", "Vinho", "icon_wine"),
@@ -55,7 +56,8 @@ class AllianceAdvisorView(LoginRequiredMixin, View):
 
 class AllianceView(LoginRequiredMixin, View):
     def accounts(self):
-        return GameAccount.objects.filter(active=True, account__active=True).select_related("account__node")
+        # 20/12: also blocked characters and disabled agents stay out
+        return GameAccount.objects.filter(enabled_game_accounts()).select_related("account__node")
 
     # ------------------------------------------------------------------ reading
     def characters(self, accounts):

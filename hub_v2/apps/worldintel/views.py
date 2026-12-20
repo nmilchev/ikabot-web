@@ -735,7 +735,10 @@ class WorldTargetRaidView(WorldIntelBaseView):
             # N-174: the accounts chosen on the card, each from its nearest city
             from apps.accounts.models import GameAccount
 
-            allowed = {str(pk) for pk in GameAccount.objects.filter(server_id=server_id).values_list("pk", flat=True)}
+            from apps.jobs.services.eligibility import enabled_game_accounts
+
+            allowed = {str(pk) for pk in GameAccount.objects.filter(enabled_game_accounts(), server_id=server_id)
+                       .values_list("pk", flat=True)}
             created, failed = [], []
             for ga_id, source_city_id in picks:
                 if ga_id not in allowed or not source_city_id.isdigit():

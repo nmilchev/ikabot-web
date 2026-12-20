@@ -44,11 +44,13 @@ def _defense(data_json) -> tuple[int, int, str]:
 def _own_cities(organization, server_id: str) -> list[tuple[int, int, str, str, str, str]]:
     """(x, y, city name, account name, game account id, city id) of every city of the organization on that server."""
     from apps.game.models import AccountSnapshot
+    from apps.jobs.services.eligibility import enabled_game_accounts
 
     out = []
-    for ga_id, name, cities in (AccountSnapshot._base_manager.filter(account__organization=organization,
-                                                                      game_account__server_id=server_id,
-                                                                      game_account__active=True)
+    # 20/12: only characters that may act (character, lobby account and agent enabled, not blocked)
+    for ga_id, name, cities in (AccountSnapshot._base_manager.filter(enabled_game_accounts("game_account__"),
+                                                                      account__organization=organization,
+                                                                      game_account__server_id=server_id)
                                 .values_list("game_account_id", "game_account__name", "cities")):
         for city in cities or []:
             if isinstance(city, dict) and city.get("x") is not None and city.get("y") is not None:

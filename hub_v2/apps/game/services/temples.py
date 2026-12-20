@@ -133,7 +133,8 @@ def _plain_text(value) -> str:
 def islands_for_organization() -> list[Island]:
     """Every island with one of our temples (the request's organization scope applies)."""
     islands: dict[str, Island] = {}
-    accounts = GameAccount.objects.filter(active=True, account__active=True).select_related("account")
+    # 20/12: also blocked characters and disabled agents stay out
+    accounts = GameAccount.objects.filter(enabled_game_accounts()).select_related("account")
     snapshots = {s.game_account_id: s for s in AccountSnapshot.objects.filter(game_account__in=accounts)}
     for ga in accounts:
         snap = snapshots.get(ga.pk)

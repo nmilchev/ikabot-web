@@ -97,3 +97,14 @@ class DisabledAccountRaidTests(TestCase):
         GameAccount.objects.filter(pk=self.ga.pk).update(blocked=True)
         self.assertEqual(_stale_game_accounts("s78-br"), [])
         self.assertEqual(_choose_raid_account("10677", "9", "s78-br"), [])
+
+    def test_the_targets_page_offers_only_enabled_characters(self):
+        from apps.game.models import AccountSnapshot
+        from apps.worldintel.services.targets import _own_cities
+
+        AccountSnapshot.objects.create(game_account=self.ga, account=self.ga.account,
+                                       cities=[{"id": 98025, "name": "Casa", "x": 50, "y": 51}])
+        org = self.ga.account.organization
+        self.assertEqual(len(_own_cities(org, "s78-br")), 1)
+        Account.objects.filter(pk=self.ga.account_id).update(active=False)
+        self.assertEqual(_own_cities(org, "s78-br"), [])
