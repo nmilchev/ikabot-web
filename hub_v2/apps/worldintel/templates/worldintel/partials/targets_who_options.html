@@ -1,0 +1,5 @@
+{% if q %}<div class="tg-who-menu" role="listbox">
+{% for tag, n in options.tags %}<button type="button" role="option" data-who="tag:{{ tag }}" data-label="[{{ tag }}]"><i class="bi bi-shield"></i><b>[{{ tag }}]</b><small>{{ n }} alvo{{ n|pluralize }}</small></button>{% endfor %}
+{% for id, name, tag, n in options.players %}<button type="button" role="option" data-who="player:{{ id }}" data-label="{{ name }}"><i class="bi bi-person"></i><b>{{ name }}</b>{% if tag %} <span>[{{ tag }}]</span>{% endif %}<small>{{ n }} alvo{{ n|pluralize }}</small></button>{% endfor %}
+{% if not options.tags and not options.players %}<p>Nenhum jogador ou aliança com alvos.</p>{% endif %}
+</div>{% endif %}

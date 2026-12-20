@@ -659,7 +659,15 @@ class WorldTargetsView(WorldIntelBaseView):
         # the filters and the pages swap only the list
         if self.request.headers.get("HX-Target") == "tg-list":
             return ["worldintel/partials/targets_raid.html"]
+        if self.request.headers.get("HX-Target") == "tgWhoList":
+            return ["worldintel/partials/targets_who_options.html"]
         return [self.template_name]
+
+    def render_to_response(self, context, **kwargs):
+        if self.request.headers.get("HX-Target") == "tgWhoList":
+            context = {**context, "options": getattr(self, "_who_options", {"tags": [], "players": []}),
+                       "q": self.request.GET.get("q", "").strip()}
+        return super().render_to_response(context, **kwargs)
 
     def get_context_data(self, **kwargs):
         from django.core.cache import cache
@@ -692,7 +700,7 @@ class WorldTargetsView(WorldIntelBaseView):
             except ValueError:
                 tmax = 0
             hide_ignored = self.request.GET.get("hide_ignored") == "1"
-            key = f"targets_raid:{getattr(organization, 'pk', '-')}:{server_id}:{min_total}:{resource}:{int(undefended)}"
+            key = f"targets_raid2:{getattr(organization, 'pk', '-')}:{server_id}:{min_total}:{resource}:{int(undefended)}"
             found = cache.get(key)
             if found is None:
                 found = raid_targets(organization, server_id, min_total=min_total, order=resource, only_undefended=undefended)
@@ -700,6 +708,15 @@ class WorldTargetsView(WorldIntelBaseView):
             targets = [t for t in found["targets"]
                        if (not tmax or (t["trip"] and t["trip"] <= tmax * 3600))
                        and not (hide_ignored and t["state"] == "ignored")]
+            # search by player or alliance (chips): only their targets
+            from .services.targets import target_matches, target_who_options
+            who = [w for w in self.request.GET.getlist("who") if w.partition(":")[0] in ("tag", "player")][:10]
+            if self.request.headers.get("HX-Target") == "tgWhoList":
+                self._who_options = target_who_options(targets, self.request.GET.get("q", ""))
+            owners = {str(t.get("owner_id") or t.get("owner") or ""): t.get("owner") for t in found["targets"]}
+            ctx["who_chips"] = [{"value": w, "label": f"[{w[4:]}]" if w.startswith("tag:") else (owners.get(w[7:]) or w[7:])}
+                                for w in who]
+            targets = [t for t in targets if target_matches(t, who)]
             query = self.request.GET.copy()
             query.pop("page", None)
             page_obj = Paginator(targets, 60).get_page(self.request.GET.get("page"))

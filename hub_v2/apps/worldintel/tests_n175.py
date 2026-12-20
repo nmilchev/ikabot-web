@@ -81,3 +81,26 @@ class PlayerMarkTests(TestCase):
         self.assertNotContains(listing, "tg-seg")                 # only the list, not the page
         card = self.client.get(f"/intel/players/detail/?owner_name=Apoio&dump={self.dump.pk}")
         self.assertContains(card, "Desmarcar")
+        # 20/12: search by player or alliance (suggestions by HTMX, chips filter the list)
+        page = self.client.get(f"/intel/targets/?view=raid&dump={self.dump.pk}")
+        self.assertContains(page, 'id="tgWhoQ"')
+        options = self.client.get(f"/intel/targets/?view=raid&q=ap&dump={self.dump.pk}",
+                                  HTTP_HX_REQUEST="true", HTTP_HX_TARGET="tgWhoList")
+        self.assertEqual(options.status_code, 200)
+        self.assertNotContains(options, "<html")
+        chosen = self.client.get(f"/intel/targets/?view=raid&who=tag:ABC&who=player:7&dump={self.dump.pk}")
+        self.assertContains(chosen, 'name="who" value="tag:ABC"')
+        self.assertContains(chosen, "[ABC]")
+
+    def test_the_search_helpers(self):
+        from apps.worldintel.services.targets import target_matches, target_who_options
+        targets = [{"owner": "Mary Jane", "owner_id": "7", "ally": "GoT"}, {"owner": "Maria", "owner_id": "8", "ally": ""},
+                   {"owner": "Zeca", "owner_id": "9", "ally": "MAR"}, {"owner": "Mary Jane", "owner_id": "7", "ally": "GoT"}]
+        found = target_who_options(targets, "mar")
+        self.assertEqual(found["tags"], [("MAR", 1)])
+        self.assertEqual([p[1] for p in found["players"]], ["Mary Jane", "Maria"])     # 2 targets first
+        self.assertEqual(target_who_options(targets, ""), {"tags": [], "players": []})
+        self.assertTrue(target_matches(targets[0], ["tag:got"]))
+        self.assertTrue(target_matches(targets[1], ["tag:GoT", "player:8"]))
+        self.assertFalse(target_matches(targets[2], ["tag:GoT", "player:8"]))
+        self.assertTrue(target_matches(targets[2], []))

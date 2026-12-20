@@ -35,6 +35,18 @@
   .tg-rank > div.self { border-color: var(--ik-sea); box-shadow: 0 0 0 1px var(--ik-sea) inset; }
   .tg-rank > div.picked { border-color: rgba(201,156,78,.7); background: rgba(201,156,78,.08); }
   .tg-rank > div.multi { opacity: .55; text-decoration: line-through; }
+  /* search by player or alliance (same look as the map's "leave out") */
+  .tg-who { position: relative; flex: 0 1 300px; min-width: 200px; }
+  .tg-who-box { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 4px 6px; min-height: 38px; cursor: text; }
+  .tg-who-box input { flex: 1; min-width: 90px; border: 0; outline: 0; background: transparent; font-size: 13px; padding: 2px; }
+  .tg-who-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 4px 2px 8px; border-radius: 999px; background: #2f5f8a14; border: 1px solid #4f86b955; color: #2f5f8a; font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .tg-who-chip button { border: 0; background: none; color: inherit; font-size: 14px; line-height: 1; padding: 0 3px; cursor: pointer; }
+  .tg-who-menu { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); background: var(--ik-paper, #fffdf7); border: 1px solid var(--ik-line); border-radius: 10px; box-shadow: 0 8px 24px #0002; max-height: 300px; overflow: auto; padding: 4px; }
+  .tg-who-menu button { display: flex; align-items: center; gap: 7px; width: 100%; text-align: left; border: 0; background: none; padding: 7px 8px; border-radius: 7px; font-size: 13px; cursor: pointer; }
+  .tg-who-menu button:hover, .tg-who-menu button:focus { background: #c99c4e1f; outline: 0; }
+  .tg-who-menu button span, .tg-who-menu button small { color: var(--ik-muted); font-size: 12px; }
+  .tg-who-menu button small { margin-left: auto; }
+  .tg-who-menu p { margin: 0; padding: 8px; color: var(--ik-muted); font-size: 13px; }
 </style>
 
 <div class="space-y-4">
@@ -85,6 +97,16 @@
         {% for key, label, icon in resources %}<option value="{{ key }}" {% if res == key %}selected{% endif %}>Mais {{ label|lower }}</option>{% endfor %}
       </select>
     </div>
+    <div class="tg-who" id="tgWho">
+      <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Jogador ou aliança</label>
+      <div class="form-input tg-who-box" onclick="this.querySelector('input').focus()">
+        <span id="tgWhoChips">{% for chip in who_chips %}<span class="tg-who-chip">{{ chip.label }}<input type="hidden" name="who" value="{{ chip.value }}"><button type="button" aria-label="Tirar {{ chip.label }}" data-who-remove>×</button></span>{% endfor %}</span>
+        <input id="tgWhoQ" name="q" type="search" autocomplete="off" placeholder="{% if who_chips %}Mais um…{% else %}Todos{% endif %}" aria-label="Buscar alvos por jogador ou aliança"
+               onchange="event.stopPropagation()"
+               hx-get="{% url 'worldintel:targets' %}" hx-include="closest form" hx-trigger="input changed delay:250ms" hx-target="#tgWhoList" hx-swap="innerHTML" hx-push-url="false" hx-sync="this:replace">
+      </div>
+      <div id="tgWhoList"></div>
+    </div>
     <div class="flex flex-wrap items-center gap-2" style="margin-left:auto; padding-bottom:6px;">
       <label class="tg-chip {% if undefended %}good{% endif %}" style="cursor:pointer; padding:4px 12px; font-size:11px;">
         <input type="checkbox" name="undefended" value="1" {% if undefended %}checked{% endif %} style="display:none;"
@@ -98,6 +120,42 @@
       </label>
     </div>
   </form>
+  <script>
+    (function () {
+      const box = document.getElementById('tgWho');
+      if (!box || box.dataset.ready) return;
+      box.dataset.ready = '1';
+      const form = box.closest('form'), chips = document.getElementById('tgWhoChips'),
+            q = document.getElementById('tgWhoQ'), list = document.getElementById('tgWhoList');
+      const reload = () => { q.placeholder = chips.children.length ? 'Mais um…' : 'Todos'; htmx.trigger(form, 'change'); };
+      list.addEventListener('click', (e) => {
+        const b = e.target.closest('button[data-who]');
+        if (!b) return;
+        if (![...chips.querySelectorAll('input')].some(i => i.value === b.dataset.who)) {
+          const chip = document.createElement('span');
+          chip.className = 'tg-who-chip';
+          chip.append(b.dataset.label);
+          const hidden = document.createElement('input');
+          hidden.type = 'hidden'; hidden.name = 'who'; hidden.value = b.dataset.who;
+          const x = document.createElement('button');
+          x.type = 'button'; x.textContent = '×'; x.dataset.whoRemove = ''; x.setAttribute('aria-label', 'Tirar ' + b.dataset.label);
+          chip.append(hidden, x);
+          chips.append(chip);
+        }
+        q.value = ''; list.innerHTML = '';
+        reload();
+      });
+      chips.addEventListener('click', (e) => {
+        if (e.target.closest('[data-who-remove]')) { e.target.closest('.tg-who-chip').remove(); reload(); }
+      });
+      document.addEventListener('click', (e) => { if (!box.contains(e.target)) list.innerHTML = ''; });
+      q.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') { list.innerHTML = ''; }
+        if (e.key === 'Enter') { e.preventDefault(); const first = list.querySelector('button[data-who]'); if (first) first.click(); }
+        if (e.key === 'Backspace' && !q.value && chips.lastElementChild) { chips.lastElementChild.remove(); reload(); }
+      });
+    })();
+  </script>
   {% endif %}
 
   {% if view == 'raid' %}

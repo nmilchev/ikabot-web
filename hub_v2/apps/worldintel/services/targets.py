@@ -108,9 +108,9 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
 
     garrison = dict(SpyReport.objects.filter(mission_id=6, target_city_id__in=ids).order_by("created_at")
                     .values_list("target_city_id", "data_json"))
-    dump_city = {cid: (island, level) for cid, island, level in WorldDumpCity.objects.filter(
+    dump_city = {cid: (island, level, ally) for cid, island, level, ally in WorldDumpCity.objects.filter(
         game_city_id__in=ids, dump__game_account__server_id=server_id).order_by("dump__captured_at")
-        .values_list("game_city_id", "island__island_id", "level")}
+        .values_list("game_city_id", "island__island_id", "level", "ally_tag")}
     raiding = set()
     for inputs_json in Job.objects.filter(action_code=RAID, status__in=("queued", "scheduled", "running")).values_list(
             "inputs_json", flat=True):
@@ -130,13 +130,13 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
         accounts = _accounts_by_trip(own, (report.target_x, report.target_y)) if own and report.target_x is not None else []
         trip = accounts[0]["trip"] if accounts else 0
         origin = f"{accounts[0]['city']} ({accounts[0]['account']})" if accounts else ""
-        island, level = dump_city.get(city_id, ("", 0))
+        island, level, ally = dump_city.get(city_id, ("", 0, ""))
         sent = alerts.get(city_id)
         state = "raiding" if city_id in raiding else (
             "ignored" if sent and sent.ignored_report_id else "alerted" if sent and sent.last_alerted_at else "new")
         out.append({
             "city_id": city_id, "island_id": island, "name": report.target_city_name,
-            "owner": report.target_owner, "owner_id": report.target_owner_id,
+            "owner": report.target_owner, "owner_id": report.target_owner_id, "ally": ally or "",
             "coords": f"{report.target_x}:{report.target_y}" if report.target_x is not None else "",
             "total": total, "read_at": report.created_at, "expires_at": report.expires_at,
             "resources": [{"key": key, "label": label, "icon": static(icon), "amount": int(data.get(key) or 0),
@@ -185,3 +185,37 @@ def piracy_overview(organization, server_id: str) -> dict:
     picked = [{"name": m.owner_name, "owner_id": m.owner_id, "in_ranking": seen_players.get(m.owner_name.casefold(), [])}
               for m in marks_of(organization, server_id, "pirate_target")]
     return {"accounts": accounts, "picked": picked}
+
+
+def target_who_options(targets: list[dict], text: str, limit: int = 8) -> dict:
+    """Players and alliances among the raid targets whose name or tag holds the text (the Alvos search)."""
+    text = (text or "").strip()[:40].casefold()
+    if not text:
+        return {"tags": [], "players": []}
+    tags: dict[str, int] = {}
+    players: dict[str, list] = {}
+    for t in targets:
+        ally = str(t.get("ally") or "")
+        if ally and text in ally.casefold():
+            tags[ally] = tags.get(ally, 0) + 1
+        owner = str(t.get("owner") or "")
+        if owner and text in owner.casefold():
+            key = str(t.get("owner_id") or owner)
+            players.setdefault(key, [key, owner, ally, 0])[3] += 1
+    return {"tags": sorted(tags.items(), key=lambda x: (-x[1], x[0].casefold()))[:limit],
+            "players": [tuple(p) for p in sorted(players.values(), key=lambda p: (-p[3], p[1].casefold()))[:limit]]}
+
+
+def target_matches(target: dict, who: list[str]) -> bool:
+    """`who` = ["tag:ABC", "player:123"]: the target belongs to one of them (empty = all)."""
+    if not who:
+        return True
+    ally = str(target.get("ally") or "").casefold()
+    owner = str(target.get("owner_id") or target.get("owner") or "")
+    for item in who:
+        kind, _, value = item.partition(":")
+        if kind == "tag" and value and value.casefold() == ally:
+            return True
+        if kind == "player" and value and value == owner:
+            return True
+    return False
