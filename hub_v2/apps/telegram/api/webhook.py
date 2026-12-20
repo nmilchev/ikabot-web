@@ -125,10 +125,14 @@ def _create_raid_job(
     from apps.espionage.models import SpyReport
     from apps.jobs.services.workflows import create_job_with_workflow
 
+    from apps.jobs.services.eligibility import enabled_game_accounts
+
     try:
         ga = GameAccount.objects.select_related("account").get(pk=ga_id)
     except GameAccount.DoesNotExist:
         return False, f"Conta {ga_id[:8]} não encontrada."
+    if not GameAccount.objects.filter(enabled_game_accounts(), pk=ga.pk).exists():
+        return False, f"{ga.name} está desativada (conta, lobby ou agente)."
 
     node = ga.account.node
     if not node:

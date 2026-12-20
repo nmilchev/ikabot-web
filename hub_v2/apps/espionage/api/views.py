@@ -19,6 +19,7 @@ from rest_framework.views import APIView
 
 from apps.accounts.models import GameAccount
 from apps.game.services.workshop import ship_capacity
+from apps.jobs.services.eligibility import enabled_game_accounts
 from apps.settings_app.models import AppSetting
 from core.auth.backends import AgentTokenAuthentication
 from core.auth.permissions import IsAgent
@@ -381,7 +382,8 @@ def _choose_raid_account(target_city_id: str, target_owner_id: str, server_id: s
     """
     from apps.game.models import AccountSnapshot
     candidates = []
-    for ga in GameAccount.objects.filter(server_id=server_id, active=True):
+    # 20/12: the character, its lobby account and its agent enabled (a disabled lobby account was suggested)
+    for ga in GameAccount.objects.filter(enabled_game_accounts(), server_id=server_id):
         snap = AccountSnapshot.objects.filter(game_account=ga).first()
         if not snap:
             continue
@@ -529,7 +531,8 @@ def _stale_game_accounts(server_id: str, max_age_minutes: int = 60) -> list[str]
     from apps.game.models import AccountSnapshot
     cutoff = timezone.now() - timedelta(minutes=max_age_minutes)
     stale = []
-    for ga in GameAccount.objects.filter(server_id=server_id, active=True):
+    # 20/12: the character, its lobby account and its agent enabled (a disabled lobby account was suggested)
+    for ga in GameAccount.objects.filter(enabled_game_accounts(), server_id=server_id):
         snap = AccountSnapshot.objects.filter(game_account=ga).first()
         if not snap or (snap.updated_at and snap.updated_at < cutoff):
             stale.append(str(ga.id))

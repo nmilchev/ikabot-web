@@ -76,3 +76,24 @@ class RaidIntelTests(TestCase):
         self.assertNotIn("/espionage/", line["title"])
         link = [f for f in line["fields"] if f["href"]]
         self.assertEqual(link[0]["href"], "/espionage/?target_city=10677&mission_id=6")
+
+
+class DisabledAccountRaidTests(TestCase):
+    """20/12: the alert suggested characters whose lobby account was disabled."""
+
+    def setUp(self):
+        RaidIntelTests.setUp(self)
+
+    def test_the_raid_button_refuses_a_disabled_lobby_account(self):
+        Account.objects.filter(pk=self.ga.account_id).update(active=False)
+        ok, msg = _create_raid_job("10677", "1482", str(self.ga.pk), source_city_id="98025")
+        self.assertFalse(ok)
+        self.assertIn("desativada", msg)
+        self.assertFalse(Job.objects.filter(action_code=1008).exists())
+
+    def test_the_suggestion_leaves_out_blocked_and_disabled_characters(self):
+        from apps.espionage.api.views import _choose_raid_account, _stale_game_accounts
+
+        GameAccount.objects.filter(pk=self.ga.pk).update(blocked=True)
+        self.assertEqual(_stale_game_accounts("s78-br"), [])
+        self.assertEqual(_choose_raid_account("10677", "9", "s78-br"), [])
