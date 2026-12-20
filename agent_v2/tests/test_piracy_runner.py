@@ -27,7 +27,19 @@ def _load_piracy_runner_module():
     base_mod = types.ModuleType("runners.base")
 
     class BaseRunner:
-        pass
+        # N-377: the interaction rule of the real base runner (no hub here: always allowed)
+        @staticmethod
+        def is_ip_sharing_refusal(message):
+            return "partilha de ip" in str(message or "").casefold()
+
+        def interaction_gate(self, *args, **kwargs):
+            return None
+
+        def interaction_sent(self, *args, **kwargs):
+            return None
+
+        def interaction_refused(self, *args, **kwargs):
+            return 600
 
     class RunnerResult:
         def __init__(self, *args, **kwargs):

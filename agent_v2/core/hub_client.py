@@ -811,6 +811,47 @@ class HubClient:
         except Exception:
             return {}
 
+    # ── N-377: interactions with other players (IP sharing rule) ─────────────
+    def interaction_check(self, game_account_id: str, *, city_ids=(), player_ids=()) -> dict:
+        """{key: verdict} -- verdict {ok, code, reason, by, until, player_id, player}. Empty on a hub error
+        (the caller goes on: the worst case is a refusal of the game, which is handled)."""
+        try:
+            resp = self._post("/api/agent/interactions/check", {
+                "game_account_id": game_account_id, "city_ids": [str(c) for c in city_ids if c],
+                "player_ids": [str(p) for p in player_ids if p]})
+            return dict((resp or {}).get("verdicts") or {})
+        except Exception:
+            return {}
+
+    def interaction_record(self, game_account_id: str, kind: str, *, city_id: str = "", player_id: str = "",
+                           name: str = "", job_id: str = "", until: str = "") -> None:
+        try:
+            self._post("/api/agent/interactions/record", {
+                "game_account_id": game_account_id, "kind": kind, "city_id": str(city_id or ""),
+                "player_id": str(player_id or ""), "name": name, "job_id": job_id or None, "until": until or None})
+        except Exception:
+            pass
+
+    def interaction_refused(self, game_account_id: str, *, city_id: str = "", player_id: str = "",
+                            name: str = "", message: str = "", job_id: str = "") -> dict:
+        try:
+            return self._post("/api/agent/interactions/refused", {
+                "game_account_id": game_account_id, "city_id": str(city_id or ""), "player_id": str(player_id or ""),
+                "name": name, "message": message, "job_id": job_id or None}) or {}
+        except Exception:
+            return {}
+
+    def save_safehouse(self, game_account_id: str, city_id: str, city_name: str, groups: list[dict]) -> None:
+        """N-377: what the hideout showed (every spy group of that city) -- the page is already open."""
+        try:
+            self._post("/api/agent/espionage/safehouse", {
+                "game_account_id": game_account_id, "city_id": str(city_id), "city_name": city_name,
+                "groups": [{k: g.get(k) for k in ("owner", "city_name", "target_city_id", "count_in_use", "is_waiting",
+                                                  "is_travelling", "is_returning", "return_timestamp")}
+                           for g in groups or [] if isinstance(g, dict)]})
+        except Exception:
+            pass
+
     def list_active_spy_targets(self, game_account_id: str) -> list[dict]:
         """GET /api/agent/jobs/active-spy-targets/?ga_id=X
         Lista alvos com jobs ac=15 ativos pro GA. Usado pra detectar grupos órfãos.

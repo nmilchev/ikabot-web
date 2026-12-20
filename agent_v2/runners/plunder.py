@@ -249,6 +249,13 @@ class RaidCityRunner(BaseRunner):
             transporters = self._size_transporters(jid, ga_id, target_city_id, units, transporters,
                                                    _parse_int(inputs.get("_looted_total"), 0))
 
+        # N-377: another character sharing IP with this one dealing with the same player -> the game refuses
+        blocked = self.interaction_gate(jid, ga_id, city_id=target_city_id)
+        if blocked:
+            if blocked.get("permanent"):
+                return RunnerResult(success=False, data={"error": "interaction_same_group"})
+            return RunnerResult(success=True, reschedule_seconds=blocked["wait_seconds"], reschedule_inputs={**inputs})
+
         # Blockade PRIMEIRO (se configurado) — sempre na primeira viagem.
         # Não depende de enemy_fleet — se needs_blockade=True, vai bloquear.
         needs_blockade = bool(inputs.get("needs_blockade", False))
@@ -280,6 +287,7 @@ class RaidCityRunner(BaseRunner):
                         island_id=int(island_id),
                         fleet_units=blockade_fleet,
                     )
+                    self.interaction_sent(jid, ga_id, "attack", city_id=target_city_id)
                     fleet_wait = (fleet_travel_secs + 120) if fleet_travel_secs > 30 else (5 * 60)
                     self.log(jid, "info",
                              f"[Raid] ⚓ Blockade enviado: {blockade_fleet}. "
@@ -295,6 +303,9 @@ class RaidCityRunner(BaseRunner):
                         },
                     )
                 except Exception as exc:
+                    if self.is_ip_sharing_refusal(exc):
+                        wait = self.interaction_refused(jid, ga_id, str(exc), city_id=target_city_id)
+                        return RunnerResult(success=True, reschedule_seconds=wait, reschedule_inputs={**inputs})
                     self.log(jid, "warn",
                              f"[Raid] Blockade falhou: {exc}. Prosseguindo sem bloqueio.")
 
@@ -312,6 +323,9 @@ class RaidCityRunner(BaseRunner):
                 transporters=transporters,
             )
         except Exception as exc:
+            if self.is_ip_sharing_refusal(exc):
+                wait = self.interaction_refused(jid, ga_id, str(exc), city_id=target_city_id)
+                return RunnerResult(success=True, reschedule_seconds=wait, reschedule_inputs={**inputs})
             self.log(jid, "error", f"[Raid] Plunder falhou: {exc}")
             if trips_done > 0 and "barcos de comércio não têm espaço suficiente" in str(exc).lower():
                 self.log(
@@ -331,6 +345,7 @@ class RaidCityRunner(BaseRunner):
                 )
             return RunnerResult(success=False, reschedule_seconds=ERROR_RESCHEDULE)
 
+        self.interaction_sent(jid, ga_id, "pillage", city_id=target_city_id)
         sent_ships = int((plunder_result or {}).get("transporters") or transporters)
         if sent_ships != transporters:
             self.log(jid, "info", f"[Raid] Navios livres na tela do jogo: {sent_ships} (enviados {sent_ships} de {transporters})")

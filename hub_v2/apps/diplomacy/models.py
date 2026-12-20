@@ -155,3 +155,34 @@ class ExitIPCrossing(UUIDTimestampModel):
     class Meta:
         ordering = ["-last_at"]
         constraints = [models.UniqueConstraint(fields=["ip", "game_account_a", "game_account_b"], name="diplo_exitip_crossing_uniq")]
+
+
+class PlayerInteraction(UUIDTimestampModel):
+    """N-377: one of our characters dealing with another player (spies inside, fleet or army on the way, trade).
+
+    The game refuses ("acordo de partilha de IP") when another character of the same IP sharing group has a
+    movement open with the same player: not a fixed time, it ends when the first one's movements end (game
+    administration, forum 2022 / BR tutorial 2023). A row stays open until the agent closes it (spies
+    recalled, fleet back, goods delivered); "until" is the ceiling in case nobody closes it.
+    """
+    SPY, ATTACK, PILLAGE, PIRACY, TRADE, TRANSPORT, OTHER, REFUSED = (
+        "spy", "attack", "pillage", "piracy", "trade", "transport", "other", "refused")
+    KINDS = [(SPY, "Espionagem"), (ATTACK, "Ataque"), (PILLAGE, "Saque"), (PIRACY, "Pirataria"),
+             (TRADE, "Comércio"), (TRANSPORT, "Transporte"), (OTHER, "Outra"), (REFUSED, "Recusada pelo jogo")]
+
+    objects = OrgScopedManager()
+    game_account = models.ForeignKey("accounts.GameAccount", on_delete=models.CASCADE,
+                                     related_name="player_interactions")
+    server_id = models.CharField(max_length=32)
+    target_player_id = models.CharField(max_length=32)
+    target_name = models.CharField(max_length=128, blank=True, default="")
+    kind = models.CharField(max_length=16, choices=KINDS, default=OTHER)
+    started_at = models.DateTimeField()
+    ended_at = models.DateTimeField(null=True, blank=True)   # movements over: the group is free again
+    until = models.DateTimeField()                           # ceiling when nobody closes it
+    job_id = models.UUIDField(null=True, blank=True)
+    message = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        indexes = [models.Index(fields=["server_id", "target_player_id", "ended_at"], name="interaction_open_idx")]
+        ordering = ["-started_at"]

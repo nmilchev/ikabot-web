@@ -207,6 +207,8 @@ class SpyRunner(BaseRunner):
             # ── Estado da safehouse ───────────────────────────────────────────
             self.log(jid, "info", f"[{phase.upper()}] Lendo safehouse {city_id}")
             state     = client.get_safehouse_state(city_id, position=safehouse_position)
+            # N-377: the page is open anyway: the hub keeps it (who is spying whom, and the IP sharing rule)
+            self.hub.save_safehouse(ga_id, city_id, "", state.get("target_groups") or [])
             available = int(state.get("available_spies") or 0)
             total     = int(state.get("total_spies") or 0)
             in_use    = int(state.get("in_use_spies") or 0)
@@ -417,8 +419,26 @@ class SpyRunner(BaseRunner):
                     self.log(jid, "info",
                         f"[INFILTRATING_ONLY] Enviando {agents}ag+{decoys}dec "
                         f"→ sucesso={opt['success']}% risco={opt['agent_risk']}%")
+                    blocked = self.interaction_gate(jid, ga_id, city_id=target_city_id, player_id=target_owner_id)
+                    if blocked:
+                        self.save_game_client(ga_id, client)
+                        return self._interaction_blocked(jid, inputs, blocked, stationed=stationed, in_transit=in_transit,
+                                                         target_city_id=target_city_id, source_city_id=city_id,
+                                                         target_owner_id=target_owner_id, ga_id=ga_id,
+                                                         recovery=_rec(phase="infiltrating_only"))
                     ok, msg = self._send_spy_raw(client, city_id, target_city_id, island_id, 1, agents, decoys)
+                    if not ok and self.is_ip_sharing_refusal(msg):
+                        wait = self.interaction_refused(jid, ga_id, msg, city_id=target_city_id,
+                                                        player_id=target_owner_id, name=target_owner)
+                        self.save_game_client(ga_id, client)
+                        return self._interaction_blocked(jid, inputs, {"wait_seconds": wait, "code": "refused"},
+                                                         stationed=stationed, in_transit=in_transit,
+                                                         target_city_id=target_city_id, source_city_id=city_id,
+                                                         target_owner_id=target_owner_id, ga_id=ga_id,
+                                                         recovery=_rec(phase="infiltrating_only"))
                     if ok:
+                        self.interaction_sent(jid, ga_id, "spy", city_id=target_city_id, player_id=target_owner_id,
+                                              name=target_owner)
                         wait = self._arrival_wait(tgroups, ARRIVAL_WAIT)
                         self.log(jid, "info", f"Infiltração enviada. Retorno estimado em {wait}s.")
                         self.save_game_client(ga_id, client)
@@ -587,12 +607,38 @@ class SpyRunner(BaseRunner):
                         f"→ sucesso={risk['success']}% risco={risk['agent_risk']}% "
                         f"(precisamos {needed} estacionados no total, temos {stationed})")
 
+                    # N-377: another character sharing IP with this one dealing with the same player -> the game refuses
+                    blocked = self.interaction_gate(jid, ga_id, city_id=target_city_id, player_id=target_owner_id)
+                    if blocked:
+                        self.save_game_client(ga_id, client)
+                        return self._interaction_blocked(jid, inputs, blocked, stationed=stationed, in_transit=in_transit,
+                                                         target_city_id=target_city_id, source_city_id=city_id,
+                                                         target_owner_id=target_owner_id, ga_id=ga_id,
+                                                         recovery=_rec(phase="accumulating", missions_pending=missions_pending,
+                                                                       missions_done=missions_done, sent_total=r_sent_total,
+                                                                       arrival_at=r_arrival_at, no_progress_cycles=no_progress,
+                                                                       last_stationed=stationed))
+
                     send_result = client.send_spy(
                         source_city_id=city_id, target_city_id=target_city_id,
                         island_id=island_id, mission_id=1, agents=ag, decoys=dec,
                     )
                     ok, msg = send_result.get("success", False), send_result.get("message", "")
+                    if not ok and self.is_ip_sharing_refusal(msg):
+                        wait = self.interaction_refused(jid, ga_id, msg, city_id=target_city_id,
+                                                        player_id=target_owner_id, name=target_owner)
+                        self.save_game_client(ga_id, client)
+                        return self._interaction_blocked(jid, inputs, {"wait_seconds": wait, "code": "refused"},
+                                                         stationed=stationed, in_transit=in_transit,
+                                                         target_city_id=target_city_id, source_city_id=city_id,
+                                                         target_owner_id=target_owner_id, ga_id=ga_id,
+                                                         recovery=_rec(phase="accumulating", missions_pending=missions_pending,
+                                                                       missions_done=missions_done, sent_total=r_sent_total,
+                                                                       arrival_at=r_arrival_at, no_progress_cycles=no_progress,
+                                                                       last_stationed=stationed))
                     if ok:
+                        self.interaction_sent(jid, ga_id, "spy", city_id=target_city_id, player_id=target_owner_id,
+                                              name=target_owner)
                         # Pegar return_timestamp diretamente do response do send.
                         # Se não vier no response, fazer fallback com releitura da safehouse.
                         travel = 0
@@ -1534,6 +1580,21 @@ class SpyRunner(BaseRunner):
                                        event_key="spy_done")
         except Exception as exc:
             logger.warning("Telegram spy_done falhou: %s", exc)
+
+    def _interaction_blocked(self, jid: str, inputs: dict, verdict: dict, *, stationed: int, in_transit: int,
+                             target_city_id: str, source_city_id: str, target_owner_id: str, ga_id: str,
+                             recovery: dict) -> RunnerResult:
+        """N-377: this character may not deal with the target's owner now. In a campaign with nothing of ours there
+        yet, the target goes back to the campaign (another character takes it); otherwise wait and try again."""
+        nothing_there = stationed == 0 and in_transit == 0
+        if nothing_there and (inputs.get("__root_job_id") or verdict.get("permanent")):
+            self._notify_parent(jid, inputs, success=False, data={
+                "interaction_blocked": True, "target_city_id": target_city_id, "source_city_id": source_city_id,
+                "owner_id": target_owner_id, "game_account_id": ga_id, "missions_done": [], "missions_failed": []})
+            self.log(jid, "info", "Alvo devolvido à campanha para outra conta.")
+            return RunnerResult(success=True, data={"skipped": "interaction_blocked", "code": verdict.get("code")})
+        return RunnerResult(success=True, reschedule_seconds=int(verdict.get("wait_seconds") or ERROR_RESCHEDULE),
+                            reschedule_inputs={**inputs, "__recovery": recovery})
 
     def _notify_parent(self, jid: str, inputs: dict, *, success: bool, data: dict) -> None:
         """Notifica runner pai (WorldSpyRunner ac=16) via mailbox pattern.

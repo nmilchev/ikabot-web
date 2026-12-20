@@ -70,6 +70,80 @@ class BaseRunner:
         exc_str = str(exc).lower()
         return any(k in exc_str for k in BaseRunner._TRANSIENT_ERRORS)
 
+    # ── N-377: interactions with other players ───────────────────────────────
+    # Characters that share IP may not deal with the same player at the same time (spies, fleets, armies, trade);
+    # the game refuses with "acordo de partilha de IP". Every job that deals with another player asks the hub
+    # first, records what it sent, and reports a refusal. The hub closes the interaction itself when a fresh
+    # reading of the game shows nothing linking the character to that player any more.
+    IP_SHARING_TEXTS = ("partilha de ip", "ip sharing", "ip-sharing")
+    INTERACTION_WAIT_MIN = 5 * 60
+    INTERACTION_WAIT_MAX = 6 * 3600
+
+    @classmethod
+    def is_ip_sharing_refusal(cls, message: Any) -> bool:
+        text = str(message or "").casefold()
+        return any(t in text for t in cls.IP_SHARING_TEXTS)
+
+    def _interaction_wait(self, verdict: dict) -> int:
+        until = str(verdict.get("until") or "")
+        wait = 30 * 60
+        if until:
+            try:
+                wait = int((datetime.fromisoformat(until.replace("Z", "+00:00")) - datetime.now(timezone.utc)).total_seconds())
+            except ValueError:
+                pass
+        return max(self.INTERACTION_WAIT_MIN, min(self.INTERACTION_WAIT_MAX, wait + random.randint(60, 240)))
+
+    def _interaction_text(self, verdict: dict) -> str:
+        who = verdict.get("player") or verdict.get("player_id") or "este jogador"
+        code = verdict.get("code")
+        until = str(verdict.get("until") or "")
+        hhmm = ""
+        if until:
+            try:
+                hhmm = datetime.fromisoformat(until.replace("Z", "+00:00")).astimezone().strftime("%H:%M")
+            except ValueError:
+                pass
+        if code == "same_group":
+            return f"{who} tem partilha de IP com esta conta: não é possível interagir"
+        if code == "refused":
+            return f"o jogo recusou {who} por partilha de IP; nova tentativa{' às ' + hhmm if hhmm else ' mais tarde'}"
+        return (f"{verdict.get('by') or 'outra conta'} (partilha de IP) está com {who}"
+                f"{'; livre por volta de ' + hhmm if hhmm else ''}")
+
+    def interaction_gate(self, job_id: str, ga_id: str, *, city_id: Any = "", player_id: Any = "") -> dict | None:
+        """None when this character may deal with the player now; otherwise the verdict, with "wait_seconds"
+        and "permanent" (a player this character shares IP with: never). A hub error lets the job go on."""
+        key = str(city_id or player_id or "").strip()
+        if not key or not ga_id:
+            return None
+        verdicts = self.hub.interaction_check(ga_id, city_ids=[key] if city_id else [],
+                                              player_ids=[key] if not city_id else [])
+        verdict = verdicts.get(key) if isinstance(verdicts, dict) else None
+        if not verdict or verdict.get("ok", True):
+            return None
+        verdict = {**verdict, "wait_seconds": self._interaction_wait(verdict),
+                   "permanent": verdict.get("code") == "same_group"}
+        self.log(job_id, "info", f"Interação em espera: {self._interaction_text(verdict)}.")
+        return verdict
+
+    def interaction_sent(self, job_id: str, ga_id: str, kind: str, *, city_id: Any = "", player_id: Any = "",
+                         name: str = "", until_ts: int | None = None) -> None:
+        """Something was sent to the player (spies, fleet, army, goods): the group waits until it is over."""
+        until = datetime.fromtimestamp(int(until_ts), tz=timezone.utc).isoformat() if until_ts else ""
+        self.hub.interaction_record(ga_id, kind, city_id=str(city_id or ""), player_id=str(player_id or ""),
+                                    name=name, job_id=job_id, until=until)
+
+    def interaction_refused(self, job_id: str, ga_id: str, message: str, *, city_id: Any = "", player_id: Any = "",
+                            name: str = "") -> int:
+        """The game said "acordo de partilha de IP": record it (the hub works out until when) and return the wait."""
+        resp = self.hub.interaction_refused(ga_id, city_id=str(city_id or ""), player_id=str(player_id or ""),
+                                            name=name, message=str(message or ""), job_id=job_id)
+        wait = self._interaction_wait({"until": (resp or {}).get("until")})
+        self.log(job_id, "warn", f"O jogo recusou por partilha de IP: {str(message or '')[:120]}. "
+                                 f"Nova tentativa em {wait // 60} min.")
+        return wait
+
     def log(self, job_id: str, level: str, msg: str) -> None:
         """Send a structured log line to the hub."""
         normalized_level = _LOG_LEVEL_ALIASES.get(str(level or "").strip().lower(), str(level or "info").strip().lower() or "info")

@@ -144,6 +144,12 @@ jobs:
           cd agent_v2
           PYTHONPATH=. python -m unittest discover -s tests -p test_ip_sharing.py
 
+      - name: Test interactions between players (IP sharing rule)
+        run: |
+          python hub_v2/manage.py test apps.diplomacy.tests_n377 --settings=config.settings.test --noinput
+          cd agent_v2
+          PYTHONPATH=. python -m unittest discover -s tests -p test_interaction_rule.py
+
       - name: Test manual control gateway
         run: python hub_v2/manage.py test apps.manual_control --settings=config.settings.test --noinput
 

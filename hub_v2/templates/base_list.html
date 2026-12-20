@@ -16,6 +16,7 @@
      Alpine x-data) that must survive HTMX swaps of the content inside — see
      jobs/workflow_list.html for why (bulk-selection state otherwise resets on every
      page/filter change, since hx-swap="innerHTML" replaces everything inside). -->
+{% block before_table %}{% endblock %}
 <div id="table-content" {% block table_content_attrs %}{% endblock %}>
   {% block table_content %}{% endblock %}
 </div>

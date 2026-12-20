@@ -1231,4 +1231,10 @@ class MilitaryMovementsUpdateView(APIView):
             current["probes"] = probes
         snap.movements = current
         snap.save(update_fields=["movements", "updated_at"])
+        if movements.get("movement_details") is not None:
+            try:  # N-377: a fresh military advisor reading closes the interactions nothing links any more
+                from apps.diplomacy import interactions
+                interactions.reconcile(ga)
+            except Exception:
+                logger.exception("N-377: interaction reconcile failed for %s", ga.pk)
         return Response({"ok": True})

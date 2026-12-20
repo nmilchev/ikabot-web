@@ -146,3 +146,18 @@ class RaidAlertSent(UUIDTimestampModel):
 
     def __str__(self):
         return f"RaidAlert {self.target_city_id} last={self.last_report_id} ignored={self.ignored_report_id}"
+
+
+class SafehouseReading(UUIDTimestampModel):
+    """N-377: the last reading of one hideout -- every group of spies of that city, whatever the target:
+    stationed, on the way or coming back. The spy jobs already open this page on every cycle; the agent
+    sends what it saw. Shown on the espionage page (who is spying whom) and used inside the system."""
+    objects = OrgScopedManager()
+    game_account = models.ForeignKey("accounts.GameAccount", on_delete=models.CASCADE, related_name="safehouse_readings")
+    city_id = models.CharField(max_length=32)
+    city_name = models.CharField(max_length=128, blank=True, default="")
+    groups = models.JSONField(default=list)
+    read_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["game_account", "city_id"], name="safehouse_reading_once")]

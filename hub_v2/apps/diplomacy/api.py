@@ -218,3 +218,65 @@ class DiplomacyMessagesSaveView(APIView):
             {"saved": saved, "new_count": new_count, "message_ids": message_ids},
             status=status.HTTP_200_OK,
         )
+
+
+class InteractionView(APIView):
+    """N-377: before dealing with another player, when it starts, and when the game refuses.
+
+    POST /api/agent/interactions/check/    {game_account_id, city_ids: [..] | player_ids: [..]}  -> {verdicts: {key: {...}}}
+    POST /api/agent/interactions/record/   {game_account_id, kind, city_id | player_id, name, job_id, until}  (movement sent)
+    POST /api/agent/interactions/refused/  {game_account_id, city_id | player_id, name, message, job_id}
+    POST /api/agent/interactions/pick/     {game_account_ids: [..], city_id | player_id}  -> {game_account_ids: [..]}
+    Ending is not reported by the jobs: the hub closes a movement when a fresh reading of the game shows nothing
+    linking the character to that player any more (see interactions.reconcile).
+    """
+    authentication_classes = [AgentTokenAuthentication]
+    permission_classes = [IsAgent]
+    op = ""     # fixed per route (no URL parameter: the agent policy only allows known ones)
+
+    def post(self, request):
+        from django.utils.dateparse import parse_datetime
+        from . import interactions
+        from .models import PlayerInteraction
+
+        op = self.op
+        data = request.data if isinstance(request.data, dict) else {}
+        city, player = str(data.get("city_id") or "").strip(), str(data.get("player_id") or "").strip()
+        if op == "pick":
+            # a campaign hands targets to characters of other nodes too: read-only, within the organization
+            from apps.accounts.models import Node
+            node = Node._base_manager.filter(pk=request.agent_node_id).first()
+            ids = [str(i) for i in (data.get("game_account_ids") or [])][:200]
+            candidates = GameAccount._base_manager.filter(pk__in=ids, account__organization_id=getattr(node, "organization_id", None)).select_related("account")
+            ordered = interactions.pick(candidates, player_id=player or None, city_id=city or None)
+            return Response({"game_account_ids": [str(ga.pk) for ga in ordered]})
+        from apps.accounts.models import Node
+        node = Node._base_manager.filter(pk=request.agent_node_id).first()
+        if op == "check":
+            # read-only: a campaign asks about characters of other nodes of the same organization too
+            scope_q = {"account__organization_id": getattr(node, "organization_id", None)}
+        else:
+            # the token is organization-wide: only the accounts of the agent's own node write
+            scope_q = {"account__node_id": request.agent_node_id}
+        ga = (GameAccount._base_manager.filter(pk=str(data.get("game_account_id") or ""), **scope_q)
+              .select_related("account").first())
+        if ga is None:
+            return Response({"error": "game_account_id not found for this agent."}, status=status.HTTP_404_NOT_FOUND)
+        job = data.get("job_id") or None
+        if op == "check":
+            cities = [str(i) for i in (data.get("city_ids") or ([city] if city else []))][:500]
+            players = [str(i) for i in (data.get("player_ids") or ([player] if player else []))][:500]
+            verdicts = interactions.check_many(ga, players=players, cities=cities)
+            return Response({"verdicts": {k: v.as_dict() for k, v in verdicts.items()}})
+        if op == "record":
+            kind = data.get("kind") if data.get("kind") in dict(PlayerInteraction.KINDS) else PlayerInteraction.OTHER
+            until = parse_datetime(str(data.get("until") or "")) if data.get("until") else None
+            row = interactions.start(ga, kind, player_id=player or None, city_id=city or None,
+                                     name=data.get("name", ""), job=job, until=until)
+            return Response({"ok": bool(row)}, status=status.HTTP_201_CREATED)
+        if op == "refused":
+            row = interactions.refused(ga, player_id=player or None, city_id=city or None, name=data.get("name", ""),
+                                       message=data.get("message", ""), job=job)
+            return Response({"ok": bool(row), "until": row.until.isoformat() if row else None},
+                            status=status.HTTP_201_CREATED)
+        return Response({"error": "unknown operation."}, status=status.HTTP_404_NOT_FOUND)

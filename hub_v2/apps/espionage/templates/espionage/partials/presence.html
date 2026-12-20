@@ -1,0 +1,84 @@
+{% if players %}
+<style>
+  .sp-box{border:1px solid var(--ik-line);border-radius:12px;background:#fffdf8;margin-bottom:18px;overflow:hidden}
+  .sp-top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 12px;background:var(--ik-sand);border-bottom:1px solid var(--ik-line)}
+  .sp-top h2{font-size:15px;font-weight:700;color:#3b2f22;margin:0 6px 0 0}
+  .sp-top.closed{border-bottom:0}
+  .sp-fold{display:inline-flex;align-items:center;gap:6px;background:none;border:0;padding:0;cursor:pointer}
+  .sp-top input{margin-left:auto;font-size:13px;padding:4px 10px;border:1px solid var(--ik-line);border-radius:8px;background:#fff;min-width:200px}
+  .sp-list{max-height:460px;overflow:auto}
+  .sp-cols,.sp-sum{display:grid;grid-template-columns:minmax(150px,1.4fr) minmax(120px,1fr) 70px minmax(140px,1fr) minmax(230px,1.5fr) 18px;gap:10px;align-items:center;padding:7px 12px}
+  .sp-cols{position:sticky;top:0;background:#f7f1e6;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#7a6a55;border-bottom:1px solid var(--ik-line);z-index:1}
+  .sp-item{border-bottom:1px solid var(--ik-line)}
+  .sp-item:last-child{border-bottom:0}
+  .sp-sum{cursor:pointer;list-style:none;font-size:13px}
+  .sp-sum::-webkit-details-marker{display:none}
+  .sp-sum:hover{background:#faf5ec}
+  .sp-item.stale .sp-sum{opacity:.55}
+  .sp-who{font-weight:700;color:#3b2f22;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sp-who small{font-weight:500;color:#7a6a55;margin-left:4px}
+  .sp-acc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#3b2f22}
+  .sp-acc.split{color:#8f2f2f;font-weight:600}
+  .sp-cities{font-variant-numeric:tabular-nums;color:#3b2f22}
+  .sp-cities.part{color:#9a6b12;font-weight:600}
+  .sp-pill{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;padding:1px 7px;border-radius:999px;margin-right:3px;white-space:nowrap}
+  .sp-pill.in{background:#e6f2e8;color:#22573a}
+  .sp-pill.go{background:#e5eef8;color:#24507a}
+  .sp-pill.back{background:#f1ece4;color:#7a6a55}
+  .sp-time{font-size:12px;color:#5b4c3a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sp-time span{margin-right:8px}
+  .sp-chev{color:#a8957a;transition:transform .15s}
+  details[open] .sp-chev{transform:rotate(90deg)}
+  .sp-rows{background:#fbf8f2;padding:4px 12px 8px 26px}
+  .sp-row{display:grid;grid-template-columns:minmax(150px,1fr) minmax(120px,1fr) 90px 120px;gap:10px;font-size:12px;padding:3px 0;color:#5b4c3a}
+  .sp-row.stale{opacity:.55}
+</style>
+<section class="sp-box" x-data="{ q: '', open: localStorage.getItem('spy-presence-open') !== '0' }"
+         x-init="$watch('open', v => localStorage.setItem('spy-presence-open', v ? '1' : '0'))">
+  <div class="sp-top" :class="open ? '' : 'closed'">
+    <button type="button" class="sp-fold" @click="open = !open" :aria-expanded="open">
+      <i class="bi bi-chevron-right sp-chev" :style="open ? 'transform:rotate(90deg)' : ''"></i>
+      <h2><i class="bi bi-eye"></i> Espiões em campo</h2>
+    </button>
+    <span class="sp-pill in" title="estacionados"><i class="bi bi-eye-fill"></i>{{ totals.waiting }}</span>
+    <span class="sp-pill go" title="a caminho"><i class="bi bi-arrow-right"></i>{{ totals.travelling }}</span>
+    <span class="sp-pill back" title="voltando"><i class="bi bi-arrow-return-left"></i>{{ totals.returning }}</span>
+    <span class="text-muted" style="font-size:12px">{{ players|length }} jogador{{ players|length|pluralize:"es" }}</span>
+    <input type="search" x-model="q" x-show="open" placeholder="Jogador ou conta...">
+  </div>
+  <div class="sp-list" x-show="open" x-cloak>
+    <div class="sp-cols"><span>Jogador</span><span>Conta</span><span>Cidades</span><span>Espiões</span><span>Horário</span><span></span></div>
+    {% for p in players %}
+    <details class="sp-item{% if p.stale %} stale{% endif %}"
+             x-show="!q || $el.dataset.k.includes(q.toLowerCase())" data-k="{{ p.owner|lower }} {{ p.accounts|join:' '|lower }}">
+      <summary class="sp-sum">
+        <span class="sp-who">{{ p.owner }}{% if p.tag %}<small>[{{ p.tag }}]</small>{% endif %}</span>
+        <span class="sp-acc{% if p.split %} split{% endif %}" {% if p.split %}title="mais de uma conta no mesmo jogador"{% endif %}>{{ p.accounts|join:", " }}</span>
+        <span class="sp-cities{% if p.total_cities and p.spied < p.total_cities %} part{% endif %}">{{ p.spied }}{% if p.total_cities %}/{{ p.total_cities }}{% endif %}</span>
+        <span>
+          {% if p.waiting %}<span class="sp-pill in"><i class="bi bi-eye-fill"></i>{{ p.waiting }}</span>{% endif %}
+          {% if p.travelling %}<span class="sp-pill go"><i class="bi bi-arrow-right"></i>{{ p.travelling }}</span>{% endif %}
+          {% if p.returning %}<span class="sp-pill back"><i class="bi bi-arrow-return-left"></i>{{ p.returning }}</span>{% endif %}
+        </span>
+        <span class="sp-time">
+          {% if p.since %}<span title="estacionados desde {{ p.since|date:'d/m H:i' }}">desde {{ p.since|date:"H:i" }}</span>{% endif %}
+          {% if p.arrives %}<span title="próxima chegada">chega {{ p.arrives|date:"H:i" }}</span>{% endif %}
+          {% if p.returns %}<span title="próximo retorno">volta {{ p.returns|date:"H:i" }}</span>{% endif %}
+        </span>
+        <i class="bi bi-chevron-right sp-chev"></i>
+      </summary>
+      <div class="sp-rows">
+        {% for r in p.rows %}
+        <div class="sp-row{% if r.stale %} stale{% endif %}">
+          <span><b>{{ r.to }}</b></span>
+          <span>{{ r.account }} · {{ r.from }}</span>
+          <span>{% if r.state == "waiting" %}<span class="sp-pill in"><i class="bi bi-eye-fill"></i>{{ r.count }}</span>{% elif r.state == "travelling" %}<span class="sp-pill go"><i class="bi bi-arrow-right"></i>{{ r.count }}</span>{% else %}<span class="sp-pill back"><i class="bi bi-arrow-return-left"></i>{{ r.count }}</span>{% endif %}</span>
+          <span>{% if r.when %}{% if r.state == "waiting" %}desde {{ r.when|date:"d/m H:i" }}{% elif r.state == "travelling" %}chega {{ r.when|date:"H:i" }}{% else %}volta {{ r.when|date:"H:i" }}{% endif %}{% endif %}</span>
+        </div>
+        {% endfor %}
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}

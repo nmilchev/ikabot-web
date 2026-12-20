@@ -324,6 +324,8 @@ class PiracyMissionRunner(BaseRunner):
         except Exception as exc:
             if self.is_network_error(exc):
                 raise
+            if self.is_ip_sharing_refusal(exc):
+                return {"ok": False, "ip_sharing_refused": True, "message": str(exc)}
             self.log(jid, "info", f"Plano do mês: o assalto direto não saiu ({exc})")
             raid = {"ok": False}
         if raid.get("ok"):
@@ -1076,11 +1078,28 @@ class PiracyMissionRunner(BaseRunner):
                         )
 
                     self.log(jid, "info", f"Fortaleza pronta na colonia {temp_city_id}; executando raid em {target_city_id}")
-                    raid = client.start_piracy_raid(
-                        source_city_id=temp_city_id,
-                        destination_city_id=target_city_id,
-                        destination_island_id=target_island_id,
-                    )
+                    blocked = self.interaction_gate(jid, game_account_id, city_id=target_city_id)
+                    if blocked:
+                        self.save_game_client(game_account_id, client)
+                        return RunnerResult(success=True, reschedule_seconds=blocked["wait_seconds"],
+                                            reschedule_inputs={**inputs, **_state_inputs},
+                                            data={"status": "targeted_interaction_wait", "temp_city_id": temp_city_id})
+                    try:
+                        raid = client.start_piracy_raid(
+                            source_city_id=temp_city_id,
+                            destination_city_id=target_city_id,
+                            destination_island_id=target_island_id,
+                        )
+                    except Exception as exc:
+                        if not self.is_ip_sharing_refusal(exc):
+                            raise
+                        wait = self.interaction_refused(jid, game_account_id, str(exc), city_id=target_city_id)
+                        self.save_game_client(game_account_id, client)
+                        return RunnerResult(success=True, reschedule_seconds=wait, reschedule_inputs={**inputs, **_state_inputs},
+                                            data={"status": "targeted_interaction_wait", "temp_city_id": temp_city_id})
+                    self.interaction_sent(jid, game_account_id, "piracy", city_id=target_city_id,
+                                          until_ts=int(time.time()) + _to_int(raid.get("time_remaining"), 0) + 600
+                                          if _to_int(raid.get("time_remaining"), 0) else None)
                     raid_wait = max(TARGETED_RECHECK, _to_int(raid.get("time_remaining"), 0) + MISSION_BUFFER)
                     self._report_route(jid, str(inputs.get("_targeted_route_id") or ""), "sent", f"assalto saiu da colônia {temp_city_id}",
                                        seconds=_to_int(raid.get("time_remaining"), 0) // 2)
@@ -1304,8 +1323,24 @@ class PiracyMissionRunner(BaseRunner):
                 return RunnerResult(success=True, reschedule_seconds=wait, reschedule_inputs={**inputs, **_state_inputs},
                                     data={"status": "plan_converting", "route": str(route.get("route_id") or "")})
             if route:
+                # N-377: another character sharing IP with this one dealing with the same player -> the game refuses
+                blocked = self.interaction_gate(jid, game_account_id, city_id=str(route.get("target_city_id") or ""))
+                if blocked:
+                    self.save_game_client(game_account_id, client)
+                    return RunnerResult(success=True, reschedule_seconds=blocked["wait_seconds"],
+                                        reschedule_inputs={**inputs, **_state_inputs},
+                                        data={"status": "plan_interaction_wait", "route": str(route.get("route_id") or "")})
                 raid = self._direct_raid(jid, client, city_id, route)
+                if raid is not None and raid.get("ip_sharing_refused"):
+                    wait = self.interaction_refused(jid, game_account_id, raid.get("message", ""),
+                                                    city_id=str(route.get("target_city_id") or ""))
+                    self.save_game_client(game_account_id, client)
+                    return RunnerResult(success=True, reschedule_seconds=wait, reschedule_inputs={**inputs, **_state_inputs},
+                                        data={"status": "plan_interaction_wait", "route": str(route.get("route_id") or "")})
                 if raid is not None:
+                    self.interaction_sent(jid, game_account_id, "piracy", city_id=str(route.get("target_city_id") or ""),
+                                          until_ts=int(time.time()) + _to_int(raid.get("time_remaining"), 0) + 600
+                                          if _to_int(raid.get("time_remaining"), 0) else None)
                     route_id = str(route.get("route_id") or "")
                     # N-263: the ship lands about halfway through the time it takes to come back
                     self._report_route(jid, route_id, "sent", "assalto direto da fortaleza",

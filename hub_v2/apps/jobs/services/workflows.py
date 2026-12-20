@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 from django.contrib.auth import get_user_model
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.db.models import Max
 from datetime import timedelta
 
@@ -390,14 +390,24 @@ def create_workflow_run(
     trigger_type: str = "manual",
     summary: dict | None = None,
 ) -> WorkflowRun:
-    return WorkflowRun.objects.create(
-        workflow=workflow,
-        sequence=_next_run_sequence(workflow),
-        trigger_type=trigger_type,
-        status=status,
-        scheduled_for=scheduled_for,
-        summary_json=json.dumps(summary or {}),
-    )
+    # N-377: two reschedules of the same workflow at the same instant read the same Max(sequence) and the second
+    # one failed on the unique sequence (19/12, a spy job of a campaign ended in error on it). The workflow row is
+    # locked while the number is taken, and a clash still left (no row lock, e.g. SQLite) takes the next number.
+    for attempt in range(5):
+        try:
+            with transaction.atomic():
+                Workflow._base_manager.select_for_update().filter(pk=workflow.pk).first()
+                return WorkflowRun.objects.create(
+                    workflow=workflow,
+                    sequence=_next_run_sequence(workflow),
+                    trigger_type=trigger_type,
+                    status=status,
+                    scheduled_for=scheduled_for,
+                    summary_json=json.dumps(summary or {}),
+                )
+        except IntegrityError:
+            if attempt == 4:
+                raise
 
 
 _GROUPED_BY_GA_TYPE = frozenset({"donate", "donate_loop", "diplomacy", "ip_sharing"})

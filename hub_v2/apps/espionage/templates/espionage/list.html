@@ -93,6 +93,11 @@
 </div>
 {% endblock %}
 
+{% block before_table %}
+<div id="spy-presence" hx-get="{% url 'espionage:presence' %}" hx-trigger="load, every 60s [!document.querySelector('#spy-presence details[open], #spy-presence input:focus')]"
+     hx-target="#spy-presence" hx-swap="innerHTML" hx-push-url="false"></div>
+{% endblock %}
+
 {% block table_content %}
 {% include "espionage/partials/table.html" %}
 {% endblock %}

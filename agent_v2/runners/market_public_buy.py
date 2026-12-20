@@ -386,6 +386,12 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
 
         key = RESOURCE_INPUT_KEYS.get(resource_idx, "wood")
         retries = 0
+        # N-377: a seller another character sharing IP with this one is trading with now -> the game refuses
+        verdicts = self.hub.interaction_check(ga_id, city_ids=[str(_to_int(o.get("city_id"))) for o in ranked[:MAX_SELLERS_PER_RUN * 3]])
+        held = {c for c, v in (verdicts or {}).items() if not v.get("ok", True)}
+        if held:
+            self.log(jid, "info", f"Mercado geral: {len(held)} vendedor(es) com outra conta da partilha de IP agora; ficam para depois")
+            ranked = [o for o in ranked if str(_to_int(o.get("city_id"))) not in held]
         for offer in ranked[:MAX_SELLERS_PER_RUN]:
             if missing <= 0:
                 break
@@ -430,6 +436,9 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
                     self.log(jid, "warn", f"Mercado geral: {buyer_name} sem pontos de ação; nada foi comprado agora. "
                              f"Nova tentativa em {out['wait'] // 60} min ({tries}/{ACTION_POINTS_MAX_RETRIES})")
                     break       # what was bought before in this round goes on being followed
+                if self.is_ip_sharing_refusal(text):
+                    self.interaction_refused(jid, ga_id, str(exc), city_id=seller_id, name=str(offer.get("player_name") or ""))
+                    continue     # the next seller
                 if ("not found" in text or "acima do preco" in text) and retries < OFFER_GONE_RETRIES:
                     retries += 1     # taken or its price went up since it was read: the next seller
                     self.log(jid, "info", f"Mercado geral: oferta de {offer.get('city_name')} mudou ({exc}); proxima")
@@ -441,6 +450,8 @@ class PublicMarketBuyRunner(InternalMarketBuyRunner):
             gold_after = live_gold(client)
             trip_seconds = _to_int(preview.get("total_seconds")) + _to_int(preview.get("travel_seconds"))
             seller = bought.get("seller_player") or offer.get("player_name") or offer.get("city_name") or ""
+            self.interaction_sent(jid, ga_id, "trade", city_id=seller_id, name=str(bought.get("seller_player") or offer.get("player_name") or ""),
+                                  until_ts=int(time.time()) + trip_seconds + 600 if trip_seconds else None)
             recorded = self.hub.public_market_purchase(order_id, {
                 "seller_city_id": seller_id, "seller_city_name": offer.get("city_name", ""), "seller_player": seller,
                 "amount": amount, "unit_price": paid, "ships": _to_int(bought.get("ships")),

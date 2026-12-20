@@ -1300,3 +1300,54 @@ class SpyReportsSaveView(APIView):
             {"saved": saved, "new_count": new_count},
             status=status.HTTP_200_OK,
         )
+
+
+class SafehouseReadingView(APIView):
+    """N-377: POST /api/agent/espionage/safehouse/ -- what one hideout showed (every spy group of that city).
+
+    Payload: {game_account_id, city_id, city_name, groups: [{owner, city_name, target_city_id, count_in_use,
+    is_waiting, is_travelling, is_returning, return_timestamp}]}. Keeps "since" (first time a group was seen
+    stationed in that city), then lets the interaction rule close what nothing links any more.
+    """
+    authentication_classes = [AgentTokenAuthentication]
+    permission_classes = [IsAgent]
+
+    KEYS = ("owner", "city_name", "target_city_id", "count_in_use", "is_waiting", "is_travelling", "is_returning", "return_timestamp")
+
+    def post(self, request):
+        from apps.diplomacy import interactions
+        from apps.espionage.models import SafehouseReading
+
+        data = request.data if isinstance(request.data, dict) else {}
+        ga = (GameAccount._base_manager.filter(account__node_id=request.agent_node_id, pk=str(data.get("game_account_id") or ""))
+              .select_related("account").first())
+        city_id = str(data.get("city_id") or "").strip()
+        groups_in = data.get("groups")
+        if ga is None or not city_id or not isinstance(groups_in, list):
+            return Response({"error": "game_account_id, city_id and groups required."}, status=status.HTTP_400_BAD_REQUEST)
+        now = timezone.now()
+        previous = SafehouseReading._base_manager.filter(game_account=ga, city_id=city_id).first()
+        before = {str(g.get("target_city_id") or ""): g.get("since") for g in (previous.groups if previous else []) or []
+                  if isinstance(g, dict) and g.get("is_waiting") and g.get("since")}
+        groups = []
+        for g in groups_in[:200]:
+            if not isinstance(g, dict):
+                continue
+            item = {k: g.get(k) for k in self.KEYS}
+            item["owner"] = str(item["owner"] or "")[:128]
+            item["city_name"] = str(item["city_name"] or "")[:128]
+            item["target_city_id"] = str(item["target_city_id"] or "")[:32]
+            if item["is_waiting"]:
+                item["since"] = before.get(item["target_city_id"]) or now.isoformat()
+            groups.append(item)
+        city_name = str(data.get("city_name") or "").strip()
+        if not city_name:
+            from apps.game.models import AccountSnapshot
+            snap = AccountSnapshot._base_manager.filter(game_account=ga).only("cities").first()
+            city_name = next((str(c.get("name") or "") for c in ((snap.cities if snap else None) or [])
+                              if isinstance(c, dict) and str(c.get("id")) == city_id), "")
+        SafehouseReading._base_manager.update_or_create(
+            game_account=ga, city_id=city_id,
+            defaults={"city_name": city_name[:128], "groups": groups, "read_at": now})
+        closed = interactions.reconcile(ga, now=now)
+        return Response({"ok": True, "groups": len(groups), "closed": closed})

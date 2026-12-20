@@ -1948,6 +1948,13 @@ class StationUnitsRunner(BaseRunner):
             results = []
             max_eta = 0
 
+            # N-377: stationing in another player's town is dealing with that player (own towns pass straight through)
+            blocked = self.interaction_gate(jid, ga_id, city_id=str(to_city))
+            if blocked:
+                if blocked.get('permanent'):
+                    return RunnerResult(success=False, data={'error': 'interaction_same_group'})
+                return RunnerResult(success=True, reschedule_seconds=blocked['wait_seconds'], reschedule_inputs=dict(inputs))
+
             # Resolve unit names from catalog
             catalog = unit_names_by_id()
 
@@ -1990,6 +1997,8 @@ class StationUnitsRunner(BaseRunner):
                 results.append('frotas')
 
             self.save_game_client(ga_id or aid, client)
+            if results:
+                self.interaction_sent(jid, ga_id, 'other', city_id=str(to_city))
             label = ', '.join(results)
             if max_eta:
                 self.log(jid, 'info', f'Movimentacao iniciada: {label} | ETA {_duration_human(max_eta)}')
@@ -2008,6 +2017,10 @@ class StationUnitsRunner(BaseRunner):
                 self.log(jid, 'info', f'Movimentacao iniciada: {label}')
             return RunnerResult(success=True, data={"from": from_city, "to": to_city, "island": to_island_id, "units": units, "eta_seconds": max_eta})
         except Exception as exc:
+            if self.is_ip_sharing_refusal(exc):
+                wait = self.interaction_refused(jid, ga_id, str(exc), city_id=str(inputs.get("to_city_id") or ""))
+                self.save_game_client(ga_id or aid, client)
+                return RunnerResult(success=True, reschedule_seconds=wait, reschedule_inputs=dict(inputs))
             self.log(jid, "error", f"Estacionamento falhou: {exc}")
             self.save_game_client(ga_id or aid, client)
             return RunnerResult(success=False, data={"error": str(exc)})

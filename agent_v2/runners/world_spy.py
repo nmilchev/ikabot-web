@@ -131,6 +131,10 @@ class WorldSpyRunner(BaseRunner):
         raid_transporters    = _parse_int(inputs.get("raid_transporters"), 0)
         raid_max_trips       = _parse_int(inputs.get("raid_max_trips"), 5)
         spied_player_ids: set[str] = set(inputs.get("__spied_player_ids") or [])
+        # N-377: one character per player for the whole pass (all its cities); it also keeps characters that share
+        # IP from dealing with the same player at the same time, which the game refuses
+        owner_holders_raw = inputs.get("__owner_holders") or {}
+        owner_holders: dict[str, str] = dict(owner_holders_raw) if isinstance(owner_holders_raw, dict) else {}
         claimed_targets_raw = inputs.get("__claimed_targets") or {}
         claimed_targets: dict[str, dict[str, Any]] = (
             dict(claimed_targets_raw) if isinstance(claimed_targets_raw, dict) else {}
@@ -151,6 +155,10 @@ class WorldSpyRunner(BaseRunner):
                 mfail = entry.get("missions_failed", [])
                 if ctgt and ctgt in claimed_targets:
                     claimed_targets.pop(ctgt, None)
+                if entry.get("interaction_blocked"):
+                    blocked_owner = str(entry.get("owner_id") or "")
+                    if blocked_owner and owner_holders.get(blocked_owner) == str(entry.get("game_account_id") or ""):
+                        owner_holders.pop(blocked_owner, None)
                 self.log(jid, "info",
                          f"[WorldSpy]   ↳ job={cid} src={csrc} tgt={ctgt} "
                          f"success={cok} done={mdone} fail={mfail}")
@@ -300,6 +308,7 @@ class WorldSpyRunner(BaseRunner):
                     "__pass_started_at": "",
                     "__spied_player_ids": [],
                     "__claimed_targets": {},
+                    "__owner_holders": {},
                 },
             )
 
@@ -365,6 +374,7 @@ class WorldSpyRunner(BaseRunner):
                         "__pass_started_at": pass_started_at,
                         "__spied_player_ids": sorted(projected_spied_player_ids),
                         "__claimed_targets": projected_claimed_targets,
+                        "__owner_holders": owner_holders,
                     },
                 )
                 next_jid = resp_next.get("new_job_id", "")
@@ -384,6 +394,7 @@ class WorldSpyRunner(BaseRunner):
                     "__pass_started_at": pass_started_at,
                     "__spied_player_ids": sorted(spied_player_ids),
                     "__claimed_targets": claimed_targets,
+                    "__owner_holders": owner_holders,
                 },
             )
         self.log(jid, "info",
@@ -403,6 +414,15 @@ class WorldSpyRunner(BaseRunner):
                      f"[WorldSpy] {len(targets)} alvo(s) pendente(s) mas todas as "
                      f"{len(city_entries)} safehouses ocupadas. Aguardando via mailbox.")
             return RunnerResult(success=True)
+
+        # ── N-377: which free character may deal with which player now (one question per character) ────────
+        allowed: dict[str, dict[str, bool]] = {}
+        waiting_logged: set[str] = set()
+        target_owner_ids = sorted({str(t.get("owner_id") or "").strip() for t in targets if t.get("owner_id")})[:500]
+        if target_owner_ids:
+            for free_ga in sorted({e["ga_pk"] for e in free_entries}):
+                verdicts = self.hub.interaction_check(free_ga, player_ids=target_owner_ids)
+                allowed[free_ga] = {pid: bool(v.get("ok", True)) for pid, v in (verdicts or {}).items()}
 
         # ── Spawna jobs filhos (ac=15) para safehouses livres ─────────────────
         spawned           = 0
@@ -433,6 +453,24 @@ class WorldSpyRunner(BaseRunner):
             # Determinar missões para esta cidade
             owner_id = str(target.get("owner_id") or "").strip()
             owner_name = str(target.get("owner_name") or "").strip()
+
+            # N-377: who takes this player -- whoever already has it, otherwise a free character the rule allows
+            holder_key = owner_id or owner_name.casefold()
+            holder = owner_holders.get(holder_key) if holder_key else None
+            if holder:
+                choices = [e for e in remaining_free if e["ga_pk"] == holder]
+            else:
+                choices = [e for e in remaining_free
+                           if allowed.get(e["ga_pk"], {}).get(owner_id, True)]
+            if not choices:
+                skipped += 1
+                if holder_key and holder_key not in waiting_logged:
+                    waiting_logged.add(holder_key)
+                    self.log(jid, "info",
+                             f"[WorldSpy] {owner_name or owner_id}: "
+                             + ("aguardando esconderijo livre da conta que está com este jogador."
+                                if holder else "nenhuma conta livre pode interagir com este jogador agora."))
+                continue
             player_scope_key = _owner_scope_key(owner_id, owner_name)
             player_already_covered = player_scope_key in spied_player_ids
             target_missing = _parse_mission_list(target.get("missing_missions")) or mission_ids
@@ -457,7 +495,7 @@ class WorldSpyRunner(BaseRunner):
 
             effective_missions_raw = ",".join(str(m) for m in effective_missions)
 
-            source_entry = remaining_free[spawned % len(remaining_free)]
+            source_entry = choices[spawned % len(choices)]
             source_city  = source_entry["city_game_id"]
             source_ga_pk = source_entry["ga_pk"]
             remaining_free = [e for e in remaining_free if e["city_game_id"] != source_city]
@@ -487,6 +525,8 @@ class WorldSpyRunner(BaseRunner):
                 )
                 spawned += 1
                 dispatched_cities.add(target_city_id)
+                if holder_key:
+                    owner_holders[holder_key] = source_ga_pk
                 if reread:
                     rereads_left -= 1
                 claimed_targets[target_city_id] = {
@@ -527,6 +567,7 @@ class WorldSpyRunner(BaseRunner):
                         "__pass_started_at": pass_started_at,
                         "__spied_player_ids": sorted(spied_player_ids),
                         "__claimed_targets": claimed_targets,
+                        "__owner_holders": owner_holders,
                     },
                 )
             except Exception as exc:

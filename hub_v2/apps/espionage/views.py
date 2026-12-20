@@ -90,3 +90,15 @@ class SpyReportBulkDeleteView(LoginRequiredMixin, View):
         if ids:
             SpyReport.objects.filter(pk__in=ids).delete()
         return redirect("espionage:list")
+
+
+class SpyPresenceView(LoginRequiredMixin, View):
+    """N-377: who is spying whom right now (panel on top of the espionage page)."""
+
+    def get(self, request):
+        from django.shortcuts import render
+        from apps.accounts.models import GameAccount
+        from .services.presence import board
+
+        accounts = GameAccount.objects.filter(enabled_game_accounts())
+        return render(request, "espionage/partials/presence.html", board(accounts))
