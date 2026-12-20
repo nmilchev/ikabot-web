@@ -705,6 +705,11 @@ class HubClient:
         except json.JSONDecodeError:
             return {}
 
+    def get_raid_share(self, job_id: str) -> dict:
+        """GET /api/agent/jobs/<id>/raid-share/ (N-378) — {"raids": n, "targets": [...]}: the raids the job's character
+        has going, the asking one included, so each takes its part of the merchant ships."""
+        return self._get(f"/api/agent/jobs/{job_id}/raid-share/")
+
     def get_troop_reservations(self, game_account_id: str, exclude_job_id: str = "") -> dict:
         """GET /api/agent/troops/reserved/ (N-194) — {"reserved": {city_id: {unit_id: count}}, "islands": {workflow:
         [island ids]}}: the troops no job may use or move (the assault team) and the islands other barbarian jobs farm."""

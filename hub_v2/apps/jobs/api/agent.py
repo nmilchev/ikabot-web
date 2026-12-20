@@ -706,6 +706,43 @@ class JobStatusReadView(APIView):
         })
 
 
+RAID_ACTION_CODE = 1008
+
+
+def active_raid_targets(job: Job) -> list[str]:
+    """N-378: the targets the character is raiding right now (the asking raid included): each raid job still to run,
+    one per target, since a raid lives on as a chain of rescheduled jobs."""
+    def target(pk, inputs):
+        if isinstance(inputs, str):
+            try:
+                inputs = json.loads(inputs or "{}")
+            except ValueError:
+                inputs = {}
+        return str((inputs if isinstance(inputs, dict) else {}).get("target_city_id") or pk)
+
+    targets = {target(job.pk, job.inputs_json)}
+    if job.game_account_id:
+        rows = Job.objects.filter(game_account_id=job.game_account_id, action_code=RAID_ACTION_CODE,
+                                  status__in=("queued", "running", "scheduled")).values_list("pk", "inputs_json")
+        targets.update(target(pk, inputs) for pk, inputs in rows)
+    return sorted(targets)
+
+
+class RaidShareView(APIView):
+    """GET /api/agent/jobs/<uuid:job_id>/raid-share/ (N-378) — how many raids the job's character has going, so each
+    takes its part of the merchant ships: {"raids": n, "targets": [city ids]}."""
+
+    authentication_classes = [AgentTokenAuthentication]
+    permission_classes = [IsAgent]
+
+    def get(self, request, job_id):
+        job = Job.objects.filter(pk=job_id).first()
+        if job is None:
+            return Response({"error": "not_found"}, status=status.HTTP_404_NOT_FOUND)
+        targets = active_raid_targets(job)
+        return Response({"raids": len(targets), "targets": targets})
+
+
 class ActiveSpyTargetsView(APIView):
     """GET /api/agent/jobs/active-spy-targets/?ga_id=X
     Lista alvos com jobs ac=15 ativos (running/scheduled) pro GA.
