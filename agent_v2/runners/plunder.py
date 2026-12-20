@@ -178,7 +178,8 @@ class RaidCityRunner(BaseRunner):
         elif phase == "recall_fleet":
             return self._phase_recall_fleet(jid, ga_id, aid, inputs)
         else:
-            return self._phase_send(jid, ga_id, aid, inputs)
+            return self._phase_send(jid, ga_id, aid, inputs,
+                                    poseidon=(job.get("miracle_rules") or {}).get("poseidon_on_raid") is True)
 
     # ══════════════════════════════════════════════════════════════════════════
     # PHASE: send — selecionar tropas, enviar plunder + blockade, agendar check
@@ -243,7 +244,7 @@ class RaidCityRunner(BaseRunner):
         self.log(jid, "info", "[Raid] Aguardando tropas. Nova verificação em 5 minutos.")
         return RunnerResult(success=True, reschedule_seconds=300, reschedule_inputs=inputs)
 
-    def _phase_send(self, jid: str, ga_id: str, aid: str, inputs: dict) -> RunnerResult:
+    def _phase_send(self, jid: str, ga_id: str, aid: str, inputs: dict, *, poseidon=False) -> RunnerResult:
         target_city_id = str(inputs.get("target_city_id") or "").strip()
         island_id      = str(inputs.get("island_id")      or "").strip()
         multi_trip     = str(inputs.get("multi_trip", "true")).lower() not in {"false", "0", "no"}
@@ -456,8 +457,13 @@ class RaidCityRunner(BaseRunner):
         self.log(jid, "info",
                  f"[Raid] Viagem {trips_done+1}/{max_trips} | alvo={target_city_id} | "
                  f"tropas={dict(units)} | transportadores={transporters} ({cap:,} cap)")
+        options = {}
+        if poseidon:
+            from .miracle_speed import before_sea_raid
+            options["before_sea_raid"] = lambda: before_sea_raid(self, client, snap, jid, aid, ga_id)
         try:
             plunder_result = client.plunder_land(
+                **options,
                 from_city_id=int(source_city_id),
                 to_city_id=int(target_city_id),
                 island_id=int(island_id),

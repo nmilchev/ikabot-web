@@ -633,7 +633,7 @@ class PlayerMarkToggleView(WorldIntelBaseView):
         kind = str(request.POST.get("kind") or "")
         owner_name = str(request.POST.get("owner_name") or "").strip()
         organization = getattr(request, "organization", None)
-        if dump is None or not dump.game_account or kind not in dict(PlayerMark.KIND_CHOICES) or kind == PlayerMark.KIND_IP_SHARE or not owner_name or organization is None:
+        if dump is None or not dump.game_account or kind not in (PlayerMark.KIND_MULTI, PlayerMark.KIND_PIRATE) or not owner_name or organization is None:
             raise Http404
         toggle(organization, dump.game_account.server_id, kind, owner_id=str(request.POST.get("owner_id") or ""),
                owner_name=owner_name, user=request.user.get_username(),
@@ -646,6 +646,44 @@ class PlayerMarkToggleView(WorldIntelBaseView):
     def _selected_dump_from(self, data):
         dump_id = str(data.get("dump") or "").strip()
         return WorldDump.objects.select_related("game_account").filter(pk=dump_id).first() if dump_id else None
+
+
+class TargetIgnoreView(WorldIntelBaseView):
+    """Only accept a current stock report or an existing rule in this world."""
+    def post(self, request):
+        from time import time_ns
+        from django.core.cache import cache
+        from django.http import QueryDict
+        from .models import PlayerMark
+        from .services.targets import raid_targets
+
+        org = getattr(request, "organization", None)
+        server = request.POST.get("server_id", "")
+        if not org or not server or not self._game_accounts().filter(account__organization=org, server_id=server).exists():
+            raise Http404
+        kinds = (PlayerMark.KIND_IGNORE_PLAYER, PlayerMark.KIND_IGNORE_TAG)
+        rules = PlayerMark.objects.filter(organization=org, server_id=server)
+        if request.POST.get("remove"):
+            rules.filter(kind__in=kinds, pk=request.POST["remove"]).delete()
+        else:
+            kind = request.POST.get("kind")
+            if kind not in kinds:
+                raise Http404
+            rows = raid_targets(org, server, min_total=0, city_ids=[request.POST.get("city_id", "")])["targets"]
+            if len(rows) != 1:
+                raise Http404
+            row = rows[0]
+            player = kind == PlayerMark.KIND_IGNORE_PLAYER
+            name = (row["owner"] if player else row["ally"]).strip()
+            if not name or name != request.POST.get("name"):
+                raise Http404
+            rules.get_or_create(organization=org, server_id=server, kind=kind, owner_name=name,
+                                defaults={"owner_id": (row["owner_id"] or "") if player else "",
+                                          "created_by": request.user.get_username()})
+        cache.set(_targets_version_key(org), time_ns(), 24 * 3600)
+        query = QueryDict(request.POST.get("back", ""), mutable=True)
+        query["view"] = "raid"
+        return HttpResponseRedirect(reverse("worldintel:targets") + "?" + query.urlencode())
 
 
 class WorldTargetsView(WorldIntelBaseView):
@@ -703,7 +741,7 @@ class WorldTargetsView(WorldIntelBaseView):
             hide_raided = self.request.GET.get("hide_raided") == "1"
             # N-382: a raid sent from here renews the list (the version goes up), so it shows as raided at once
             version = cache.get(_targets_version_key(organization)) or 0
-            key = (f"targets_raid382:{getattr(organization, 'pk', '-')}:{version}:{server_id}:{min_total}:{resource}:"
+            key = (f"targets_raid388:{getattr(organization, 'pk', '-')}:{version}:{server_id}:{min_total}:{resource}:"
                    f"{int(undefended)}")
             found = cache.get(key)
             if found is None:
@@ -734,6 +772,9 @@ class WorldTargetsView(WorldIntelBaseView):
             for _x, _y, city_name, account, ga_id, city_id in _own_cities(organization, server_id):
                 grouped.setdefault(ga_id, {"ga_id": ga_id, "account": account, "cities": []})["cities"].append(
                     {"city_id": city_id, "city": city_name})
+            ctx["ignore_rules"] = PlayerMark.objects.filter(
+                organization=organization, server_id=server_id,
+                kind__in=(PlayerMark.KIND_IGNORE_PLAYER, PlayerMark.KIND_IGNORE_TAG))
             ctx["own_accounts"] = sorted(grouped.values(), key=lambda a: a["account"].casefold())
             ctx.update({"targets": list(page_obj.object_list), "page_obj": page_obj, "qs": query.urlencode(),
                         "min_total": min_total, "res": resource, "undefended": undefended, "tmax": tmax,
@@ -808,7 +849,7 @@ class WorldTargetRaidView(WorldIntelBaseView):
         created, failed = [], []
         for city, (island, owner_id) in requested.items():
             target = targets.get(city)
-            if (not target or target["multi"] or target["state"] == "raiding"
+            if (not target or target["multi"] or target["ignore_reasons"] or target["state"] == "raiding"
                     or str(target["island_id"]) != island or str(target["owner_id"] or "") != owner_id):
                 failed.append(f"Alvo {city} indisponível ou já em saque.")
                 continue

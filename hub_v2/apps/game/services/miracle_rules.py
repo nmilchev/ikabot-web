@@ -37,12 +37,12 @@ def rules_for(organization) -> dict:
     rules = dict(DEFAULTS)
     prefs = OrganizationPreferences.objects.filter(organization=organization).first() if organization else None
     if prefs and isinstance(prefs.miracle_rules, dict) and prefs.miracle_rules:
-        rules.update({k: v for k, v in prefs.miracle_rules.items() if k in DEFAULTS})
+        rules.update({k: v for k, v in prefs.miracle_rules.items() if k in DEFAULTS or k == "speed_by_character"})
     return rules
 
 
 
-def save_rules(organization, data) -> dict:
+def save_rules(organization, data, *, section="rules") -> dict:
     from apps.orgs.services import preferences_of
 
     try:
@@ -70,9 +70,17 @@ def save_rules(organization, data) -> dict:
         "speed_on_shipments": bool(data.get("speed_on_shipments")),
         "ship_share": share,
     }
-    prefs = preferences_of(organization)
-    prefs.miracle_rules = {**(prefs.miracle_rules or {}), **rules}
-    prefs.save(update_fields=["miracle_rules", "updated_at"])
+    from django.db import transaction
+    from apps.orgs.models import OrganizationPreferences
+    defense = {"defense_on_attack", "colossus_when_losing"}
+    if section == "defense_rules":
+        rules = {key: rules[key] for key in defense}
+    elif section == "shipping_rules":
+        rules = {key: value for key, value in rules.items() if key not in defense}
+    with transaction.atomic():
+        prefs = OrganizationPreferences.objects.select_for_update().get(pk=preferences_of(organization).pk)
+        prefs.miracle_rules = {**(prefs.miracle_rules or {}), **rules}
+        prefs.save(update_fields=["miracle_rules", "updated_at"])
     return rules
 
 
@@ -188,9 +196,29 @@ def on_combat_round(report) -> list[str]:
     return asked
 
 
-def agent_rules(organization) -> dict:
+def save_speed_override(organization, ga_id, shipment, raid):
+    from django.db import transaction
+    from apps.orgs.services import preferences_of
+    from apps.orgs.models import OrganizationPreferences
+
+    with transaction.atomic():
+        prefs = OrganizationPreferences.objects.select_for_update().get(pk=preferences_of(organization).pk)
+        rules = dict(prefs.miracle_rules or {})
+        overrides = rules.setdefault("speed_by_character", {})
+        if shipment == "inherit" and not raid:
+            overrides.pop(str(ga_id), None)
+        else:
+            overrides[str(ga_id)] = {"shipment": shipment, "raid": raid}
+        prefs.miracle_rules = rules
+        prefs.save(update_fields=["miracle_rules", "updated_at"])
+
+
+def agent_rules(organization, ga_id=None) -> dict:
     """What the agent needs to apply the shipment rule itself."""
     rules = rules_for(organization)
-    return {"speed_on_shipments": bool(rules["speed_on_shipments"]), "ship_share": int(rules["ship_share"]),
+    choice = rules.get("speed_by_character", {}).get(str(ga_id), {})
+    shipment = choice.get("shipment", "inherit")
+    return {"poseidon_on_raid": choice.get("raid") is True,
+            "speed_on_shipments": bool(rules["speed_on_shipments"]) if shipment == "inherit" else shipment == "on", "ship_share": int(rules["ship_share"]),
             "min_ships": int(rules["min_ships"]), "freighter_share": int(rules["freighter_share"]),
             "min_freighters": int(rules["min_freighters"]), "speed_miracles": list(SPEED_MIRACLES)}

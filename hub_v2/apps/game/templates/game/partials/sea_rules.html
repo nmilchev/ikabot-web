@@ -1,0 +1,90 @@
+{% load static %}
+<style>
+  .sea-rules {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;font-size:13px;color:var(--ik-ink)}
+  .sea-rules form {min-width:0;padding:16px 18px;border:1px solid var(--ik-line);border-radius:16px;background:linear-gradient(135deg,#f4e5c83b,transparent 52%),var(--ik-paper);box-shadow:0 3px 12px #4f36110a}
+  .sea-rules form:last-child {background:linear-gradient(135deg,#448abb10,transparent 55%),var(--ik-paper)}
+  .sea-rules header,.sea-rules footer,.sea-rules .sr-line {display:flex;gap:10px;align-items:center}
+  .sea-rules header {padding-bottom:12px;border-bottom:1px solid var(--ik-line)}
+  .sea-rules h3 {font-size:16px;font-weight:750;line-height:1.3}
+  .sea-rules small {display:block;color:var(--ik-muted);font-size:11px;line-height:1.45;margin-top:2px}
+  .sea-rules .sr-symbol {display:flex;flex:none;align-items:center;justify-content:center;width:46px;height:46px;border-radius:14px;background:#fffaf0;border:1px solid #e8c895}
+  .sea-rules .sr-symbol img {width:46px;max-width:none;flex-shrink:0}
+  .sea-rules .sr-switch {margin-left:auto;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+  .sea-rules .sr-switch input {appearance:none;margin:0;width:36px;height:21px;padding:3px;background:#d2cdc3;border:0;border-radius:15px;cursor:pointer}
+  .sea-rules .sr-switch input:before {display:block;content:"";width:15px;height:15px;background:white;border-radius:100%;box-shadow:0 1px 3px #0003;transition:transform .16s}
+  .sea-rules .sr-switch input:checked {background:var(--ik-good,#5f8c4e)}
+  .sea-rules .sr-switch input:checked:before {transform:translateX(15px)}
+  .sea-rules .sr-fleet {display:grid;grid-template-columns:minmax(0,1fr) 78px 84px;gap:8px 14px;align-items:center;margin:12px 0}
+  .sea-rules .sr-col {font-size:10px;letter-spacing:.07em;font-weight:700;text-transform:uppercase;text-align:center;color:var(--ik-muted)}
+  .sea-rules .sr-field {display:flex;align-items:center;justify-content:center;gap:2px;background:#ffffffad;border:1px solid var(--ik-line);border-radius:9px;color:var(--ik-muted);height:35px}
+  .sea-rules .sr-field:focus-within {outline:2px solid var(--ik-sea)}
+  .sea-rules .sr-field input {text-align:center;color:var(--ik-ink);font-weight:700;border:0;background:none;outline:none;width:100%;padding:0;appearance:textfield}
+  .sea-rules .sr-field input::-webkit-inner-spin-button {appearance:none}
+  .sea-rules .sr-field:has(span) input {width:33px}
+  .sea-rules .sr-line img {height:38px;width:42px;object-fit:contain}
+  .sea-rules footer {justify-content:space-between;min-height:30px;gap:8px}
+  .sea-rules select {max-width:54%;margin-left:auto;min-width:0;width:auto}
+  .sea-rules .sr-option {display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:66px;padding:10px 0}
+  .sea-rules .sr-option + .sr-option {border-top:1px dashed var(--ik-line)}
+  .sea-rules .sr-options {display:flex;gap:2px;border-radius:10px;padding:3px;background:#a1865315;font-size:11px}
+  .sea-rules .sr-options label {cursor:pointer;border-radius:7px;padding:5px 9px;color:var(--ik-muted)}
+  .sea-rules .sr-options label:has(:checked) {color:var(--ik-sea);background:white;box-shadow:0 1px 4px #54350422;font-weight:700}
+  .sea-rules .sr-options input {width:1px;height:1px;position:absolute;opacity:0}
+  .sea-rules .sr-options label:has(:focus-visible) {outline:2px solid var(--ik-sea)}
+  @media(max-width:1100px){.sea-rules{grid-template-columns:1fr}}
+  @media(max-width:560px){.sea-rules form{padding:12px}.sea-rules .sr-fleet{grid-template-columns:1fr 55px 58px;gap:8px}.sea-rules .sr-col{font-size:9px;letter-spacing:0}.sea-rules .sr-line img{width:29px}.sea-rules .sr-line{gap:6px}.sea-rules .sr-option{flex-wrap:wrap}.sea-rules .sr-options label{padding:5px 7px}.sea-rules h3{font-size:14px}.sea-rules header{flex-wrap:wrap}.sea-rules select{max-width:100%;width:100%}}
+</style>
+{{ speed_profiles|json_script:"sea-profiles" }}
+<div id="velocidade" class="sea-rules">
+  <form method="post" x-data="{dirty:false}" @input="dirty=true">
+    {% csrf_token %}<input type="hidden" name="action" value="shipping_rules">
+    <header>
+      <span class="sr-symbol"><img src="{% static 'worldintel/hermes.png' %}" alt=""></span>
+      <div><h3>Envio grande</h3><small>Poseidon ou Hermes · padrão geral</small></div>
+      <label class="sr-switch"><input type="checkbox" role="switch" name="speed_on_shipments" aria-label="Envio grande por padrão" {% if rules.speed_on_shipments %}checked{% endif %} {% if not can_change_rules %}disabled{% endif %}></label>
+    </header>
+    <fieldset {% if not can_change_rules %}disabled{% endif %} class="sr-fleet">
+      <span class="sr-col" style="text-align:left">Transporte</span><span class="sr-col">% da frota</span><span class="sr-col">Mínimo</span>
+      <div class="sr-line"><img src="{% static 'game/units/barco_mercante.png' %}" alt=""><b>Mercantes</b></div>
+      <label class="sr-field"><input name="ship_share" type="number" min="10" max="100" required value="{{ rules.ship_share }}" aria-label="Percentual de mercantes"><span>%</span></label>
+      <label class="sr-field"><input name="min_ships" type="number" min="1" max="500" required value="{{ rules.min_ships }}" aria-label="Mínimo de mercantes"></label>
+      <div class="sr-line"><img src="{% static 'game/units/cargueiro.png' %}" alt=""><b>Cargueiros</b></div>
+      <label class="sr-field"><input name="freighter_share" type="number" min="10" max="100" required value="{{ rules.freighter_share }}" aria-label="Percentual de cargueiros"><span>%</span></label>
+      <label class="sr-field"><input name="min_freighters" type="number" min="1" max="100" required value="{{ rules.min_freighters }}" aria-label="Mínimo de cargueiros"></label>
+    </fieldset>
+    <footer><small>Ativa quando o envio atinge o percentual e o mínimo de navios.</small>
+      {% if can_change_rules %}<button class="btn btn-primary btn-sm" x-show="dirty" x-cloak>Salvar</button>{% endif %}
+    </footer>
+  </form>
+  {% if speed_choices %}
+  <form method="post" x-data="{ga:'{{ speed_ga }}', profiles:JSON.parse(document.getElementById('sea-profiles').textContent), dirty:false, get rule(){ return this.profiles[this.ga] }}">
+    {% csrf_token %}<input type="hidden" name="action" value="speed_override">
+    <header>
+      <span class="sr-symbol"><img src="{% static 'worldintel/poseidon.png' %}" alt=""></span>
+      <div><h3>Por personagem</h3><small>Escolha quando ativar</small></div>
+      <select class="filter-select" name="ga" aria-label="Personagem" x-model="ga" :disabled="dirty">
+        {% for ga, choice in speed_choices %}<option value="{{ ga.pk }}">{{ ga.name }} · {{ ga.server_id }}</option>{% endfor %}
+      </select>
+      <input type="hidden" name="ga" :value="ga" :disabled="!dirty">
+    </header>
+    <fieldset {% if not can_change_rules %}disabled{% endif %} @change="dirty=true">
+      <div class="sr-option">
+        <div><b>Envio grande</b><small>Padrão geral {{ rules.speed_on_shipments|yesno:"ligado,desligado" }}</small></div>
+        <div class="sr-options">
+          <label><input type="radio" name="shipment" value="inherit" x-model="rule.shipment">Padrão</label>
+          <label><input type="radio" name="shipment" value="on" x-model="rule.shipment">Ligar</label>
+          <label><input type="radio" name="shipment" value="off" x-model="rule.shipment">Desligar</label>
+        </div>
+      </div>
+      <div class="sr-option">
+        <div><b>Poseidon no saque</b><small>Antes de cada saque por mar, mesmo com poucos navios.</small></div>
+        <label class="sr-switch"><input type="checkbox" role="switch" aria-label="Poseidon no saque" name="raid" x-model="rule.raid"></label>
+      </div>
+    </fieldset>
+    <footer><small x-show="!dirty"><i class="bi bi-info-circle"></i> Saques exigem o agente 0.8.0 ou superior.</small>
+      {% if can_change_rules %}<button type="reset" class="link-sea text-xs" x-show="dirty" x-cloak @click.prevent="profiles=JSON.parse(document.getElementById('sea-profiles').textContent);dirty=false">Desfazer</button>
+      <button class="btn btn-primary btn-sm" x-show="dirty" x-cloak>Salvar</button>{% endif %}
+    </footer>
+  </form>
+  {% endif %}
+</div>

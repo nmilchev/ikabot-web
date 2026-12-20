@@ -17,6 +17,9 @@
   .tg-seg a.on { background: var(--ik-sea); color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.15); }
   .tg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
   .tg-card { border-radius: 14px; border: 1px solid var(--ik-line); background: var(--ik-paper); padding: 14px; display: flex; flex-direction: column; gap: 10px; }
+  .tg-ignore {display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11px;color:var(--ik-muted)}
+  .tg-ignore button {display:inline-flex;gap:4px;align-items:center;padding:3px 8px;border-radius:12px;border:1px solid var(--ik-line)}
+  .tg-ignore button:hover {color:var(--ik-sea);border-color:currentColor}
   .tg-card.multi { opacity: .6; background: var(--ik-sand-light); }
   .tg-bar { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--ik-sand-light); }
   .tg-res { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
@@ -344,7 +347,7 @@
           const trigger = e.target.closest('.tg-individual');
           if (trigger) preview(trigger.form);
         });
-        list.addEventListener('submit', e => e.preventDefault(), true);
+        list.addEventListener('submit', e => { if (!e.target.matches('[data-ignore-rule]')) e.preventDefault(); }, true);
         dialog.addEventListener('click', e => {
           if (e.target.closest('[data-dismiss]')) dialog.close();
           if (e.target.closest('[data-refresh]')) preview(dialog.querySelector('form'));

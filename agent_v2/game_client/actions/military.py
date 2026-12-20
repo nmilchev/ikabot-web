@@ -725,7 +725,8 @@ class PlunderLandAction(BaseAction):
             from services.resource_transport import change_current_city
             change_current_city(self.client, int(from_city_id))
         except Exception:
-            pass
+            if kwargs.get("restore_source"):
+                raise ActionError("Não foi possível restaurar a origem após consultar o templo.", action="plunder")
 
         # Phase 0b: navigate to target island to set form context (and keep the token the game hands back:
         # a stale one is answered with "Acesso restrito")
@@ -759,6 +760,11 @@ class PlunderLandAction(BaseAction):
         if free is not None and int(transporters) > free:
             logger.info("PlunderLand: %s transporters asked, %s free on the screen", transporters, free)
             transporters = free
+        before = kwargs.get("before_sea_raid")
+        if before and form["function"] == "sendArmyPlunderSea" and transporters > 0 and before():
+            # Reading a temple can change city, form token and ETA. Reopen the form once
+            # with the source city restored. No troops have been sent yet.
+            return self.execute(from_city_id, to_city_id, island_id, units, transporters, restore_source=True)
         payload: dict[str, Any] = {
             "action": "transportOperations",
             "function": form["function"],

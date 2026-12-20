@@ -130,3 +130,72 @@ class RaidSelectionTests(TestCase):
         self.submit(pick=self.pick, bulk_confirmed="")
         self.submit(pick=self.pick, boosted=True)
         create.assert_not_called()
+
+    def login_admin(self):
+        from django.contrib.auth import get_user_model
+        self.client.force_login(get_user_model().objects.create_superuser(username="admin", password="pw"))
+
+    def test_ignore_player_and_alliance_independently(self):
+        from .models import PlayerMark
+        self.login_admin()
+        WorldDumpCity.objects.update(ally_tag="ABC")
+        url = reverse("worldintel:target-ignore")
+        targets = reverse("worldintel:targets")
+        params = dict(server_id="s78-br", city_id="88", back="min=1&hide_ignored=1")
+        self.assertContains(self.client.get(targets, {"min": "1"}), "Ignorar aliança")
+        for kind, name in [("ignore_player", "Teste"), ("ignore_tag", "ABC")]:
+            response = self.client.post(url, {**params, "kind": kind, "name": name}, follow=True)
+            self.assertNotContains(response, 'class="tg-sel"')
+            self.assertContains(response, "Gerenciar ignorados")
+        self.assertTrue(all(len(t["ignore_reasons"]) == 2 for t in self.rows()))
+        with patch("apps.telegram.api.webhook._create_raid_job") as create:
+            self.submit(pick=self.pick)
+            create.assert_not_called()
+        player = PlayerMark.objects.get(kind="ignore_player")
+        self.client.post(url, {**params, "remove": player.pk})
+        WorldDumpCity.objects.filter(game_city_id="99").update(ally_tag="DEF")
+        self.assertEqual([r["city_id"] for r in self.rows() if r["ignored"]], ["88"])
+        self.assertEqual(self.client.post(url, {**params, "kind": "multi", "name": "Teste"}).status_code, 404)
+        self.assertEqual(self.client.post(url, {**params, "server_id": "other", "remove": PlayerMark.objects.get().pk}).status_code, 404)
+
+    def test_scout_belongs_to_latest_stock_not_garrison(self):
+        self.login_admin()
+        other = GameAccount.objects.create(account=self.account, lobby_account_id=2, name="Bela", server_id="s78-br",
+                                           server_number=78, server_language="br")
+        new = SpyReport.objects.create(game_account=other, mission_id=5, report_id="201", target_city_id="88",
+                                       result_status="sucesso", data_json={"wood": 123456}, expires_at=timezone.now()+timedelta(days=1))
+        SpyReport.objects.create(game_account=self.ga, report_id="202", mission_id=6, target_city_id="88")
+        row = next(t for t in self.rows() if t["city_id"] == "88")
+        self.assertEqual((row["scout"], row["report_pk"], row["total"]), ("Bela", str(new.pk), 123456))
+        page = self.client.get(reverse("espionage:list"), {"report": str(new.pk)})
+        self.assertContains(page, "Descoberto por")
+        self.assertEqual(list(page.context["object_list"]), [new])
+
+    def test_independent_character_miracles(self):
+        from apps.game.services.miracle_rules import agent_rules
+        from apps.jobs.services.dispatch import build_payload
+        self.login_admin()
+        url = reverse("game:temples")
+        self.assertContains(self.client.get(url), "Poseidon no saque")
+        job = Job.objects.create(account=self.account, game_account=self.ga, node=self.node, action_code=1008)
+        self.assertFalse(build_payload(job)["miracle_rules"]["poseidon_on_raid"])
+        for ships in ("on", "off"):
+            for raid in (True, False):
+                data = dict(action="speed_override", shipment=ships, ga=self.pick, raid="on" if raid else "")
+                self.assertEqual(self.client.post(url, data).status_code, 302)
+                self.assertEqual(build_payload(job)["miracle_rules"], {"poseidon_on_raid": raid})
+                self.assertEqual(agent_rules(self.account.organization, self.pick)["speed_on_shipments"], ships == "on")
+                self.assertFalse(agent_rules(self.account.organization, "other")["poseidon_on_raid"])
+
+    def test_shipping_and_defense_forms_do_not_overwrite_each_other(self):
+        from apps.game.services.miracle_rules import rules_for
+        self.login_admin()
+        url = reverse("game:temples")
+        self.client.post(url, {"action": "shipping_rules", "ship_share": "75", "min_ships": "40"})
+        rules = rules_for(self.account.organization)
+        self.assertTrue(rules["defense_on_attack"])
+        self.assertFalse(rules["speed_on_shipments"])
+        self.client.post(url, {"action": "defense_rules", "colossus_when_losing": "1"})
+        rules = rules_for(self.account.organization)
+        self.assertEqual((rules["ship_share"], rules["min_ships"]), (75, 40))
+        self.assertFalse(rules["defense_on_attack"])

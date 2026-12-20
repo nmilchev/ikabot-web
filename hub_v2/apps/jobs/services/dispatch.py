@@ -46,7 +46,10 @@ def _miracle_rules(job: Job) -> dict:
     from apps.game.services.miracle_rules import agent_rules
 
     organization = Account._base_manager.filter(pk=job.account_id).select_related("organization").first()
-    return agent_rules(getattr(organization, "organization", None))
+    rules = agent_rules(getattr(organization, "organization", None), job.game_account_id)
+    if job.action_code == 1008:
+        return {"poseidon_on_raid": rules["poseidon_on_raid"]}
+    return rules
 
 
 def build_payload(job: Job) -> dict:
@@ -89,7 +92,7 @@ def build_payload(job: Job) -> dict:
         payload["raid_away"] = away
         payload["track_raid_training"] = tracking or active.filter(
             action_code=1005, inputs_json__contains='"raid_replacement"').exists()
-    if job.action_code in MIRACLE_SHIPMENT_ACTIONS:
+    if job.action_code in MIRACLE_SHIPMENT_ACTIONS or job.action_code == 1008:
         try:
             payload["miracle_rules"] = _miracle_rules(job)
         except Exception:  # noqa: BLE001 - the job runs without the rule rather than not at all

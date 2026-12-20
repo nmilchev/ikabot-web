@@ -584,7 +584,7 @@ class _MiracleRunnerMixin(BaseRunner):
                 city["miracle_state"] = payload
                 island_id = str(city.get("island_id") or "")
                 break
-            if last_status == "activated" and island_id:
+            if last_status in ("activated", "activated_raid") and island_id:
                 # N-148: the island has one miracle; our other temples there are not available either
                 for city in cities:
                     if str(city.get("id") or "") == str(city_id) or str(city.get("island_id") or "") != island_id:

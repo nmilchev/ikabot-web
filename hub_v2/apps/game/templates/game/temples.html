@@ -59,16 +59,15 @@
   </div>
 
   {# N-141: the miracles activated at the right moment - one card per rule, the whole card switches it #}
-  <form method="post" x-data="{ attack: {{ rules.defense_on_attack|yesno:'true,false' }}, losing: {{ rules.colossus_when_losing|yesno:'true,false' }}, ships: {{ rules.speed_on_shipments|yesno:'true,false' }}, dirty: false, edit: {{ can_change_rules|yesno:'true,false' }} }">
-    {% csrf_token %}<input type="hidden" name="action" value="rules">
+  <form method="post" id="defense-rules" x-data="{ attack: {{ rules.defense_on_attack|yesno:'true,false' }}, losing: {{ rules.colossus_when_losing|yesno:'true,false' }}, dirty: false, edit: {{ can_change_rules|yesno:'true,false' }} }">
+    {% csrf_token %}<input type="hidden" name="action" value="defense_rules">
     <input type="hidden" name="defense_on_attack" :value="attack ? '1' : ''">
     <input type="hidden" name="colossus_when_losing" :value="losing ? '1' : ''">
-    <input type="hidden" name="speed_on_shipments" :value="ships ? '1' : ''">
     <div class="mb-2 flex items-center gap-2">
       <span class="text-[11px] font-semibold uppercase tracking-[0.16em]" style="color: var(--ik-gold);"><i class="bi bi-stars"></i> Milagres automáticos</span>
       <button type="submit" class="btn btn-primary btn-sm ml-auto" x-show="dirty" x-cloak><i class="bi bi-check2"></i> Salvar</button>
     </div>
-    <div class="grid grid-cols-1 gap-3 md:grid-cols-3">
+    <div class="grid grid-cols-1 gap-3 md:grid-cols-2">
       {% for rule in rule_cards %}
       <div class="rounded-2xl border p-3 transition-all" :class="edit ? 'cursor-pointer' : ''"
            :style="{{ rule.key }} ? 'border-color: rgba(95,140,78,0.55); background: linear-gradient(180deg, rgba(95,140,78,0.14), rgba(255,255,255,0.9));'
@@ -88,28 +87,12 @@
                   :style="'top: 3px; width: 16px; height: 16px; left: ' + ({{ rule.key }} ? '19px' : '3px')"></span>
           </span>
         </div>
-        {% if rule.key == "ships" %}
-        <div class="mt-2 flex flex-wrap items-center gap-1.5 text-[11px] text-muted" @click.stop>
-          <img src="{% static 'game/units/barco_mercante.png' %}" alt="" style="width: 18px; height: 18px; object-fit: contain;">
-          a partir de
-          <input type="number" name="ship_share" min="10" max="100" value="{{ rules.ship_share }}" class="form-input text-center" style="width: 3.4rem; padding: 1px 2px;" @input="dirty = true" {% if not can_change_rules %}disabled{% endif %}>% da frota
-          e
-          <input type="number" name="min_ships" min="1" max="500" value="{{ rules.min_ships }}" class="form-input text-center" style="width: 3.4rem; padding: 1px 2px;" @input="dirty = true" {% if not can_change_rules %}disabled{% endif %}> navios
-        </div>
-        <div class="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-muted" @click.stop>
-          <img src="{% static 'game/units/cargueiro.png' %}" alt="" style="width: 18px; height: 18px; object-fit: contain;">
-          a partir de
-          <input type="number" name="freighter_share" min="10" max="100" value="{{ rules.freighter_share }}" class="form-input text-center" style="width: 3.4rem; padding: 1px 2px;" @input="dirty = true" {% if not can_change_rules %}disabled{% endif %}>% dos cargueiros
-          e
-          <input type="number" name="min_freighters" min="1" max="100" value="{{ rules.min_freighters }}" class="form-input text-center" style="width: 3.4rem; padding: 1px 2px;" @input="dirty = true" {% if not can_change_rules %}disabled{% endif %}> cargueiro(s)
-        </div>
-        {% else %}
         <div class="mt-2 text-[11px] text-muted">{{ rule.when }}</div>
-        {% endif %}
       </div>
       {% endfor %}
     </div>
   </form>
+  {% include "game/partials/sea_rules.html" %}
 
   {% if not cards %}
   <div class="card text-center py-12">

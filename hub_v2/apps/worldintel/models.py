@@ -172,8 +172,11 @@ class PlayerMark(UUIDTimestampModel):
     KIND_MULTI = "multi"
     KIND_PIRATE = "pirate_target"
     KIND_IP_SHARE = "ip_share"
+    KIND_IGNORE_PLAYER = "ignore_player"
+    KIND_IGNORE_TAG = "ignore_tag"
     KIND_CHOICES = [(KIND_MULTI, "Possível multi conta"), (KIND_PIRATE, "Alvo de pirataria"),
-                    (KIND_IP_SHARE, "Compartilhamento de IP")]
+                    (KIND_IP_SHARE, "Compartilhamento de IP"),
+                    (KIND_IGNORE_PLAYER, "Ignorar jogador"), (KIND_IGNORE_TAG, "Ignorar aliança")]
 
     organization = models.ForeignKey("orgs.Organization", on_delete=models.CASCADE, related_name="player_marks")
     server_id = models.CharField(max_length=32, db_index=True)

@@ -58,16 +58,25 @@ class TemplesView(LoginRequiredMixin, TemplateView):
         ctx["reserve"] = reserve
         ctx["faith"] = faith_settings(getattr(self.request, "organization", None))      # N-165
         ctx["rules"] = miracle_rules.rules_for(getattr(self.request, "organization", None))
+        org = getattr(self.request, "organization", None)
+        prefs = ctx["rules"].get("speed_by_character", {})
+        ctx["speed_choices"] = [
+            (ga, prefs.get(str(ga.pk), {}))
+            for ga in GameAccount.objects.filter(enabled_game_accounts(), account__organization=org)
+            .select_related("account__node").order_by("name", "server_id")
+        ] if org else []
+        ctx["speed_profiles"] = {str(ga.pk): {"shipment": rule.get("shipment", "inherit"),
+                                                     "raid": bool(rule.get("raid"))}
+                                 for ga, rule in ctx["speed_choices"]}
+        ctx["speed_ga"] = self.request.GET.get("ga") if self.request.GET.get("ga") in ctx["speed_profiles"] else next(iter(ctx["speed_profiles"]), "")
         ctx["can_change_rules"] = can_change(self.request)
         ctx["rule_cards"] = [
             {"key": "attack", "title": "Ataque chegando", "miracles": "Templo de Atena + Forja de Hefesto",
              "when": "Saque ou ocupação a caminho de uma cidade sua (assalto pirata não conta).",
-             "images": ["game/premium/safecapacity.png", "game/gods/hephaestus.png"]},
+             "images": ["worldintel/athena.png", "worldintel/hephaestus.png"]},
             {"key": "losing", "title": "Perdendo a defesa", "miracles": "Colosso",
              "when": "Combate numa cidade sua com mais perdas suas que do atacante.",
-             "images": ["game/units/hoplita.png"]},
-            {"key": "ships", "title": "Envio grande", "miracles": "Templo de Poseidon / Hermes",
-             "images": ["game/units/barco_mercante.png", "game/units/cargueiro.png"]},
+             "images": ["worldintel/colossus.png"]},
         ]
         ctx["short_islands"] = sum(1 for c in cards if c["short"])
         ctx["to_balance"] = sum(1 for c in cards if c["changes"])
@@ -76,10 +85,31 @@ class TemplesView(LoginRequiredMixin, TemplateView):
 
     def post(self, request, *args, **kwargs):
         action = request.POST.get("action")
-        if action == "rules":
+        if action == "speed_override":
+            from django.shortcuts import get_object_or_404
+            from apps.accounts.services.agent_versions import parse_version
+            from uuid import UUID
+            if not can_change(request) or not getattr(request, "organization", None):
+                raise Http404
+            try:
+                pk = UUID(request.POST.get("ga", ""))
+            except ValueError:
+                raise Http404
+            ga = get_object_or_404(GameAccount.objects.filter(enabled_game_accounts()),
+                                   pk=pk, account__organization=request.organization)
+            shipment = request.POST.get("shipment")
+            if shipment not in ("inherit", "on", "off"):
+                raise Http404
+            raid = request.POST.get("raid") == "on"
+            miracle_rules.save_speed_override(request.organization, ga.pk, shipment, raid)
+            messages.success(request, f"Regras de velocidade de {ga.name} salvas.")
+            if raid and (parse_version(getattr(ga.account.node, "agent_version", "")) or ()) < (0, 8, 0):
+                messages.warning(request, "Para ativar Poseidon nos saques, atualize o agente para 0.8.0 ou superior.")
+            return redirect(reverse("game:temples") + f"?ga={ga.pk}#velocidade")
+        if action in ("rules", "defense_rules", "shipping_rules"):
             if not can_change(request) or getattr(request, "organization", None) is None:
                 raise Http404()
-            miracle_rules.save_rules(request.organization, request.POST)
+            miracle_rules.save_rules(request.organization, request.POST, section=action)
             messages.success(request, "Regras dos milagres salvas.")
         elif action == "auto_faith":
             if not can_change(request) or getattr(request, "organization", None) is None:

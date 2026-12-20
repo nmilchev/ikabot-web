@@ -102,5 +102,45 @@ class PlunderFormTests(unittest.TestCase):
         self.assertEqual(len(client.calls), 2)                         # island + view; no dispatch
 
 
+class RaidMiracleTests(unittest.TestCase):
+    def test_poseidon_only_for_sea_after_valid_form(self):
+        from unittest.mock import Mock, patch
+        client = _FakeClient()
+        callback = Mock(return_value=True)
+        PlunderLandAction(client).execute(1, 2, 3, {303: 30}, 1, before_sea_raid=callback)
+        callback.assert_not_called()
+        client = _FakeClient()
+        client._replies[1][1][1][1] = _FORM + "<script>new missionController(40, 500, 200, 1)</script>"
+        client._replies[2:2] = [client._replies[0], [["changeView", ["plunder", _FORM +
+            "<script>new missionController(40, 500, 100, 1)</script>"]]]]
+        with patch("services.resource_transport.change_current_city") as change:
+            result = PlunderLandAction(client).execute(1, 2, 3, {303: 30}, 1, before_sea_raid=callback)
+        callback.assert_called_once()
+        self.assertEqual(change.call_count, 2)
+        self.assertEqual(result["travel_seconds"], 100)
+        self.assertEqual(sum(c[0] == "POST" for c in client.calls), 1)
+
+    def test_live_state_and_batch_guard(self):
+        from unittest.mock import Mock
+        from runners.miracle_speed import before_sea_raid, _raid_attempts
+        self.addCleanup(_raid_attempts.clear)
+        client, runner = Mock(), Mock()
+        state = {"wonder_name": "Templo de Poseidon", "activate_state": "disabled", "temple_position": 5}
+        snap = {"cities": [{"id": 42, "miracle_state": state}]}
+        args = (runner, client, snap, "j", "a", "ga")
+        client.get_temple_miracle_state.return_value = state
+        self.assertTrue(before_sea_raid(*args))
+        client.activate_miracle.assert_not_called()
+        client.get_temple_miracle_state.return_value = dict(state, activate_state="enabled", wonder_name="Templo de Hermes")
+        before_sea_raid(*args)
+        client.activate_miracle.assert_not_called()
+        client.get_temple_miracle_state.return_value = dict(state, activate_state="enabled")
+        client.activate_miracle.return_value = state
+        self.assertTrue(before_sea_raid(*args))
+        self.assertFalse(before_sea_raid(*args))
+        client.activate_miracle.assert_called_once_with(42, 5)
+        runner.hub.update_snapshot.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

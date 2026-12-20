@@ -1,0 +1,9 @@
+<form method="post" data-ignore-rule action="{{ ignore_url }}" hx-post="{{ ignore_url }}" hx-target="#tg-list" hx-disabled-elt="find button">
+  {% csrf_token %}
+  <input type="hidden" name="back" value="{{ back }}">
+  <input type="hidden" name="server_id" value="{{ server_id }}">
+  <input type="hidden" name="kind" value="{{ kind }}">
+  <input type="hidden" name="city_id" value="{{ t.city_id }}">
+  <input type="hidden" name="name" value="{{ name }}">
+  <button type="submit" title="{{ label }} · {{ name }} em todas as cidades deste mundo"><i class="bi bi-eye-slash"></i>{{ label }}</button>
+</form>

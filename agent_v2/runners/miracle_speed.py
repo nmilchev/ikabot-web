@@ -75,3 +75,53 @@ def maybe_ask_speed_miracle(runner, job: dict[str, Any], snapshot: dict[str, Any
     _asked_at[ga_id] = time.time()
     runner.log(jid, "info", f"✨ {name} pedido: o envio usa {ships_used} de {max_ships} navios")
     return True
+
+
+# The executor serializes work by character. Briefly coalesce a batch, including
+# a lost activation response. The game is authoritative after this short window.
+_raid_attempts: dict[str, float] = {}
+
+
+def before_sea_raid(runner, client, snapshot, jid, aid, ga_id):
+    """Return whether we touched the game and must reopen the plunder form."""
+    from .economy import ActivateMiracleRunner
+
+    def log(message):
+        runner.log(jid, "info", f"[Raid] Poseidon: {message}")
+
+    if not ga_id or time.monotonic() < _raid_attempts.get(ga_id, 0):
+        log("pedido recente, sem repetir nesta viagem.")
+        return False
+    name = "Templo de Poseidon"
+    for city in (snapshot or {}).get("cities") or []:
+        known = city.get("miracle_state") or {}
+        if str(known.get("wonder_name", "")).split(" (")[0].strip() != name:
+            continue
+        temple = next((b for b in city.get("buildings", []) if b.get("building") == "temple"), {})
+        pos = temple.get("position") or known.get("temple_position")
+        cid = str(city.get("id") or "")
+        if not cid.isdigit() or not str(pos).isdigit():
+            continue
+        try:
+            state = client.get_temple_miracle_state(int(cid), int(pos))
+            if (str(state.get("wonder_name", "")).split(" (")[0].strip() != name
+                    or str(state.get("city_id") or cid) != cid):
+                log("templo não confirmado, seguindo sem ativar.")
+                return True
+            if str(state.get("activate_state")).lower() != "enabled":
+                log("indisponível, já ativo ou em regeneração.")
+                return True
+            _raid_attempts[ga_id] = time.monotonic() + 90
+            after = client.activate_miracle(int(cid), int(pos))
+            if not after or str(after.get("activate_state")).lower() == "enabled":
+                log("ativação não confirmada pelo jogo.")
+                return True
+            ActivateMiracleRunner(runner.hub, runner.sessions)._persist_miracle_state(
+                job_id=jid, account_id=aid, game_account_id=ga_id, snapshot=snapshot,
+                city_id=cid, state=after, last_status="activated_raid")
+            log("ativação solicitada antes do saque por mar.")
+        except Exception as exc:
+            log(f"não foi possível confirmar a ativação ({type(exc).__name__}). Seguindo com o saque.")
+        return True
+    log("nenhum templo de Poseidon identificado na última leitura.")
+    return False

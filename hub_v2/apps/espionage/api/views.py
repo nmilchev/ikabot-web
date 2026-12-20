@@ -1301,6 +1301,11 @@ class SpyReportsSaveView(APIView):
 
             saved += 1
 
+        if new_count:
+            from time import time_ns
+            from django.core.cache import cache
+            from apps.worldintel.views import _targets_version_key
+            cache.set(_targets_version_key(ga.account.organization), time_ns(), 24 * 3600)
         logger.info(
             "SpyReports: %d salvos (%d novos) para GA %s", saved, new_count, ga.pk
         )

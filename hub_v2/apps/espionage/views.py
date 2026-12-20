@@ -36,7 +36,14 @@ class SpyReportListView(FilterSortListView):
     )
 
     def get_queryset(self):
-        return super().get_queryset().filter(shown_records())     # N-324: a disabled character's reports are not shown
+        reports = super().get_queryset().filter(shown_records())
+        if self.request.GET.get("report"):
+            from uuid import UUID
+            try:
+                return reports.filter(pk=UUID(self.request.GET["report"]))
+            except ValueError:
+                return reports.none()
+        return reports
 
     def get_context_data(self, **kwargs):
         ctx = super().get_context_data(**kwargs)

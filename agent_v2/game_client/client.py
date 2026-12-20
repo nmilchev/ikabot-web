@@ -663,6 +663,7 @@ class GameClient(IslandActions):
         island_id: int,
         units: dict[int, int],
         transporters: int = 0,
+        *, before_sea_raid=None,
     ) -> dict[str, Any]:
         """Send army to plunder a player city. Returns {ok, travel_seconds}."""
         return PlunderLandAction(self).execute(
@@ -670,7 +671,7 @@ class GameClient(IslandActions):
             to_city_id=to_city_id,
             island_id=island_id,
             units=units,
-            transporters=transporters,
+            transporters=transporters, before_sea_raid=before_sea_raid,
         )
 
     def fetch_blockade_view(self, from_city_id: int, to_city_id: int, island_id: int) -> dict:
