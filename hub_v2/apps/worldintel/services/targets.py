@@ -145,8 +145,18 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
                 raided[cid] = (sent_at, name or "")
     alerts = {r.target_city_id: r for r in RaidAlertSent.objects.filter(
         target_city_id__in=ids, game_account__server_id=server_id, game_account__account__organization=organization)}
-    ignored_players = marked(organization, server_id, PlayerMark.KIND_IGNORE_PLAYER)
-    ignored_tags = marked(organization, server_id, PlayerMark.KIND_IGNORE_TAG)
+    ignored_cities, ignored_ids, ignored_names, ignored_tags = {}, {}, {}, {}
+    for rule in PlayerMark.objects.filter(organization=organization, server_id=server_id,
+                                         kind__in=(PlayerMark.KIND_IGNORE_PLAYER, PlayerMark.KIND_IGNORE_TAG,
+                                                   PlayerMark.KIND_IGNORE_CITY)):
+        if rule.kind == PlayerMark.KIND_IGNORE_CITY:
+            ignored_cities[rule.owner_id] = rule
+        elif rule.kind == PlayerMark.KIND_IGNORE_PLAYER:
+            if rule.owner_id:
+                ignored_ids[rule.owner_id] = rule
+            ignored_names[rule.owner_name.strip().casefold()] = rule
+        else:
+            ignored_tags[rule.owner_name.strip().casefold()] = rule
     multi = marked(organization, server_id, "multi")
     own = _own_cities(organization, server_id)
 
@@ -161,11 +171,16 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
         island, level, ally = dump_city.get(city_id, ("", 0, ""))
         sent = alerts.get(city_id)
         reasons = []
-        if is_marked(report.target_owner_id, report.target_owner, ignored_players):
-            reasons.append("Jogador")
-        if is_marked("", ally, ignored_tags):
-            reasons.append("Aliança")
-        ignored = bool(reasons or (sent and sent.ignored_report_id and sent.ignored_report_id.split("+")[0] == report.report_id))
+        player = ignored_ids.get(str(report.target_owner_id)) or ignored_names.get(report.target_owner.strip().casefold())
+        if player and player.owner_id and report.target_owner_id and player.owner_id != str(report.target_owner_id):
+            player = None
+        for label, rule in (("Cidade", ignored_cities.get(str(city_id))), ("Jogador", player),
+                            ("Aliança", ignored_tags.get((ally or "").strip().casefold()))):
+            if rule:
+                reasons.append({"label": label, "pk": str(rule.pk)})
+        if sent and sent.ignored_report_id and sent.ignored_report_id.split("+")[0] == report.report_id:
+            reasons.append({"label": "Relatório", "alert": str(sent.pk), "report": sent.ignored_report_id})
+        ignored = bool(reasons)
         last_raid = raided.get(str(city_id))
         raided_after = bool(last_raid and last_raid[0] >= report.created_at)
         state = "raiding" if city_id in raiding else "raided" if raided_after else (

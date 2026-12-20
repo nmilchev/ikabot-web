@@ -46,9 +46,11 @@ def _miracle_rules(job: Job) -> dict:
     from apps.game.services.miracle_rules import agent_rules
 
     organization = Account._base_manager.filter(pk=job.account_id).select_related("organization").first()
-    rules = agent_rules(getattr(organization, "organization", None), job.game_account_id)
+    rules = agent_rules(getattr(organization, "organization", None))
     if job.action_code == 1008:
-        return {"poseidon_on_raid": rules["poseidon_on_raid"]}
+        return {key: rules[key] for key in ("troop_miracles", "fleet_miracles")}
+    rules.pop("troop_miracles")
+    rules.pop("fleet_miracles")
     return rules
 
 

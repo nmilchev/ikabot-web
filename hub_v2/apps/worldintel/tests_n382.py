@@ -141,7 +141,7 @@ class RaidSelectionTests(TestCase):
         WorldDumpCity.objects.update(ally_tag="ABC")
         url = reverse("worldintel:target-ignore")
         targets = reverse("worldintel:targets")
-        params = dict(server_id="s78-br", city_id="88", back="min=1&hide_ignored=1")
+        params = dict(server_id="s78-br", city_id="88", back="min=1&ignored=1")
         self.assertContains(self.client.get(targets, {"min": "1"}), "Ignorar aliança")
         for kind, name in [("ignore_player", "Teste"), ("ignore_tag", "ABC")]:
             response = self.client.post(url, {**params, "kind": kind, "name": name}, follow=True)
@@ -171,21 +171,42 @@ class RaidSelectionTests(TestCase):
         self.assertContains(page, "Descoberto por")
         self.assertEqual(list(page.context["object_list"]), [new])
 
-    def test_independent_character_miracles(self):
+    def test_ignore_city_then_restore_from_filtered_view(self):
+        from .models import PlayerMark
+        self.login_admin()
+        url = reverse("worldintel:target-ignore")
+        index = reverse("worldintel:targets")
+        data = dict(server_id="s78-br", city_id="88", kind="ignore_city", name="88", back="min=1")
+        normal = self.client.post(url, data, follow=True)
+        self.assertContains(normal, 'class="tg-sel"', count=1)
+        self.assertNotContains(normal, "Parar de ignorar")
+        ignored = self.client.get(index, {"min":1, "ignored":1}, HTTP_HX_TARGET="tg-list")
+        self.assertContains(ignored, "Parar de ignorar cidade", count=1)
+        self.assertNotContains(ignored, 'class="tg-sel"')
+        self.assertNotContains(ignored, "Selecionar todos")
+        undo = self.client.post(url, dict(server_id="s78-br", remove=PlayerMark.objects.get().pk,
+                                           back="min=1&ignored=1"), follow=True)
+        self.assertContains(undo, "Nenhum alvo ignorado")
+        self.assertContains(self.client.get(index, {"min":1}), 'class="tg-sel"', count=2)
+
+    def test_independent_miracles(self):
         from apps.game.services.miracle_rules import agent_rules
         from apps.jobs.services.dispatch import build_payload
         self.login_admin()
         url = reverse("game:temples")
-        self.assertContains(self.client.get(url), "Poseidon no saque")
+        page = self.client.get(url)
+        self.assertContains(page, "Ataque de tropas")
+        self.assertNotContains(page, "Por personagem")
         job = Job.objects.create(account=self.account, game_account=self.ga, node=self.node, action_code=1008)
-        self.assertFalse(build_payload(job)["miracle_rules"]["poseidon_on_raid"])
-        for ships in ("on", "off"):
-            for raid in (True, False):
-                data = dict(action="speed_override", shipment=ships, ga=self.pick, raid="on" if raid else "")
-                self.assertEqual(self.client.post(url, data).status_code, 302)
-                self.assertEqual(build_payload(job)["miracle_rules"], {"poseidon_on_raid": raid})
-                self.assertEqual(agent_rules(self.account.organization, self.pick)["speed_on_shipments"], ships == "on")
-                self.assertFalse(agent_rules(self.account.organization, "other")["poseidon_on_raid"])
+        self.assertEqual(build_payload(job)["miracle_rules"], {"troop_miracles": [], "fleet_miracles": []})
+        for names in (["poseidon"], ["hermes"], ["poseidon", "hermes"], []):
+            data = {"action": "shipping_rules", "independent_miracles": "1", "shipment_hermes": "on",
+                    "fleet_poseidon": "on", **{"troop_" + name: "on" for name in names}}
+            self.assertEqual(self.client.post(url, data).status_code, 302)
+            self.assertEqual(build_payload(job)["miracle_rules"],
+                             {"troop_miracles": ["Templo de " + name.title() for name in names],
+                              "fleet_miracles": ["Templo de Poseidon"]})
+            self.assertEqual(agent_rules(self.account.organization)["speed_miracles"], ["Templo de Hermes"])
 
     def test_shipping_and_defense_forms_do_not_overwrite_each_other(self):
         from apps.game.services.miracle_rules import rules_for

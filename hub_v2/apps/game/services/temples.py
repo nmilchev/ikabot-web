@@ -37,7 +37,7 @@ class OwnTemple:
     active_left: int = 0
     regen_left: int = 0
     state_read_at: str = ""
-    raid_activation: bool = False
+    attack_reason: str = ""
 
     @property
     def cap(self) -> int:
@@ -195,7 +195,7 @@ def islands_for_organization() -> list[Island]:
                     free_citizens=_free_citizens(city, state), share=share,
                     active_left=_span_seconds(duration_text) if ACTIVE_LEFT.search(duration_text) else 0,
                     regen_left=_span_seconds(cooldown_text) if REGEN_LEFT.search(cooldown_text) else 0,
-                    raid_activation=state.get("last_status") == "activated_raid",
+                    attack_reason={"activated_raid": "saque", "activated_fleet": "bloqueio naval"}.get(state.get("last_status"), ""),
                     state_read_at=str(state.get("updated_at") or ""),
                 ))
             else:
@@ -364,7 +364,7 @@ def attach_miracle_timers(islands: list[Island], *, days: int = 8) -> None:
                             else (active_until - timedelta(seconds=_span_seconds(island.duration)) + timedelta(seconds=cooldown)
                                   if active_until and cooldown else None))
             offer(island, temple.game_account_id, temple.game_account_name,
-                  active_until=active_until, available_at=available_at, reason="saque" if temple.raid_activation else "", seen_at=read_at)
+                  active_until=active_until, available_at=available_at, reason=temple.attack_reason, seen_at=read_at)
 
     for timer in sorted(timers.values(), key=lambda t: t["account"].lower()):
         active_until, available_at = timer["active_until"], timer["available_at"]

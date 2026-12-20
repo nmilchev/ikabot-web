@@ -661,9 +661,14 @@ class TargetIgnoreView(WorldIntelBaseView):
         server = request.POST.get("server_id", "")
         if not org or not server or not self._game_accounts().filter(account__organization=org, server_id=server).exists():
             raise Http404
-        kinds = (PlayerMark.KIND_IGNORE_PLAYER, PlayerMark.KIND_IGNORE_TAG)
+        kinds = (PlayerMark.KIND_IGNORE_PLAYER, PlayerMark.KIND_IGNORE_TAG, PlayerMark.KIND_IGNORE_CITY)
         rules = PlayerMark.objects.filter(organization=org, server_id=server)
-        if request.POST.get("remove"):
+        if request.POST.get("alert"):
+            from apps.espionage.models import RaidAlertSent
+            RaidAlertSent.objects.filter(pk=request.POST["alert"], game_account__server_id=server,
+                                         game_account__account__organization=org,
+                                         ignored_report_id=request.POST.get("report", "")).update(ignored_report_id="")
+        elif request.POST.get("remove"):
             rules.filter(kind__in=kinds, pk=request.POST["remove"]).delete()
         else:
             kind = request.POST.get("kind")
@@ -673,13 +678,15 @@ class TargetIgnoreView(WorldIntelBaseView):
             if len(rows) != 1:
                 raise Http404
             row = rows[0]
-            player = kind == PlayerMark.KIND_IGNORE_PLAYER
-            name = (row["owner"] if player else row["ally"]).strip()
-            if not name or name != request.POST.get("name"):
+            key, name, description = {
+                PlayerMark.KIND_IGNORE_CITY: (row["city_id"], row["city_id"], row["name"] or row["city_id"]),
+                PlayerMark.KIND_IGNORE_PLAYER: (row["owner_id"] or "", row["owner"], ""),
+                PlayerMark.KIND_IGNORE_TAG: ("", row["ally"], ""),
+            }[kind]
+            if not name.strip() or name != request.POST.get("name"):
                 raise Http404
-            rules.get_or_create(organization=org, server_id=server, kind=kind, owner_name=name,
-                                defaults={"owner_id": (row["owner_id"] or "") if player else "",
-                                          "created_by": request.user.get_username()})
+            rules.get_or_create(organization=org, server_id=server, kind=kind, owner_name=name.strip(),
+                                defaults={"owner_id": key, "note": description, "created_by": request.user.get_username()})
         cache.set(_targets_version_key(org), time_ns(), 24 * 3600)
         query = QueryDict(request.POST.get("back", ""), mutable=True)
         query["view"] = "raid"
@@ -737,11 +744,11 @@ class WorldTargetsView(WorldIntelBaseView):
                 tmax = int(self.request.GET.get("tmax") or 0)
             except ValueError:
                 tmax = 0
-            hide_ignored = self.request.GET.get("hide_ignored") == "1"
+            only_ignored = self.request.GET.get("ignored") == "1"
             hide_raided = self.request.GET.get("hide_raided") == "1"
             # N-382: a raid sent from here renews the list (the version goes up), so it shows as raided at once
             version = cache.get(_targets_version_key(organization)) or 0
-            key = (f"targets_raid388:{getattr(organization, 'pk', '-')}:{version}:{server_id}:{min_total}:{resource}:"
+            key = (f"targets_raid388b:{getattr(organization, 'pk', '-')}:{version}:{server_id}:{min_total}:{resource}:"
                    f"{int(undefended)}")
             found = cache.get(key)
             if found is None:
@@ -749,7 +756,7 @@ class WorldTargetsView(WorldIntelBaseView):
                 cache.set(key, found, 5 * 60)
             targets = [t for t in found["targets"]
                        if (not tmax or (t["trip"] and t["trip"] <= tmax * 3600))
-                       and not (hide_ignored and t["ignored"])
+                       and t["ignored"] == only_ignored
                        and not (hide_raided and t["state"] in ("raided", "raiding"))]
             # search by player or alliance (chips): only their targets
             from .services.targets import target_matches, target_who_options
@@ -772,13 +779,13 @@ class WorldTargetsView(WorldIntelBaseView):
             for _x, _y, city_name, account, ga_id, city_id in _own_cities(organization, server_id):
                 grouped.setdefault(ga_id, {"ga_id": ga_id, "account": account, "cities": []})["cities"].append(
                     {"city_id": city_id, "city": city_name})
-            ctx["ignore_rules"] = PlayerMark.objects.filter(
+            ctx["ignore_rules"] = only_ignored and PlayerMark.objects.filter(
                 organization=organization, server_id=server_id,
-                kind__in=(PlayerMark.KIND_IGNORE_PLAYER, PlayerMark.KIND_IGNORE_TAG))
+                kind__in=(PlayerMark.KIND_IGNORE_PLAYER, PlayerMark.KIND_IGNORE_TAG, PlayerMark.KIND_IGNORE_CITY))
             ctx["own_accounts"] = sorted(grouped.values(), key=lambda a: a["account"].casefold())
             ctx.update({"targets": list(page_obj.object_list), "page_obj": page_obj, "qs": query.urlencode(),
                         "min_total": min_total, "res": resource, "undefended": undefended, "tmax": tmax,
-                        "hide_ignored": hide_ignored, "hide_raided": hide_raided, "back": back.urlencode(),
+                        "only_ignored": only_ignored, "hide_raided": hide_raided, "back": back.urlencode(),
                         "trip_options": (1, 2, 3, 4, 6, 8, 12, 24)})
         elif view == "pirate":
             ctx["piracy"] = piracy_overview(organization, server_id)

@@ -58,17 +58,11 @@ class TemplesView(LoginRequiredMixin, TemplateView):
         ctx["reserve"] = reserve
         ctx["faith"] = faith_settings(getattr(self.request, "organization", None))      # N-165
         ctx["rules"] = miracle_rules.rules_for(getattr(self.request, "organization", None))
-        org = getattr(self.request, "organization", None)
-        prefs = ctx["rules"].get("speed_by_character", {})
-        ctx["speed_choices"] = [
-            (ga, prefs.get(str(ga.pk), {}))
-            for ga in GameAccount.objects.filter(enabled_game_accounts(), account__organization=org)
-            .select_related("account__node").order_by("name", "server_id")
-        ] if org else []
-        ctx["speed_profiles"] = {str(ga.pk): {"shipment": rule.get("shipment", "inherit"),
-                                                     "raid": bool(rule.get("raid"))}
-                                 for ga, rule in ctx["speed_choices"]}
-        ctx["speed_ga"] = self.request.GET.get("ga") if self.request.GET.get("ga") in ctx["speed_profiles"] else next(iter(ctx["speed_profiles"]), "")
+        ctx["sea_actions"] = [
+            ("shipment", "Envio grande", "game/units/barco_mercante.png", ctx["rules"]["shipment_miracles"]),
+            ("troop", "Ataque de tropas", "game/units/hoplita.png", ctx["rules"]["troop_miracles"]),
+            ("fleet", "Ataque de frota", "game/units/barcomorteiro.png", ctx["rules"]["fleet_miracles"]),
+        ]
         ctx["can_change_rules"] = can_change(self.request)
         ctx["rule_cards"] = [
             {"key": "attack", "title": "Ataque chegando", "miracles": "Templo de Atena + Forja de Hefesto",
@@ -85,27 +79,6 @@ class TemplesView(LoginRequiredMixin, TemplateView):
 
     def post(self, request, *args, **kwargs):
         action = request.POST.get("action")
-        if action == "speed_override":
-            from django.shortcuts import get_object_or_404
-            from apps.accounts.services.agent_versions import parse_version
-            from uuid import UUID
-            if not can_change(request) or not getattr(request, "organization", None):
-                raise Http404
-            try:
-                pk = UUID(request.POST.get("ga", ""))
-            except ValueError:
-                raise Http404
-            ga = get_object_or_404(GameAccount.objects.filter(enabled_game_accounts()),
-                                   pk=pk, account__organization=request.organization)
-            shipment = request.POST.get("shipment")
-            if shipment not in ("inherit", "on", "off"):
-                raise Http404
-            raid = request.POST.get("raid") == "on"
-            miracle_rules.save_speed_override(request.organization, ga.pk, shipment, raid)
-            messages.success(request, f"Regras de velocidade de {ga.name} salvas.")
-            if raid and (parse_version(getattr(ga.account.node, "agent_version", "")) or ()) < (0, 8, 0):
-                messages.warning(request, "Para ativar Poseidon nos saques, atualize o agente para 0.8.0 ou superior.")
-            return redirect(reverse("game:temples") + f"?ga={ga.pk}#velocidade")
         if action in ("rules", "defense_rules", "shipping_rules"):
             if not can_change(request) or getattr(request, "organization", None) is None:
                 raise Http404()

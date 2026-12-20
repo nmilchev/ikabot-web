@@ -179,7 +179,7 @@ class RaidCityRunner(BaseRunner):
             return self._phase_recall_fleet(jid, ga_id, aid, inputs)
         else:
             return self._phase_send(jid, ga_id, aid, inputs,
-                                    poseidon=(job.get("miracle_rules") or {}).get("poseidon_on_raid") is True)
+                                    miracles=job.get("miracle_rules") or {})
 
     # ══════════════════════════════════════════════════════════════════════════
     # PHASE: send — selecionar tropas, enviar plunder + blockade, agendar check
@@ -244,7 +244,8 @@ class RaidCityRunner(BaseRunner):
         self.log(jid, "info", "[Raid] Aguardando tropas. Nova verificação em 5 minutos.")
         return RunnerResult(success=True, reschedule_seconds=300, reschedule_inputs=inputs)
 
-    def _phase_send(self, jid: str, ga_id: str, aid: str, inputs: dict, *, poseidon=False) -> RunnerResult:
+    def _phase_send(self, jid: str, ga_id: str, aid: str, inputs: dict, *, miracles=None) -> RunnerResult:
+        miracles = miracles or {}
         target_city_id = str(inputs.get("target_city_id") or "").strip()
         island_id      = str(inputs.get("island_id")      or "").strip()
         multi_trip     = str(inputs.get("multi_trip", "true")).lower() not in {"false", "0", "no"}
@@ -391,6 +392,7 @@ class RaidCityRunner(BaseRunner):
                 try:
                     # 1. Pegar ETA da frota ANTES de enviar (do HTML do form de blockade)
                     fleet_travel_secs = 0
+                    bv = {}
                     try:
                         bv = client.fetch_blockade_view(
                             from_city_id=int(source_city_id),
@@ -404,6 +406,19 @@ class RaidCityRunner(BaseRunner):
                     except Exception as exc:
                         self.log(jid, "warn", f"[Raid] Falha ao ler ETA blockade: {exc}")
 
+                    fleet_ready = fleet_travel_secs or "sendFleetOnBlockade" in ((bv or {}).get("html") or "")
+                    if fleet_ready and miracles.get("fleet_miracles"):
+                        from .miracle_speed import before_attack
+                        if before_attack(self, client, snap, jid, aid, ga_id, miracles["fleet_miracles"], fleet=True):
+                            try:
+                                refreshed = client.fetch_blockade_view(
+                                    from_city_id=int(source_city_id), to_city_id=int(target_city_id), island_id=int(island_id))
+                                if not refreshed.get("html"):
+                                    raise ValueError("Formulário de bloqueio ausente")
+                                fleet_travel_secs = refreshed.get("travel_seconds") or fleet_travel_secs
+                            except Exception:
+                                self.log(jid, "warn", "[Raid] Sem confirmação da origem após o templo. Aguardando.")
+                                return RunnerResult(success=True, reschedule_seconds=300, reschedule_inputs=inputs)
                     # 2. Enviar blockade (fetch_blockade_view já navega para a cidade)
                     client.blockade_fleet(
                         from_city_id=int(source_city_id),
@@ -458,9 +473,10 @@ class RaidCityRunner(BaseRunner):
                  f"[Raid] Viagem {trips_done+1}/{max_trips} | alvo={target_city_id} | "
                  f"tropas={dict(units)} | transportadores={transporters} ({cap:,} cap)")
         options = {}
-        if poseidon:
-            from .miracle_speed import before_sea_raid
-            options["before_sea_raid"] = lambda: before_sea_raid(self, client, snap, jid, aid, ga_id)
+        if miracles.get("troop_miracles"):
+            from .miracle_speed import before_attack
+            options["before_sea_raid"] = lambda: before_attack(
+                self, client, snap, jid, aid, ga_id, miracles["troop_miracles"])
         try:
             plunder_result = client.plunder_land(
                 **options,

@@ -1,4 +1,4 @@
-"""N-141: Templo de Poseidon or Templo de Hermes when a shipment takes most of the account's ships.
+"""N-141/N-386: independent Poseidon and Hermes switches for shipments and attacks.
 
 The hub sends the organization's rule with each shipment job (`job["miracle_rules"]`):
 speed_on_shipments, ship_share (% of the account's ships) and speed_miracles (names as the game writes them).
@@ -11,7 +11,7 @@ import time
 from typing import Any
 
 ASK_AGAIN_SECONDS = 6 * 60 * 60
-_asked_at: dict[str, float] = {}
+_asked_at: dict[tuple[str, str], float] = {}
 
 
 def speed_miracle_city(snapshot: dict[str, Any] | None, names: list[str]) -> tuple[str, str] | None:
@@ -48,7 +48,7 @@ def ship_share_reached(rules: dict[str, Any], ships_used: int, max_ships: int, *
 
 def maybe_ask_speed_miracle(runner, job: dict[str, Any], snapshot: dict[str, Any] | None, ships_used: int,
                             *, freighters: bool = False) -> bool:
-    """Spawn Ativar Milagre for Poseidon/Hermes when the shipment uses at least the rule's share of the ships."""
+    """Apply the selected shipping miracles, keeping legacy fallback until explicitly configured."""
     rules = job.get("miracle_rules") or {}
     jid = job["job_id"]
     ga_id = str(job.get("game_account_id") or "")
@@ -61,38 +61,48 @@ def maybe_ask_speed_miracle(runner, job: dict[str, Any], snapshot: dict[str, Any
         max_ships = 0
     if not ship_share_reached(rules, ships_used, max_ships, freighters=freighters):
         return False
-    if time.time() - _asked_at.get(ga_id, 0) < ASK_AGAIN_SECONDS:
-        return False
-    found = speed_miracle_city(snapshot, list(rules.get("speed_miracles") or []))
-    if found is None:
-        return False
-    city_id, name = found
-    try:
-        runner.hub.spawn_job(jid, action_code=11, inputs={"city": city_id, "reason": f"envio com {ships_used} de {max_ships} navios"})
-    except Exception as exc:  # noqa: BLE001 - the shipment is done; the miracle is a bonus
-        runner.log(jid, "warn", f"Milagre de velocidade não pedido: {exc}")
-        return False
-    _asked_at[ga_id] = time.time()
-    runner.log(jid, "info", f"✨ {name} pedido: o envio usa {ships_used} de {max_ships} navios")
-    return True
+    requested = False
+    for name in rules.get("speed_miracles") or []:
+        key = (ga_id, name) if rules.get("independent_miracles") else (ga_id, "")
+        if time.time() - _asked_at.get(key, 0) < ASK_AGAIN_SECONDS:
+            continue
+        found = speed_miracle_city(snapshot, [name])
+        if not found:
+            continue
+        try:
+            runner.hub.spawn_job(jid, action_code=11, inputs={"city": found[0], "reason": f"envio com {ships_used} de {max_ships} navios"})
+        except Exception as exc:
+            runner.log(jid, "warn", f"{name} não pedido: {exc}")
+            continue
+        _asked_at[key] = time.time()
+        runner.log(jid, "info", f"✨ {name} pedido: o envio usa {ships_used} de {max_ships} navios")
+        requested = True
+    return requested
 
 
 # The executor serializes work by character. Briefly coalesce a batch, including
 # a lost activation response. The game is authoritative after this short window.
-_raid_attempts: dict[str, float] = {}
+_raid_attempts: dict[tuple[str, str], float] = {}
 
 
-def before_sea_raid(runner, client, snapshot, jid, aid, ga_id):
+def before_attack(runner, client, snapshot, jid, aid, ga_id, names, *, fleet=False):
+    touched = False
+    for name in ("Templo de Poseidon", "Templo de Hermes"):
+        if name in names:
+            touched |= before_sea_raid(runner, client, snapshot, jid, aid, ga_id, name, fleet)
+    return touched
+
+
+def before_sea_raid(runner, client, snapshot, jid, aid, ga_id, name="Templo de Poseidon", fleet=False):
     """Return whether we touched the game and must reopen the plunder form."""
     from .economy import ActivateMiracleRunner
 
     def log(message):
-        runner.log(jid, "info", f"[Raid] Poseidon: {message}")
+        runner.log(jid, "info", f"[Raid] {name}: {message}")
 
-    if not ga_id or time.monotonic() < _raid_attempts.get(ga_id, 0):
+    if not ga_id or time.monotonic() < _raid_attempts.get((ga_id, name), 0):
         log("pedido recente, sem repetir nesta viagem.")
         return False
-    name = "Templo de Poseidon"
     for city in (snapshot or {}).get("cities") or []:
         known = city.get("miracle_state") or {}
         if str(known.get("wonder_name", "")).split(" (")[0].strip() != name:
@@ -111,17 +121,17 @@ def before_sea_raid(runner, client, snapshot, jid, aid, ga_id):
             if str(state.get("activate_state")).lower() != "enabled":
                 log("indisponível, já ativo ou em regeneração.")
                 return True
-            _raid_attempts[ga_id] = time.monotonic() + 90
+            _raid_attempts[ga_id, name] = time.monotonic() + 90
             after = client.activate_miracle(int(cid), int(pos))
             if not after or str(after.get("activate_state")).lower() == "enabled":
                 log("ativação não confirmada pelo jogo.")
                 return True
             ActivateMiracleRunner(runner.hub, runner.sessions)._persist_miracle_state(
                 job_id=jid, account_id=aid, game_account_id=ga_id, snapshot=snapshot,
-                city_id=cid, state=after, last_status="activated_raid")
-            log("ativação solicitada antes do saque por mar.")
+                city_id=cid, state=after, last_status="activated_fleet" if fleet else "activated_raid")
+            log("ativação solicitada antes do ataque.")
         except Exception as exc:
-            log(f"não foi possível confirmar a ativação ({type(exc).__name__}). Seguindo com o saque.")
+            log(f"não foi possível confirmar a ativação ({type(exc).__name__}). Seguindo com a missão.")
         return True
-    log("nenhum templo de Poseidon identificado na última leitura.")
+    log("nenhum templo correspondente identificado na última leitura.")
     return False

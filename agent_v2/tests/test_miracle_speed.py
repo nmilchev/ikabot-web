@@ -52,5 +52,30 @@ class SpeedMiracleTests(unittest.TestCase):
         self.runner.hub.spawn_job.assert_called_once()
 
 
+    def test_independent_miracles_and_legacy_fallback(self):
+        snap = _snapshot()
+        snap["cities"].append({"id": 8, "miracle_state": {"wonder_name": "Templo de Hermes", "activate_state": "enabled"}})
+        maybe_ask_speed_miracle(self.runner, self._job(), snap, 30)
+        self.runner.hub.spawn_job.assert_called_once()
+        self.runner.hub.spawn_job.reset_mock()
+        rules = {**RULES, "independent_miracles": True}
+        maybe_ask_speed_miracle(self.runner, self._job(rules), snap, 30)
+        self.assertEqual([c.kwargs["inputs"]["city"] for c in self.runner.hub.spawn_job.call_args_list], ["7","8"])
+        self.assertFalse(maybe_ask_speed_miracle(self.runner, self._job(rules), snap, 30))
+
+    def test_fleet_uses_only_the_selected_miracle(self):
+        self.addCleanup(miracle_speed._raid_attempts.clear)
+        client = MagicMock()
+        snap = _snapshot()
+        snap["cities"].append({"id": 8, "miracle_state": {"wonder_name": "Templo de Hermes", "temple_position": 5}})
+        client.get_temple_miracle_state.return_value = {"wonder_name":"Templo de Hermes", "activate_state":"enabled"}
+        client.activate_miracle.return_value = {"wonder_name":"Templo de Hermes", "activate_state":"disabled"}
+        args = (self.runner, client, snap, "job", "account", "fleet")
+        self.assertFalse(miracle_speed.before_attack(*args, [], fleet=True))
+        self.assertTrue(miracle_speed.before_attack(*args, ["Templo de Hermes"], fleet=True))
+        client.activate_miracle.assert_called_once_with(8, 5)
+        self.assertEqual(snap["cities"][-1]["miracle_state"]["last_status"],"activated_fleet")
+
+
 if __name__ == "__main__":
     unittest.main()

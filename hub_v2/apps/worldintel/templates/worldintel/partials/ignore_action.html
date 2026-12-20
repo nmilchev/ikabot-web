@@ -5,5 +5,5 @@
   <input type="hidden" name="kind" value="{{ kind }}">
   <input type="hidden" name="city_id" value="{{ t.city_id }}">
   <input type="hidden" name="name" value="{{ name }}">
-  <button type="submit" title="{{ label }} · {{ name }} em todas as cidades deste mundo"><i class="bi bi-eye-slash"></i>{{ label }}</button>
+  <button type="submit" aria-label="Ignorar {{ label|lower }}" title="Ignorar {{ label|lower }} · {% if kind == 'ignore_city' %}{{ t.name }}{% else %}{{ name }} em todas as cidades deste mundo{% endif %}"><i class="bi bi-eye-slash"></i>{% if kind == "ignore_city" %}Ignorar {% endif %}{{ label|lower }}</button>
 </form>

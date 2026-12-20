@@ -20,6 +20,9 @@
   .tg-ignore {display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:11px;color:var(--ik-muted)}
   .tg-ignore button {display:inline-flex;gap:4px;align-items:center;padding:3px 8px;border-radius:12px;border:1px solid var(--ik-line)}
   .tg-ignore button:hover {color:var(--ik-sea);border-color:currentColor}
+  .tg-card.is-ignored {border:1px dashed #be995c;background:linear-gradient(135deg,#bc8c3520,transparent),var(--ik-paper)}
+  .tg-card.is-ignored .tg-ignore {border-top:1px solid var(--ik-line);padding-top:10px;margin-top:auto}
+  .tg-card.is-ignored .tg-ignore button {color:var(--ik-sea);background:var(--ik-paper);font-weight:600}
   .tg-card.multi { opacity: .6; background: var(--ik-sand-light); }
   .tg-bar { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--ik-sand-light); }
   .tg-res { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
@@ -137,10 +140,10 @@
                onchange="this.parentElement.classList.toggle('good', this.checked)">
         <i class="bi bi-shield-slash"></i> Sem defesa
       </label>
-      <label class="tg-chip {% if hide_ignored %}good{% endif %}" style="cursor:pointer; padding:4px 12px; font-size:11px;">
-        <input type="checkbox" name="hide_ignored" value="1" {% if hide_ignored %}checked{% endif %} style="display:none;"
+      <label class="tg-chip {% if only_ignored %}good{% endif %}" style="cursor:pointer; padding:4px 12px; font-size:11px;">
+        <input type="checkbox" name="ignored" value="1" {% if only_ignored %}checked{% endif %} style="display:none;"
                onchange="this.parentElement.classList.toggle('good', this.checked)">
-        <i class="bi bi-eye-slash"></i> Sem ignorados
+        <i class="bi bi-eye-slash"></i> Ignorados
       </label>
       <label class="tg-chip {% if hide_raided %}good{% endif %}" style="cursor:pointer; padding:4px 12px; font-size:11px;">
         <input type="checkbox" name="hide_raided" value="1" {% if hide_raided %}checked{% endif %} style="display:none;"
