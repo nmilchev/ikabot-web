@@ -49,26 +49,70 @@ class _Client:
 
 
 class ShipShareTests(unittest.TestCase):
-    def test_takes_its_part(self):
-        r = _runner(_Hub(raids=2, share=96, reserve=22, total=215))
-        self.assertEqual(r._ship_share("j", _snap(), 215, {}), 96)
-
-    def test_leaves_the_other_raids_part_in_port(self):
+    def test_plan_preserves_reserves_and_other_targets(self):
         r = _runner(_Hub(raids=2, share=96, reserve=22, total=215, held_by_others=96))
-        self.assertEqual(r._ship_share("j", _snap(), 150, {}), 32)  # 150 - 96 - 22 reserved
-
-    def test_an_older_hub_split_here(self):
-        self.assertEqual(_runner(_Hub(raids="old"))._ship_share("j", _snap(), 215, {}), 96)   # (215 - 22) // 2
-
-    def test_a_failed_call_keeps_the_reserve(self):
-        self.assertEqual(_runner(_Hub(raids=None))._ship_share("j", _snap(), 215, {}), 193)
-
-    def test_freighters_do_not_cover_small_routes(self):
+        self.assertEqual(r._ship_plan("j", _snap(), {}), (96, 118, 1))
         r = _runner(_Hub(share=210, reserve=0, total=210))
-        self.assertEqual(r._ship_share("j", _snap(210, 6), 210, {}), 189)
+        self.assertEqual(r._ship_plan("j", _snap(210, 6), {}), (189, 21, 1))
 
-    def test_never_more_than_the_free_ones(self):
-        self.assertEqual(_runner(_Hub(raids=2, share=96, total=215))._ship_share("j", _snap(), 40, {}), 18)
+    def test_unconfirmed_quota_or_other_reservations_wait(self):
+        for raids in (None, "old"):
+            self.assertIsNone(_runner(_Hub(raids=raids))._ship_plan("j", _snap(), {}))
+
+    def test_fleet_limit_preserves_other_shares_and_troop_minimum(self):
+        r = _runner(_Hub(raids=2, total=225, share=101, reserve=23, held_by_others=101))
+        self.assertEqual(r._ship_plan("j", _snap(), {308:40, 305:24}), (101, 124, 21))
+        self.assertIsNone(r._ship_plan("j", _snap(), {308:40, 305:24}, requested=8))
+
+    def run_trip(self, free, stock=300000, cached=8, after_temple=None):
+        from unittest.mock import Mock, patch
+        from tests.test_plunder_request import _FakeClient, _FORM, PlunderLandAction
+        client = _FakeClient()
+        def screen(n):
+            return [["changeView", ["plunder", _FORM + (
+                f"<script>new missionController({n}, 500, 600, 1)</script>" if n is not None else "")]]]
+        client._replies[1] = screen(free)
+        if after_temple is not None:
+            client._replies[2:2] = [client._replies[0], screen(after_temple)]
+        client.plunder_land = PlunderLandAction(client).execute
+        hub = _Hub(total=225, share=202, reserve=23)
+        hub.get_latest_spy_intel = lambda **kw: {"resources":{"wood":stock}}
+        hub.patch_snapshot_ships = Mock()
+        r = _runner(hub)
+        snap = _snap(225)
+        snap["base_snapshot"]["free_transporters"] = cached
+        r._get_snapshot = Mock(return_value=snap)
+        r._get_available_units = Mock(return_value={308:40, 305:24})
+        r._storage_gate = r.interaction_gate = Mock(return_value=None)
+        r.interaction_sent = Mock()
+        r._get_client = Mock(return_value=client)
+        inputs = dict(target_city_id="23966", source_city_id="98022", island_id="2435",
+                      units={"308":40, "305":24}, _trips_done=2, raid_position=1)
+        with patch("runners.miracle_speed.before_attack", return_value=after_temple is not None) as miracle:
+            result = r._phase_send("job", "ga", "a", inputs, miracles={"troop_miracles":["Templo de Poseidon"]})
+        if not r.interaction_sent.called:
+            hub.patch_snapshot_ships.assert_not_called()
+            self.assertEqual(result.reschedule_inputs["_phase"], "send")
+            self.assertEqual(result.reschedule_inputs["_trips_done"], 2)
+            if after_temple is None:
+                miracle.assert_not_called()
+        return [data["transporter"] for _, data, _ in client.calls if "transporter" in data]
+
+    def test_current_form_overrides_stale_snapshot_and_rounds_up(self):
+        for free in (None, 0, 8, 11, 204):
+            self.assertEqual(self.run_trip(free, cached=225), [])
+        self.assertEqual(self.run_trip(205), [182])
+        self.assertEqual(self.run_trip(225, cached=0), [202])
+
+    def test_small_final_load_still_needs_room_for_troops(self):
+        self.assertEqual(self.run_trip(44, stock=4000), [21])
+        self.assertEqual(self.run_trip(43, stock=4000), [])
+        self.assertEqual(self.run_trip(123, stock=50000), [100])
+        self.assertEqual(self.run_trip(122, stock=50000), [])
+
+    def test_recheck_after_visiting_temple(self):
+        self.assertEqual(self.run_trip(225, after_temple=204), [])
+        self.assertEqual(self.run_trip(205, after_temple=225), [202])
 
 
 class TransshipTests(unittest.TestCase):

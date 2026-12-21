@@ -435,10 +435,17 @@ class RescheduleJobView(APIView):
             patch = serializer.validated_data.get("inputs")
 
             existing = _normalize_json_object(job.inputs_json)
+            destination = None
             if job.action_code == 1008 and patch and patch.get("_advance_raid") is True:
-                from apps.worldintel.services.raid_queue import advance
+                from apps.worldintel.services.raid_queue import advance, next_workflow
+                if existing.get("_queue_successor"):
+                    successor = Job.objects.get(pk=existing["_queue_successor"], game_account_id=job.game_account_id)
+                    return Response(JobRescheduleResponseSerializer({
+                        "ok": True, "new_job_id": str(successor.pk), "scheduled_for": successor.scheduled_for,
+                    }).data, status=status.HTTP_201_CREATED)
                 try:
                     new_inputs_dict = advance(job, existing)
+                    destination = next_workflow(job, new_inputs_dict)
                 except ValueError as exc:
                     return Response({"error": str(exc)}, status=status.HTTP_409_CONFLICT)
             elif patch is None:
@@ -447,7 +454,7 @@ class RescheduleJobView(APIView):
                 new_inputs_dict = dict(existing)
                 new_inputs_dict.update(patch)
                 if job.action_code == 1008:
-                    for key in ("raid_queue", "raid_position"):
+                    for key in ("raid_queue", "raid_position", "raid_target", "_queue_successor"):
                         if key in existing:
                             new_inputs_dict[key] = existing[key]
                         else:
@@ -513,12 +520,17 @@ class RescheduleJobView(APIView):
                 action_code=job.action_code,
                 inputs=new_inputs_json,
                 timeout_sec=job.timeout_sec,
-                source_job=job,
+                source_job=None if destination else job,
+                explicit_workflow=destination,
                 status="scheduled",
                 scheduled_for=scheduled_for,
                 start_new_run=True,
                 trigger_type="agent_reschedule",
             )
+            if destination:
+                existing["_queue_successor"] = str(new_job.pk)
+                job.inputs_json = json.dumps(existing)
+                job.save(update_fields=["inputs_json"])
 
             # Se o job fonte era "scheduled" (ainda não executado), cancelá-lo para
             # evitar execução dupla. Ocorre quando um filho acorda o pai adiantado:

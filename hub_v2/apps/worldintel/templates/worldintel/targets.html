@@ -24,6 +24,22 @@
   .tg-card.is-ignored .tg-ignore {border-top:1px solid var(--ik-line);padding-top:10px;margin-top:auto}
   .tg-card.is-ignored .tg-ignore button {color:var(--ik-sea);background:var(--ik-paper);font-weight:600}
   .tg-card.multi { opacity: .6; background: var(--ik-sand-light); }
+  .rq {background:var(--ik-paper);border:1px solid var(--ik-line);border-radius:14px;overflow:hidden}
+  .rq summary {padding:12px 16px;font-weight:700;cursor:pointer;background:linear-gradient(105deg,#3999cd16,transparent)}
+  .rq summary span {margin-left:8px}
+  .rq-row,.rq-tools {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .rq-row {padding:12px 16px;border-top:1px solid var(--ik-line);font-size:14px}
+  .rq-n {display:grid;place-items:center;border-radius:50%;width:28px;height:28px;color:var(--ik-sea);background:#3999cd19;font-weight:700}
+  .rq-row:first-of-type .rq-n {background:var(--ik-sea);color:white}
+  .rq-route {flex:1 1 200px;overflow-wrap:anywhere}
+  .rq small,.rq p {color:var(--ik-muted);font-size:12px;display:block}
+  .rq p {border-top:1px solid var(--ik-line);padding:10px 16px}
+  .rq-tools {font-size:13px;margin-left:auto;gap:5px}
+  .rq-tools a {padding-right:6px}
+  .rq-tools button {border:1px solid var(--ik-line);border-radius:8px;min-width:34px;min-height:34px;padding:4px 8px;color:var(--ik-sea)}
+  .rq-tools button:disabled {opacity:.35}
+  .rq-tools button:enabled:hover {background:#3999cd14;border-color:currentColor}
+  .rq-tools button[value=remove]:hover {color:#af3721}
   .tg-bar { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--ik-sand-light); }
   .tg-res { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
   .tg-res div { text-align: center; font-size: 10px; color: var(--ik-muted); }

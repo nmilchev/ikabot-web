@@ -348,38 +348,28 @@ class RaidCityRunner(BaseRunner):
             self.log(jid, "error", f"[Raid] Falha de sessão: {exc}")
             return RunnerResult(success=False, reschedule_seconds=ERROR_RESCHEDULE)
 
-        # Transportadores live
-        transporters = _parse_int(inputs.get("transporters"), 0)
-        if transporters <= 0:
-            transporters = self._get_transporters(snap, source_city_id, client=client, jid=jid)
-        if trips_done == 0 and transporters <= 0:
-            # 20/12: a raid started while every merchant ship was away is not an error: it waits for them
+        # Plan from the quota, never from the cached number of free ships. Only
+        # the game's final plunder form can authorize a departure.
+        requested = _parse_int(inputs.get("transporters"), 0)
+        plan = self._ship_plan(jid, snap, units, requested)
+        if not plan:
             return self._wait_for_ships(jid, ga_id, inputs, source_city_id)
-        if trips_done > 0 and transporters <= 0:
-            self.log(
-                jid,
-                "info",
-                "[Raid] Viagem seguinte sem mercantes livres. "
-                "Sincronizando com movimentos antes de tentar novo saque.",
-            )
-            return self._schedule_wait_movements(
-                jid=jid,
-                ga_id=ga_id,
-                inputs=inputs,
-                source_city_id=source_city_id,
-                target_city_id=target_city_id,
-                trips_done=trips_done,
-                delay_seconds=90,
-            )
+        share, reserved, troop_ships = plan
+        transporters = share if requested > 0 else self._size_transporters(
+            jid, ga_id, target_city_id, units, share, _parse_int(inputs.get("_looted_total"), 0))
+        minimum = max(troop_ships, min(transporters, (9 * share + 9) // 10))
 
-        # As many merchant ships as the expected loot (and the troops) need, not every free one: a raid keeps
-        # them away for both legs of the trip
-        if not _parse_int(inputs.get("transporters"), 0) and transporters > 0:
-            transporters = self._ship_share(jid, snap, transporters, units)
-            if transporters <= 0:       # the free ones are another raid's part
-                return self._wait_for_ships(jid, ga_id, inputs, source_city_id)
-            transporters = self._size_transporters(jid, ga_id, target_city_id, units, transporters,
-                                                   _parse_int(inputs.get("_looted_total"), 0))
+        def check_ships(free):
+            if type(free) is not int or free < 0:
+                self.log(jid, "warn", "[Raid] Não foi possível confirmar os mercantes livres na tela. Aguardando.")
+                return 0
+            available = max(0, free - reserved)
+            take = min(available, transporters)
+            self.log(jid, "info", f"[Raid] Tela do jogo: {free} livres, {reserved} protegidos, "
+                                  f"{available} utilizáveis. Cota {share}, mínimo {minimum}. "
+                                  + (f"Envio de {take}." if take >= minimum else "Aguardando mercantes."))
+            return take if take >= minimum else 0
+
 
         if transporters > 0:
             waiting = self._storage_gate(jid, ga_id, client, snap, source_city_id, target_city_id, transporters, inputs,
@@ -481,11 +471,7 @@ class RaidCityRunner(BaseRunner):
                 return RunnerResult(success=True, reschedule_seconds=ERROR_RESCHEDULE, reschedule_inputs=inputs)
             inputs["_report_attempts"] = 0
         # Enviar plunder
-        cap = loot_capacity(transporters)
-        self.log(jid, "info",
-                 f"[Raid] Viagem {trips_done+1}/{max_trips} | alvo={target_city_id} | "
-                 f"tropas={dict(units)} | transportadores={transporters} ({cap:,} cap)")
-        options = {}
+        options = {"check_ships": check_ships}
         ready_at = []
         if miracles.get("troop_miracles"):
             from .miracle_speed import before_attack
@@ -500,6 +486,8 @@ class RaidCityRunner(BaseRunner):
                 units=units,
                 transporters=transporters,
             )
+            if plunder_result.get("waiting_ships"):
+                return self._wait_for_ships(jid, ga_id, inputs, source_city_id)
         except Exception as exc:
             if self.is_ip_sharing_refusal(exc):
                 wait = self.interaction_refused(jid, ga_id, str(exc), city_id=target_city_id)
@@ -528,9 +516,9 @@ class RaidCityRunner(BaseRunner):
 
         self.interaction_sent(jid, ga_id, "pillage", city_id=target_city_id)
         sent_ships = int((plunder_result or {}).get("transporters") or transporters)
-        if sent_ships != transporters:
-            self.log(jid, "info", f"[Raid] Navios livres na tela do jogo: {sent_ships} (enviados {sent_ships} de {transporters})")
-            transporters = sent_ships
+        transporters = sent_ships
+        self.log(jid, "info", f"[Raid] Viagem {trips_done+1}/{max_trips} | alvo={target_city_id} | "
+                              f"tropas={dict(units)} | transportadores={sent_ships} ({loot_capacity(sent_ships):,} cap)")
         # N-343: the panel's free ships drop now, as a transport's do (the next full reading brings them back)
         if sent_ships > 0:
             try:
@@ -1403,7 +1391,7 @@ class RaidCityRunner(BaseRunner):
         needed = max(transporters_needed(expected), calculate_transporters(units) if units else 1)
         if needed >= free:
             return free
-        self.log(jid, "info", f"[Raid] Mercantes: {needed} de {free} livres (saque esperado {expected:,}).")
+        self.log(jid, "info", f"[Raid] Mercantes: {needed} da cota de {free} (saque esperado {expected:,}).")
         return needed
 
     def _check_remaining_resources(self, jid: str, ga_id: str, target_city_id: str) -> dict | None:
@@ -1440,43 +1428,37 @@ class RaidCityRunner(BaseRunner):
         wait = (min(back) - now + RETURN_BUFFER_SECONDS) if back else NO_SHIPS_RECHECK_SECONDS
         wait = max(5 * 60, min(wait, 6 * 3600))
         when = time.strftime("%H:%M", time.localtime(now + wait))
-        self.log(jid, "info", f"[Raid] Nenhum mercante livre agora (todos no mar). Aguardando o retorno dos barcos; "
+        self.log(jid, "info", f"[Raid] Aguardando mercantes suficientes para a viagem; "
                               f"nova tentativa às {when}.")
         return RunnerResult(success=True, reschedule_seconds=int(wait),
                             reschedule_inputs={**inputs, "_phase": "send", "_source_city_id": source_city_id})
 
-    def _ship_share(self, jid: str, snap: dict, free: int, units: dict) -> int:
-        """N-378: the merchant ships this raid may take. The character's ships are split between the raids it has
-        going. Keep the redistribution reserve even for small loads that cannot use freighters."""
+    def _ship_plan(self, jid, snap, units, requested=0):
+        """Quota, protected merchants and troop minimum. Never infer the quota from free ships."""
+        from game_client.actions.barbarians import calculate_transporters
         try:
-            answer = self.hub.get_raid_share(jid) or {}
+            answer = self.hub.get_raid_share(jid)
+            raids = int(answer["raids"])
+            if raids < 1 or (raids > 1 and "held_by_others" not in answer):
+                raise ValueError("incomplete split")
+            total = int(answer.get("total") or (snap.get("base_snapshot") or {}).get("max_transporters") or 0)
+            if total <= 0:
+                raise ValueError("unknown fleet")
+            reserve = max(int(answer.get("reserve") or 0),
+                          math.ceil(total * REDISTRIBUTION_SHIPS_SHARE) if total >= 20 else 0)
+            share = min(int(answer.get("share") or total), (total - reserve) // raids)
+            protected = reserve + max(0, int(answer.get("held_by_others") or 0))
         except Exception as exc:
-            self.log(jid, "warn", f"[Raid] Divisão dos mercantes indisponível ({exc}); calculando reserva local.")
-            answer = {}
-        raids = max(1, int(answer.get("raids") or 1))
-        base = snap.get("base_snapshot") or {}
-        total = int(answer.get("total") or base.get("max_transporters") or 0) or free
-        reserve = max(int(answer.get("reserve") or 0),
-                      math.ceil(total * REDISTRIBUTION_SHIPS_SHARE) if total >= 20 else 0)
-        share = min(int(answer.get("share") or total), max(1, (total - reserve) // raids))
-        others = max(0, int(answer.get("held_by_others") or 0))
-        try:
-            from game_client.actions.barbarians import calculate_transporters
-            troops = calculate_transporters(units) if units else 0
-        except Exception:  # noqa: BLE001
-            troops = 0
-        take = max(0, min(free - others - reserve, max(share, troops)))
-        if take < troops:
-            self.log(jid, "info", f"[Raid] Aguardando {troops} mercantes para tropas sem usar a reserva.")
-            return 0
-        if take < free:
-            parts = [f"{raids} roubo(s) ativos: parte de {share} de {total}"]
-            if reserve:
-                parts.append(f"{reserve} para a baldeação")
-            if others:
-                parts.append(f"{others} são de outro roubo")
-            self.log(jid, "info", f"[Raid] Mercantes: {take} de {free} livres ({'; '.join(parts)}).")
-        return take
+            self.log(jid, "warn", f"[Raid] Cota de mercantes indisponível ({type(exc).__name__}). Aguardando.")
+            return None
+        if requested > 0:
+            share = min(share, requested)
+        troops = calculate_transporters(units) if units else 1
+        if share < troops:
+            self.log(jid, "info", f"[Raid] Cota de {share} mercantes insuficiente para as tropas ({troops}).")
+            return None
+        return share, protected, troops
+
 
     def _city_storage(self, client, snap: dict, city_id: str) -> tuple[dict[str, int], dict[str, int]]:
         """The source city's stock and warehouse limit per resource: live from the game's header when it opens,

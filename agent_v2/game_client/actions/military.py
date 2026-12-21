@@ -757,14 +757,22 @@ class PlunderLandAction(BaseAction):
             reason = view_data.get("feedback") or "a tela de saque veio sem o formulário"
             raise ActionError(f"Game error: {reason} (cidade de origem {from_city_id})", action="plunder")
         free = view_data.get("free_transporters")
-        if free is not None and int(transporters) > free:
+        check_ships = kwargs.get("check_ships")
+        if check_ships:
+            count = check_ships(free)
+            if not count or free is None or not 0 < count <= min(free, transporters):
+                return {"ok": False, "waiting_ships": True}
+        elif free is not None and int(transporters) > free:
             logger.info("PlunderLand: %s transporters asked, %s free on the screen", transporters, free)
             transporters = free
         before = kwargs.get("before_sea_raid")
         if before and form["function"] == "sendArmyPlunderSea" and transporters > 0 and before():
             # Reading a temple can change city, form token and ETA. Reopen the form once
             # with the source city restored. No troops have been sent yet.
-            return self.execute(from_city_id, to_city_id, island_id, units, transporters, restore_source=True)
+            return self.execute(from_city_id, to_city_id, island_id, units, transporters,
+                                restore_source=True, check_ships=check_ships)
+        if check_ships:
+            transporters = count
         payload: dict[str, Any] = {
             "action": "transportOperations",
             "function": form["function"],

@@ -1,4 +1,5 @@
 {% load humanize hub_tags %}
+    {% include "worldintel/partials/queue_panel.html" %}
     {% url 'worldintel:target-ignore' as ignore_url %}
     <div class="flex items-center flex-wrap gap-2 justify-end">
       {% if ignore_rules %}
@@ -101,27 +102,7 @@
           <button type="button" class="tg-individual btn btn-primary btn-sm w-full"><i class="bi bi-gem"></i> <span class="tg-go">Roubar com a melhor conta</span></button>
         </form>
         {% endif %}
-        {% if t.queue %}
-        <form class="tg-ignore" method="post" data-raid-queue hx-boost="false" action="{% url 'worldintel:raid-queue' t.queue.id %}">
-          {% csrf_token %}
-          <input type="hidden" name="server_id" value="{{ server_id }}">
-          <input type="hidden" name="back" value="{{ back }}">
-          <input type="hidden" name="city_id" value="{{ t.city_id }}">
-          {% if t.queue.paused %}<strong>Fila pausada</strong>{% endif %}
-          {% if t.queue.busy %}Executando etapa…
-          {% elif t.queue_position %}
-            <button type="submit" name="action" value="remove"><i class="bi bi-x-circle"></i> Retirar da fila</button>
-          {% else %}
-            {% if t.queue.paused %}
-              <button type="submit" name="action" value="resume"><i class="bi bi-play-fill"></i> Retomar fila</button>
-            {% else %}
-              <button type="submit" name="action" value="pause"><i class="bi bi-pause-fill"></i> Pausar fila</button>
-            {% endif %}
-            {% if t.queue.skip %}Sem novas saídas para este alvo
-            {% else %}<button type="submit" name="action" value="skip" title="Conclui a viagem atual antes de avançar"><i class="bi bi-skip-forward"></i> Pular alvo</button>{% endif %}
-          {% endif %}
-        </form>
-        {% endif %}
+
         <div class="tg-ignore">
           {% if t.ignored %}
             {% for reason in t.ignore_reasons %}

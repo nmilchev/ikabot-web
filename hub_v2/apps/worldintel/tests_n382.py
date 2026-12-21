@@ -18,6 +18,60 @@ from .views import WorldTargetRaidView
 
 
 class RaidSelectionTests(TestCase):
+    def test_insert_and_reorder_during_trip_preserves_live_job_and_waiting_workflows(self):
+        import json
+        from apps.jobs.models import Workflow
+        from apps.jobs.services.raid_ships import active_raids
+        self.login_admin()
+        self.node.agent_version = "0.10.0"
+        self.node.save()
+        AccountSnapshot.objects.update(base_snapshot={"max_transporters": 210})
+        WorldDumpCity.objects.create(dump=WorldDump.objects.first(), island=WorldDumpIsland.objects.first(),
+                                     game_city_id="77", owner_name="Teste", type="city")
+        SpyReport.objects.create(game_account=self.ga, report_id="77", target_city_id="77",
+            target_city_name="Nova", target_owner="Teste", target_owner_id="42", target_x=50, target_y=50,
+            mission_id=5, result_status="sucesso", data_json={"wood":500000},
+            expires_at=timezone.now()+timedelta(days=1))
+        self.submit(raid_mode="queue", pick=self.pick+":44", target=["88:32:42"])
+        job = Job.objects.get(action_code=1008)
+        initial = dict(json.loads(job.inputs_json), _phase="wait_movements", _trips_done=3, _return_pending=True)
+        job.inputs_json = json.dumps(initial)
+        job.status = "scheduled"
+        job.save()
+        self.submit(raid_mode="queue", pick=self.pick+":55", target=["99:32:42"])
+        job.refresh_from_db()
+        job.status = "running"
+        job.save()
+        self.submit(raid_mode="next", pick=self.pick+":44", target=["77:32:42"])
+        job.refresh_from_db()
+        data = json.loads(job.inputs_json)
+        self.assertEqual([item["city"] for item in data["raid_queue"]], ["77", "99"])
+        self.assertEqual({**data, "raid_queue":[]}, initial)
+        self.assertEqual(Workflow.objects.filter(status="waiting", root_job_id=None).count(), 2)
+        self.assertEqual(len(active_raids([self.ga.pk])[self.pick]), 1)
+        panel = self.client.get(reverse("worldintel:targets"), {"view":"raid", "hide_raided":"1"})
+        self.assertContains(panel, "Fila de A")
+        self.assertContains(panel, "6 viagens")
+        self.assertContains(panel, "navegando")
+        url = reverse("worldintel:raid-queue", args=[job.pk])
+        self.client.post(url, {"server_id":"s78-br", "city_id":"99", "action":"up"})
+        job.refresh_from_db()
+        queue = json.loads(job.inputs_json)["raid_queue"]
+        self.assertEqual([item["city"] for item in queue], ["99", "77"])
+        response = self.client.post(f"/api/agent/jobs/{job.pk}/reschedule/",
+            {"delay_seconds":120, "inputs":initial}, content_type="application/json",
+            HTTP_X_AGENT_TOKEN=self.node.new_agent_token, HTTP_X_AGENT_NODE_ID=str(self.node.pk))
+        self.assertEqual(response.status_code, 201)
+        child = Job.objects.get(pk=response.json()["new_job_id"])
+        self.assertEqual(json.loads(child.inputs_json)["raid_queue"], queue)
+        self.assertEqual(child.workflow_id, job.workflow_id)
+
+    def test_estimate_bounds_and_unknown_capacity(self):
+        from .services.raid_queue import estimate
+        self.assertIn("15 viagens · 30h", estimate(1523137, 3600, 105000))
+        self.assertIn("49 viagens (limite)", estimate(10000000, 3600, 105000, 1, 100000))
+        self.assertIn("Sem estimativa", estimate(1000, 0, 0))
+
     def test_confirmed_sailing_time_replaces_estimate_for_maintain(self):
         import json
         from apps.combat.models import RaidTraining
@@ -108,9 +162,12 @@ class RaidSelectionTests(TestCase):
                 content_type="application/json", HTTP_X_AGENT_TOKEN=self.node.new_agent_token,
                 HTTP_X_AGENT_NODE_ID=str(self.node.pk))
             self.assertEqual(response.status_code, 201, response.content)
-        child = Job.objects.get(source_job_id=job.pk)
+        child = Job.objects.get(pk=response.json()["new_job_id"])
         self.assertEqual(json.loads(child.inputs_json)["target_city_id"], "88")
-        self.assertEqual(job.workflow_id, child.workflow_id)
+        self.assertNotEqual(job.workflow_id, child.workflow_id)
+        self.assertEqual(child.workflow.root_job_id, child.pk)
+        self.assertIsNone(child.source_job_id)
+        self.assertEqual(Job.objects.filter(action_code=1008).count(), 2)
 
     def setUp(self):
         cache.clear()

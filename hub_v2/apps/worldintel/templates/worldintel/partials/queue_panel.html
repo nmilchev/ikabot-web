@@ -1,0 +1,40 @@
+{% for queue in raid_queues %}
+<details class="rq" open>
+  <summary><i class="bi bi-list-ol"></i> Fila de {{ queue.job.game_account.name }}
+    <span class="tg-chip sea">{{ queue.rows|length }} alvo{{ queue.rows|length|pluralize }}</span>
+    {% if queue.paused %}<span class="tg-chip gold">Pausada</span>{% endif %}
+  </summary>
+  {% for item in queue.rows %}
+  {% url 'worldintel:raid-queue' queue.job.pk as edit_url %}
+  <form class="rq-row" method="post" data-raid-queue action="{{ edit_url }}" hx-post="{{ edit_url }}" hx-target="#tg-list" hx-disabled-elt="find button">
+    {% csrf_token %}
+    <input type="hidden" name="server_id" value="{{ server_id }}">
+    <input type="hidden" name="back" value="{{ back }}">
+    <input type="hidden" name="city_id" value="{{ item.city }}">
+    <span class="rq-n">{{ item.position }}</span>
+    <div class="rq-route">
+      <b>{% if item.origin %}{{ item.origin }} <i class="bi bi-arrow-right"></i> {% endif %}{{ item.name }}</b>
+      {% if forloop.first %}<span class="tg-chip sea">{% if queue.skip %}Pular após retorno{% else %}Atual{% endif %}</span>{% endif %}
+      <small>{% if item.done %}{{ item.done }} saque{{ item.done|pluralize }} realizado{{ item.done|pluralize }} · Restam {% endif %}≈ {{ item.estimate }}</small>
+    </div>
+    <div class="rq-tools">
+      {% if item.workflow %}<a href="{% url 'jobs:workflow-detail' item.workflow %}" class="link-sea" title="Ver workflow de {{ item.name }}"><i class="bi bi-clock-history"></i> Histórico</a>{% endif %}
+      {% if forloop.first %}
+        {% if queue.job.status == 'running' %}<small>Executando etapa…</small>
+        {% else %}
+          {% if queue.paused %}<button name="action" value="resume"><i class="bi bi-play-fill"></i> Retomar</button>
+          {% else %}<button name="action" value="pause"><i class="bi bi-pause-fill"></i> Pausar</button>{% endif %}
+          {% if not queue.skip %}<button name="action" value="skip" title="Concluir a viagem atual e pular este alvo">Pular alvo</button>{% endif %}
+        {% endif %}
+      {% else %}
+        {% if forloop.counter > 2 %}<button name="action" value="next" title="Colocar logo depois do alvo atual">Próximo</button>{% endif %}
+        <button name="action" value="up" aria-label="Subir {{ item.name }}" {% if forloop.counter == 2 %}disabled{% endif %}><i class="bi bi-arrow-up"></i></button>
+        <button name="action" value="down" aria-label="Descer {{ item.name }}" {% if forloop.last %}disabled{% endif %}><i class="bi bi-arrow-down"></i></button>
+        <button name="action" value="remove" title="Retirar {{ item.name }} da fila" aria-label="Retirar {{ item.name }} da fila" {% if queue.job.status == 'running' %}disabled{% endif %}><i class="bi bi-x-lg"></i></button>
+      {% endif %}
+    </div>
+  </form>
+  {% endfor %}
+  <p>Para incluir, selecione os alvos e escolha a fila na revisão. Estimativas pelo estoque espionado e mercantes, sem combate, carga ou esperas.</p>
+</details>
+{% endfor %}

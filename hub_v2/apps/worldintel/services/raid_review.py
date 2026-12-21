@@ -9,8 +9,16 @@ from apps.telegram.api.webhook import _prepare_raid
 
 class RaidReview:
     def __init__(self, accounts, *, sequential=False):
+        from .raid_queue import capacities
+        self.capacity = capacities(list(accounts))
         self.sequential = sequential
         self.positions = {}
+        self.queued = set()
+        if sequential:
+            from apps.jobs.models import Job
+            from apps.jobs.services.raid_ships import ACTIVE
+            self.queued = {str(pk) for pk in Job.objects.filter(game_account_id__in=accounts, action_code=1008,
+                status__in=ACTIVE, inputs_json__contains='"raid_position"').values_list("game_account_id", flat=True)}
         self.profiles = {str(p.game_account_id): p for p in
                          RaidPolicy.objects.select_related("game_account__account__node").filter(game_account_id__in=accounts)}
         self.stock = {}
@@ -26,6 +34,9 @@ class RaidReview:
         ga = account["ga_id"]
         p = self.profiles.get(ga)
         row = {"target": target, "account": account, "source": source, "missing": []}
+        from .raid_queue import estimate
+        trip = next((c["trip"] for c in account["cities"] if c["city_id"] == source), None)
+        row["estimate"] = estimate(target["total"], trip, self.capacity.get(ga))
         if self.sequential:
             self.positions[ga] = self.positions.get(ga, 0) + 1
             row["position"] = self.positions[ga]
@@ -46,13 +57,18 @@ class RaidReview:
             row["missing"].append(prepared)
         stock = self.stock.get((ga, source), {})
         row["units"] = []
+        shortages = []
         for unit in troops():
             uid = int(unit["id"])
             if uid in required:
                 row["units"].append({**unit, "qty": required[uid]})
                 lack = required[uid] - stock.get(uid, 0)
                 if lack > 0:
-                    row["missing"].append(f'{unit["name"]} × {lack}')
+                    shortages.append(f'{unit["name"]} × {lack}')
+        if self.sequential and (row["position"] > 1 or ga in self.queued):
+            row["waiting_units"] = shortages
+        else:
+            row["missing"].extend(shortages)
         if row["missing"]:
             self.blocked = True
             return False

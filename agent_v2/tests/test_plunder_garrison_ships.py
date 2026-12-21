@@ -25,6 +25,7 @@ class ShipsTests(unittest.TestCase):
     def test_the_ships_sent_leave_the_panel(self):
         runner = RaidCityRunner.__new__(RaidCityRunner)
         runner.hub = mock.Mock()
+        runner.hub.get_raid_share.return_value = {"raids": 1, "total": 225}
         runner.log = mock.Mock()
         client = mock.Mock()
         client.plunder_land.return_value = {"ok": True, "travel_seconds": 600, "transporters": 96}

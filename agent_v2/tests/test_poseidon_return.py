@@ -19,6 +19,7 @@ class PoseidonReturnTests(unittest.TestCase):
         self.client.get_temple_miracle_state.return_value = self.state
         self.client.activate_miracle.return_value = dict(self.state, duration_text="Ativado por 04h")
         self.raid._get_client = Mock(return_value=self.client)
+        self.raid.hub.get_raid_share.return_value = {"raids": 1, "total": 225}
         self.raid._get_snapshot = Mock(return_value={"cities": [
             {"id": cid, "island_id": 7, "miracle_state": self.state} for cid in (4, 5)]})
         self.raid._get_available_units = Mock(return_value={})

@@ -670,11 +670,15 @@ class RaidQueueView(WorldIntelBaseView):
             data = json.loads(job.inputs_json)
             if not data.get("raid_position"):
                 raise Http404
-            if job.status not in ("scheduled", "queued"):
+            moving = action in ("up", "down", "next")
+            if data.get("_queue_successor") or (job.status not in ("scheduled", "queued") and
+                                                 not (moving and job.status == "running")):
                 messages.warning(request, "A fila mudou ou está executando. Confira a etapa atual e tente novamente.")
             else:
-                if action == "remove":
-                    data["raid_queue"] = [t for t in data["raid_queue"] if t["city"] != city]
+                if moving or action == "remove":
+                    from .services.raid_queue import edit_pending
+                    if not edit_pending(job, data, city, action):
+                        messages.warning(request, "A posição mudou. Confira a fila atual.")
                 elif city == str(data["target_city_id"]) and action in ("pause", "resume", "skip"):
                     if action == "skip":
                         data["raid_skip"] = True
@@ -788,6 +792,8 @@ class WorldTargetsView(WorldIntelBaseView):
             except ValueError:
                 tmax = 0
             only_ignored = self.request.GET.get("ignored") == "1"
+            from .services.raid_queue import queue_jobs, queue_panel
+            ctx["raid_queues"] = queue_panel(queue_jobs(organization, server_id).order_by("-created_at"))
             hide_raided = self.request.GET.get("hide_raided") == "1"
             # N-382: a raid sent from here renews the list (the version goes up), so it shows as raided at once
             version = cache.get(_targets_version_key(organization)) or 0
@@ -895,7 +901,10 @@ class WorldTargetRaidView(WorldIntelBaseView):
         current = raid_targets(organization, server_id, min_total=0, city_ids=list(requested))
         targets = {t["city_id"]: t for t in current["targets"]}
         from .services.raid_review import RaidReview
-        sequential = request.POST.get("raid_mode") == "queue"
+        mode = request.POST.get("raid_mode", "parallel")
+        if mode not in ("parallel", "queue", "next"):
+            raise Http404
+        sequential = mode in ("queue", "next")
         plan = RaidReview({a["ga_id"] for t in targets.values() for a in t["accounts"]}, sequential=sequential)
         created, failed = [], []
         for city, (island, owner_id) in requested.items():
@@ -947,14 +956,14 @@ class WorldTargetRaidView(WorldIntelBaseView):
             (created if ok else failed).append(f"{top['source_city_name']} ({top['ga_name']})" if ok else msg)
         if sequential:
             from .services.raid_queue import queue_errors, start_queues
-            failed.extend(queue_errors(plan.rows, organization))
+            failed.extend(queue_errors(plan.rows, organization, insert_next=mode == "next"))
             if not self.preview and not failed and plan.rows:
-                created, failed = start_queues(plan.rows, organization)
+                created, failed = start_queues(plan.rows, organization, insert_next=mode == "next")
         if self.preview:
             from django.shortcuts import render
             return render(request, "worldintel/partials/raid_review.html", {
                 "rows": plan.rows, "failed": failed, "blocked": plan.blocked or not plan.rows or (sequential and failed),
-                "sequential": sequential, "multiple": len(requested) > 1,
+                "sequential": sequential, "insert_next": mode == "next", "multiple": len(requested) > 1,
                 "server": server_id, "back": back.urlencode(),
             })
         if created or failed:
