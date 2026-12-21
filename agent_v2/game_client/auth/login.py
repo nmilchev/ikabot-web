@@ -98,6 +98,9 @@ class IkariamAuth:
             self.account_info["server_lang"],
             self.account_info["server_number"],
         )
+        if self._lobby.last_login_host:
+            self.account_info["server_host"] = self._lobby.last_login_host
+            self.account_info["server_url"] = f"https://{self._lobby.last_login_host}/index.php"
 
         # Step 4: Collect cookies
         self.session.login_stage = 'collect_game_cookies'

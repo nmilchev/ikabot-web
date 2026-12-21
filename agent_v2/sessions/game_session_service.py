@@ -288,7 +288,11 @@ class GameSessionService:
         self.sessions.save_game_session(
             game_account_id,
             client.export_cookies(),
-            metadata={"proxy_url": proxy_url, "user_agent": getattr(client, "user_agent", "")},
+            metadata={
+                "proxy_url": proxy_url,
+                "user_agent": getattr(client, "user_agent", ""),
+                "server_url": getattr(client, "_server_url", ""),
+            },
         )
 
     @staticmethod
@@ -514,14 +518,15 @@ class GameSessionService:
                 if diagnostic is not None:
                     diagnostic['session'] = client.session
                 client.session.login_stage = 'validate_cached_session'
+                cached_server_url = str((cached.metadata or {}).get("server_url", "") or server_id)
                 try:
-                    cached_valid = client.is_session_valid(server_id, cached.cookies, raise_on_error=True)
+                    cached_valid = client.is_session_valid(cached_server_url, cached.cookies, raise_on_error=True)
                 except requests.RequestException as exc:
                     raise LoginError(f"Falha ao validar sessao cached via proxy: {exc}") from exc
                 if cached_valid:
                     if log:
                         log("info", f"Reutilizando sessao cached via proxy {attempt_no}/{total_attempts}")
-                    client.connect(server_id, cookies=cached.cookies)
+                    client.connect(cached_server_url, cookies=cached.cookies)
                     cached.touch()
                     client._reused_session = True       # N-297: no login, the exit measured before still holds
                     return client

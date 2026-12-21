@@ -157,7 +157,7 @@ class GameClient(IslandActions):
             email, password, server_id, existing_token, lobby_account_id,
         )
         self._cookies = cookies
-        self._server_url = self._build_server_url(server_id)
+        self._server_url = self.auth.account_info.get("server_url") or self._build_server_url(server_id)
 
         # Setup game-specific headers now that we know the server
         self._setup_game_headers()
@@ -1540,6 +1540,9 @@ class GameClient(IslandActions):
         Returns:
             Full game server URL.
         """
+        if "://" in str(server_id):
+            return str(server_id).rstrip("/")
+
         # Parse server_id format: "s{number}-{lang}"
         # Example: "s201-br" → number=201, lang=br
         parts = server_id.split("-", 1)

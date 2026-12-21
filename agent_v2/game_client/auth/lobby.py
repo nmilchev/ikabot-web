@@ -20,6 +20,7 @@ import random
 import re
 import time
 from typing import TYPE_CHECKING
+from urllib.parse import urlparse
 
 import requests
 from core.login_diagnostics import safe_url
@@ -138,6 +139,7 @@ class LobbyAuthenticator:
         self.hub = hub
         self.user_agent = user_agent
         self._context = dict(context) if context else None
+        self.last_login_host = ""
 
     # ── Regional context (N-74) ──────────────────────────────────────────
 
@@ -339,7 +341,16 @@ class LobbyAuthenticator:
         Raises:
             LoginError: If session is immediately invalid (vacation, expired).
         """
-        host = f"s{server_number}-{server_lang}.ikariam.gameforge.com"
+        expected_host = f"s{server_number}-{server_lang}.ikariam.gameforge.com"
+        returned_host = (urlparse(login_url).hostname or "").lower()
+        host = returned_host or expected_host
+        if returned_host and returned_host != expected_host:
+            logger.warning(
+                "loginLink host differs from stored server: expected %s, returned %s; using returned host",
+                expected_host,
+                returned_host,
+            )
+        self.last_login_host = host
 
         self._set_headers({
             "Host": host,

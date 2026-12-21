@@ -153,6 +153,20 @@ class LobbyRegionalContextTests(unittest.TestCase):
         self.assertEqual(IkariamAuth(_Session(), _hub(BRAZIL), "UA/1.0").accept_language(), "pt-BR,pt;q=0.9,en;q=0.8")
         self.assertEqual(IkariamAuth(_Session(), _hub(dict(LEGACY_LOGIN_CONTEXT)), "UA/1.0").accept_language(), "en-US,en;q=0.5")
 
+    def test_follow_login_link_uses_the_returned_game_host(self):
+        session = _Session()
+        auth = LobbyAuthenticator(session, _hub(LEGACY_LOGIN_CONTEXT), "UA/1.0")
+
+        auth.follow_login_link(
+            "https://s402-en.ikariam.gameforge.com/index.php?login=1",
+            "bg",
+            "402",
+        )
+
+        game_request = session.calls[-1]
+        self.assertEqual(game_request["headers"]["Host"], "s402-en.ikariam.gameforge.com")
+        self.assertEqual(auth.last_login_host, "s402-en.ikariam.gameforge.com")
+
 
 class _Hub(BaseHTTPRequestHandler):
     """Stands in for the hub."""
