@@ -31,6 +31,14 @@ class MiracleTimersTests(TestCase):
         AccountSnapshot.objects.create(account=self.account, game_account=ga, military={}, base_snapshot={}, cities=cities)
         return ga
 
+    def test_return_activation_reason(self):
+        city = _city(11, "A", "Ativado por 2h !", "", self.now)
+        city["miracle_state"]["last_status"] = "activated_return"
+        self._account("Guepardo", 1, [city])
+        islands = islands_for_organization()
+        attach_miracle_timers(islands)
+        self.assertEqual(islands[0].timers[0]["reason"], "volta do saque")
+
     def test_in_effect_from_the_reading_and_from_the_activation(self):
         # the first account's temple was read while the miracle was in effect: no duration/regeneration text
         self._account("Ativa", 1, [_city(11, "A", "Ativado por 2h !", "", self.now - timedelta(minutes=30))])

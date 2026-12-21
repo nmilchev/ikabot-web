@@ -195,7 +195,8 @@ def islands_for_organization() -> list[Island]:
                     free_citizens=_free_citizens(city, state), share=share,
                     active_left=_span_seconds(duration_text) if ACTIVE_LEFT.search(duration_text) else 0,
                     regen_left=_span_seconds(cooldown_text) if REGEN_LEFT.search(cooldown_text) else 0,
-                    attack_reason={"activated_raid": "saque", "activated_fleet": "bloqueio naval"}.get(state.get("last_status"), ""),
+                    attack_reason={"activated_raid": "saque", "activated_return": "volta do saque",
+                                   "activated_fleet": "bloqueio naval"}.get(state.get("last_status"), ""),
                     state_read_at=str(state.get("updated_at") or ""),
                 ))
             else:

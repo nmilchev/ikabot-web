@@ -584,7 +584,8 @@ class _MiracleRunnerMixin(BaseRunner):
                 city["miracle_state"] = payload
                 island_id = str(city.get("island_id") or "")
                 break
-            if last_status in ("activated", "activated_raid", "activated_fleet") and island_id:
+            attack_activation = last_status in ("activated_raid", "activated_fleet", "activated_return")
+            if (last_status == "activated" or attack_activation) and island_id:
                 # N-148: the island has one miracle; our other temples there are not available either
                 for city in cities:
                     if str(city.get("id") or "") == str(city_id) or str(city.get("island_id") or "") != island_id:
@@ -596,7 +597,7 @@ class _MiracleRunnerMixin(BaseRunner):
                                       "last_status": "activated_elsewhere", "updated_at": payload.get("updated_at")})
                         city["miracle_state"] = other
 
-            if last_status in ("activated_raid", "activated_fleet"):
+            if attack_activation:
                 # The next miracle must retain the reading of the first one.
                 snapshot["cities"] = cities
             self.hub.update_snapshot(

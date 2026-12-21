@@ -54,7 +54,8 @@ def outgoing(organization=None) -> dict:
         source = str(inputs.get("_source_city_id") or inputs.get("source_city_id") or "")
         when = job.scheduled_for
         if phase == "check_battle":
-            label, tone, eta = "indo", "live", (when.timestamp() - BATTLE_BUFFER) if when else None
+            label, tone = "indo", "live"
+            eta = inputs.get("_poseidon_eta") or (when.timestamp() - BATTLE_BUFFER if when else None)
         elif phase in ("wait_movements",):
             label, tone, eta = "voltando com saque", "win", when.timestamp() if when else None
         elif phase in ("wait_blockade",):

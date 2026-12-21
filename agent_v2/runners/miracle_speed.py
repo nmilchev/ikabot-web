@@ -7,6 +7,7 @@ through the usual Ativar Milagre job (ac=11), at most once every few hours per a
 """
 from __future__ import annotations
 
+import re
 import time
 from typing import Any
 
@@ -85,15 +86,30 @@ def maybe_ask_speed_miracle(runner, job: dict[str, Any], snapshot: dict[str, Any
 _raid_attempts: dict[tuple[str, str], float] = {}
 
 
-def before_attack(runner, client, snapshot, jid, aid, ga_id, names, *, fleet=False):
+POSEIDON = "Templo de Poseidon"
+
+
+def regeneration_left(state):
+    """Only the live countdown, never the static regeneration duration."""
+    text = str(state.get("cooldown_text") or "").lower()
+    _, marker, remaining = text.partition("tempo restante")
+    if not marker or "ativado por" in str(state.get("duration_text") or "").lower():
+        return 0
+    units = {"d": 86400, "h": 3600, "m": 60, "s": 1}
+    return sum(int(n) * units[u] for n, u in re.findall(r"(\d+)\s*([dhms])\b", remaining))
+
+
+def before_attack(runner, client, snapshot, jid, aid, ga_id, names, *, fleet=False, on_regen=None):
     touched = False
     for name in ("Templo de Poseidon", "Templo de Hermes"):
         if name in names:
-            touched |= before_sea_raid(runner, client, snapshot, jid, aid, ga_id, name, fleet)
+            touched |= before_sea_raid(runner, client, snapshot, jid, aid, ga_id, name, fleet,
+                                       on_regen=on_regen)
     return touched
 
 
-def before_sea_raid(runner, client, snapshot, jid, aid, ga_id, name="Templo de Poseidon", fleet=False):
+def before_sea_raid(runner, client, snapshot, jid, aid, ga_id, name=POSEIDON, fleet=False,
+                    *, on_regen=None, return_eta=None):
     """Return whether we touched the game and must reopen the plunder form."""
     from .economy import ActivateMiracleRunner
 
@@ -119,7 +135,13 @@ def before_sea_raid(runner, client, snapshot, jid, aid, ga_id, name="Templo de P
                 log("templo não confirmado, seguindo sem ativar.")
                 return True
             if str(state.get("activate_state")).lower() != "enabled":
+                if name == POSEIDON and on_regen and (left := regeneration_left(state)):
+                    on_regen(int(time.time()) + left)
                 log("indisponível, já ativo ou em regeneração.")
+                return True
+            if return_eta and (time.time() >= return_eta - 5 or
+                               "ativado por" in str(state.get("duration_text") or "").lower()):
+                log("janela encerrada ou bônus ativo, sem nova ativação.")
                 return True
             _raid_attempts[ga_id, name] = time.monotonic() + 90
             after = client.activate_miracle(int(cid), int(pos))
@@ -128,8 +150,9 @@ def before_sea_raid(runner, client, snapshot, jid, aid, ga_id, name="Templo de P
                 return True
             ActivateMiracleRunner(runner.hub, runner.sessions)._persist_miracle_state(
                 job_id=jid, account_id=aid, game_account_id=ga_id, snapshot=snapshot,
-                city_id=cid, state=after, last_status="activated_fleet" if fleet else "activated_raid")
-            log("ativação solicitada antes do ataque.")
+                city_id=cid, state=after, last_status="activated_return" if return_eta else
+                ("activated_fleet" if fleet else "activated_raid"))
+            log("ativação solicitada para a volta do saque." if return_eta else "ativação solicitada antes do ataque.")
         except Exception as exc:
             log(f"não foi possível confirmar a ativação ({type(exc).__name__}). Seguindo com a missão.")
         return True

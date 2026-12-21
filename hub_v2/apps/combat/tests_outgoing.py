@@ -33,6 +33,14 @@ class OutgoingTests(TestCase):
         self.assertEqual([r["label"] for r in rows], ["voltando com saque", "indo"])
         self.assertEqual((rows[1]["source"], rows[1]["ships"], len(rows[1]["units"])), ("CC1", 195, 2))
 
+    def test_miracle_check_is_not_the_arrival(self):
+        job = Job.objects.order_by("-scheduled_for").first()
+        arrival = int(job.scheduled_for.timestamp()) + 120
+        job.inputs_json = json.dumps({**json.loads(job.inputs_json), "_poseidon_eta": arrival})
+        job.save()
+        row = next(r for r in outgoing()["raids"][0]["rows"] if r["label"] == "indo")
+        self.assertEqual(row["eta"], arrival)
+
     def test_the_page_shows_them(self):
         user = get_user_model().objects.create_user(username="rodrigo", password="x", is_staff=True, is_superuser=True)
         self.client.force_login(user)

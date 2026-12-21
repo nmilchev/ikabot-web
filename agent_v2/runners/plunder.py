@@ -58,6 +58,8 @@ from services.combat import (
 logger = logging.getLogger(__name__)
 
 BATTLE_CYCLE_SECONDS  = 15 * 60   # cada ciclo de batalha = 15 min
+RETURN_MIRACLE_LEAD = 120
+BATTLE_BUFFER = 120
 RETURN_BUFFER_SECONDS = 5  * 60   # buffer após estimativa de retorno
 # N-378: the merchant ships kept out of the raids for shipping the loot on (when the character has no freighter)
 REDISTRIBUTION_SHIPS_SHARE = 0.10
@@ -170,6 +172,8 @@ class RaidCityRunner(BaseRunner):
         phase = str(inputs.get("_phase") or "send").strip()
 
         if phase == "check_battle":
+            if _parse_int(inputs.get("_poseidon_eta")) > 0:
+                return self._prepare_return(jid, ga_id, aid, inputs, job.get("miracle_rules") or {})
             return self._phase_check_battle(jid, ga_id, aid, inputs)
         elif phase == "wait_movements":
             return self._phase_wait_movements(jid, ga_id, aid, inputs)
@@ -473,10 +477,11 @@ class RaidCityRunner(BaseRunner):
                  f"[Raid] Viagem {trips_done+1}/{max_trips} | alvo={target_city_id} | "
                  f"tropas={dict(units)} | transportadores={transporters} ({cap:,} cap)")
         options = {}
+        ready_at = []
         if miracles.get("troop_miracles"):
             from .miracle_speed import before_attack
             options["before_sea_raid"] = lambda: before_attack(
-                self, client, snap, jid, aid, ga_id, miracles["troop_miracles"])
+                self, client, snap, jid, aid, ga_id, miracles["troop_miracles"], on_regen=ready_at.append)
         try:
             plunder_result = client.plunder_land(
                 **options,
@@ -526,6 +531,10 @@ class RaidCityRunner(BaseRunner):
 
         # ETA das tropas — vem do retorno do plunder_land (parseado do form ANTES do envio)
         travel_seconds = int((plunder_result or {}).get("travel_seconds") or 0)
+        # A previous trip's ETA is never a reason to spend a miracle.
+        now = int(time.time())
+        eta = now + travel_seconds
+        prepare = bool(ready_at and ready_at[0] < eta - 10 and travel_seconds > RETURN_MIRACLE_LEAD)
         if not travel_seconds:
             travel_seconds = _parse_int(inputs.get("_travel_seconds"), 0)
         if travel_seconds:
@@ -533,15 +542,19 @@ class RaidCityRunner(BaseRunner):
                      f"[Raid] Tempo de viagem das tropas: {travel_seconds//60}min {travel_seconds%60}s")
 
         # Agendar check_battle: tempo de ida + 2min buffer (chegada → início da batalha)
-        check_delay = max((travel_seconds + 120) if travel_seconds > 30 else 300, 300)
+        check_delay = max(travel_seconds + BATTLE_BUFFER, 300)
         self.log(jid, "info",
                  f"[Raid] Exército enviado. Verificando batalha em {check_delay//60}min {check_delay%60}s.")
+        if prepare:
+            check_delay = max(eta - RETURN_MIRACLE_LEAD, ready_at[0]) - now
+            self.log(jid, "info", f"[Raid] Poseidon regenerando. Conferir a volta em {check_delay}s.")
         return RunnerResult(
             success=True,
             reschedule_seconds=int(check_delay),
             reschedule_inputs={
                 **inputs,
                 "_phase":           "check_battle",
+                "_poseidon_eta":    eta if prepare else 0,
                 "_loot_origin":     source_city_id,
                 "_trips_done":      trips_done,
                 "_travel_seconds":  travel_seconds,
@@ -622,6 +635,41 @@ class RaidCityRunner(BaseRunner):
     # ══════════════════════════════════════════════════════════════════════════
     # PHASE: check_battle — polling do Military Advisor após chegada
     # ══════════════════════════════════════════════════════════════════════════
+
+    def _prepare_return(self, jid, ga_id, aid, inputs, rules):
+        """One optional wake-up within check_battle. Never replay the send phase."""
+        from .miracle_speed import POSEIDON, before_sea_raid
+
+        eta = int(inputs["_poseidon_eta"])
+        # Hub merges patches into existing inputs, so explicitly clear the marker.
+        next_inputs = {**inputs, "_poseidon_eta": 0}
+        try:
+            if POSEIDON in (rules.get("troop_miracles") or []) and time.time() < eta:
+                source = str(inputs["_source_city_id"])
+                client = self._get_client(jid, ga_id, aid, inputs)
+                advisor = client.fetch_military_advisor(int(source))
+                matches = [
+                    m for m in advisor.get("movement_details") or []
+                    if m.get("is_own") and not m.get("is_returning")
+                    and "plunder" in (m.get("mission"), m.get("mission_key"))
+                    and str((m.get("origin") or {}).get("cityId")) == source
+                    and str((m.get("target") or {}).get("cityId")) == str(inputs["target_city_id"])
+                    and abs(_parse_int(m.get("event_time")) - eta) <= RETURN_MIRACLE_LEAD
+                ]
+                if len(matches) == 1 and time.time() < int(matches[0]["event_time"]):
+                    eta = int(matches[0]["event_time"])
+                    before_sea_raid(self, client, self._get_snapshot(jid, ga_id), jid, aid, ga_id,
+                                    return_eta=eta)
+                else:
+                    self.log(jid, "info", "[Raid] Ida do saque não confirmada. Poseidon preservado.")
+            else:
+                self.log(jid, "info", "[Raid] Poseidon desativado para tropas ou chegada já prevista. Sem tentativa.")
+        except Exception as exc:
+            self.log(jid, "warn", f"[Raid] Falha ao conferir Poseidon ({type(exc).__name__}). Mantendo a batalha.")
+        delay = max(eta + BATTLE_BUFFER, eta - _parse_int(inputs.get("_travel_seconds")) + 300) - int(time.time())
+        if delay <= 0:
+            return self._phase_check_battle(jid, ga_id, aid, next_inputs)
+        return RunnerResult(success=True, reschedule_seconds=delay, reschedule_inputs=next_inputs)
 
     def _phase_check_battle(self, jid: str, ga_id: str, aid: str, inputs: dict) -> RunnerResult:
         source_city_id = str(inputs.get("_source_city_id") or inputs.get("source_city_id") or "").strip()
