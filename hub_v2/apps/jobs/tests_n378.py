@@ -60,6 +60,9 @@ class HeldShipsTests(RaidShareTests):
         return {"HTTP_X_AGENT_TOKEN": self.node.new_agent_token, "HTTP_X_AGENT_NODE_ID": str(self.node.pk)}
 
     def test_parts_in_port_are_held(self):
+        from apps.jobs.services.raid_ships import ship_plan
+        plan = ship_plan({"free_freighters": 6, "max_transporters": 210}, [{"target": "95562"}])
+        self.assertEqual((plan["reserve"], plan["share"]), (21, 189))
         from apps.jobs.services.raid_ships import held_ships
         varennes = self.raid(self.greed, "23967")
         Job.objects.filter(pk=varennes.pk).update(inputs_json=json.dumps(

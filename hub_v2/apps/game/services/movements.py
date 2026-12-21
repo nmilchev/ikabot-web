@@ -109,13 +109,13 @@ def _place(raw) -> dict:
 
 def _state(text: str, returning: bool) -> tuple[str, str]:
     """The game writes "Transportar (em curso)", "Transportar (A carregar)"... -> (label, tone)."""
-    if returning:
-        return "Voltando", "back"
     match = re.search(r"\(([^)]+)\)", text or "")
     inner = (match.group(1).strip() if match else "")
     low = inner.lower()
     if "carreg" in low or "loading" in low:
-        return inner, "load"
+        return ("Carregando" if returning else inner), "load"
+    if returning:
+        return "Voltando", "back"
     return (inner or "A caminho"), "go"
 
 
@@ -154,6 +154,8 @@ def account_movements(movements: dict | None, own_city_ids=(), now=None) -> dict
         kind, label, icon = _mission(item)
         returning = bool(item.get("is_returning"))
         state, tone = _state(str(item.get("mission_text") or ""), returning)
+        if kind == "plunder" and tone == "load":
+            state = "Carregando"
         sailed = False
         if left <= 0:
             if tone != "load":
@@ -161,6 +163,8 @@ def account_movements(movements: dict | None, own_city_ids=(), now=None) -> dict
             # while loading, the game's time is the end of the loading, not the arrival: past it, the ships sailed and
             # the arrival comes with the next reading
             sailed, state, tone, arrives_at, left = True, "Zarpou", "go", 0, 0
+            if kind == "plunder":
+                state = "Aguardando leitura"
         ships = [_ship(k, _int(v)) for k, v in (item.get("fleet") or {}).items() if _int(v) > 0]
         troops = [_troop(k, _int(v)) for k, v in (item.get("troops") or {}).items() if _int(v) > 0]
         cargo = [{"key": k, "name": RESOURCES.get(k, (k, ""))[0], "image": RESOURCES.get(k, ("", "game/resources/icon_wood.png"))[1],
@@ -182,7 +186,7 @@ def account_movements(movements: dict | None, own_city_ids=(), now=None) -> dict
             bucket["hostile"] += 1
             bucket["next"] = min(bucket["next"] or arrives_at, arrives_at)
             continue
-        carries = bool(cargo) and all(s["key"] in MERCHANT_SHIPS for s in ships) and not troops
+        carries = kind != "plunder" and bool(cargo) and all(s["key"] in MERCHANT_SHIPS for s in ships) and not troops
         (transports if carries or (kind in ("transport", "trade") and not troops) else military).append(row)
         if not returning:
             for res in cargo:
@@ -192,7 +196,8 @@ def account_movements(movements: dict | None, own_city_ids=(), now=None) -> dict
         if to_city in own:
             bucket = by_city.setdefault(to_city, {"in": 0, "out": 0, "hostile": 0, "next": 0})
             bucket["in"] += 1
-            bucket["next"] = min(bucket["next"] or arrives_at, arrives_at)
+            if not row["loading"]:
+                bucket["next"] = min(bucket["next"] or arrives_at, arrives_at)
         if from_city in own and not returning:
             by_city.setdefault(from_city, {"in": 0, "out": 0, "hostile": 0, "next": 0})["out"] += 1
 

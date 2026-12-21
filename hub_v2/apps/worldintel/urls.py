@@ -5,7 +5,7 @@ from .views import (
     AtlasExcludeOptionsView,
     WorldCityDetailView, WorldDumpDeleteView, WorldDumpListView, WorldIslandListView, WorldMapDataView, WorldMapIslandView,
     WorldMapSearchView, WorldMapView, WorldPlayerDetailView, WorldPlayerListView, PlayerMarkToggleView, WorldTargetRaidView,
-    WorldTargetsView, TargetIgnoreView,
+    WorldTargetsView, TargetIgnoreView, RaidQueueView,
 )
 
 app_name = "worldintel"
@@ -26,6 +26,7 @@ urlpatterns = [
     path("map/search/", WorldMapSearchView.as_view(), name="map-search"),
     path("players/mark/", PlayerMarkToggleView.as_view(), name="player-mark"),
     path("targets/ignore/", TargetIgnoreView.as_view(), name="target-ignore"),
+    path("targets/queue/<uuid:pk>/", RaidQueueView.as_view(), name="raid-queue"),
     path("targets/", WorldTargetsView.as_view(), name="targets"),
     path("targets/raid/preview/", WorldTargetRaidView.as_view(preview=True), name="raid-review"),
     path("targets/raid/", WorldTargetRaidView.as_view(), name="target-raid"),

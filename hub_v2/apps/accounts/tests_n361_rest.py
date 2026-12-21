@@ -30,6 +30,19 @@ def _owner(username, organization):
 
 @override_settings(AGENT_ALLOWED_IPS="", ALLOWED_HOSTS=["hub.example.com", "testserver"])
 class RestTests(TestCase):
+    @override_settings(TIME_ZONE="America/Cuiaba")
+    def test_prefer_local_night_inside_bounds(self):
+        from apps.accounts.services.rest import schedule_next
+        now = timezone.make_aware(datetime(2026, 12, 20, 12), timezone.get_default_timezone())
+        self.ga.rest_every_min_hours, self.ga.rest_every_max_hours = 24, 48
+        for _ in range(30):
+            schedule_next(self.ga, now)
+            self.assertTrue(24 <= (self.ga.rest_next_at - now).total_seconds()/3600 <= 48)
+            self.assertNotIn(self.ga.rest_next_at.hour, range(6, 22))
+        self.ga.rest_every_max_hours = 24
+        schedule_next(self.ga, now)
+        self.assertEqual(self.ga.rest_next_at, now + timedelta(days=1))
+
     def setUp(self):
         cache.clear()
         self.org = Organization.objects.create(name="Rest", slug="rest")

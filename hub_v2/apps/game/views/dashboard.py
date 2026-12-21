@@ -383,7 +383,10 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                 if raids_by_ga.get(str(ga.pk)):
                     plan = ship_plan(base or {}, raids_by_ga[str(ga.pk)])
                     labels = target_names(ga.server_id, [r["target"] for r in plan["raids"]])
+                    loading = {row["target"]["city_id"] for row in moves["military"] + moves["transports"]
+                               if row["kind"] == "plunder" and row["tone"] == "load" and row["returning"]}
                     plan["rows"] = [{"name": labels.get(r["target"], r["target"]), "share": plan["share"],
+                                     "loading": r["target"] in loading,
                                      "at_sea": min(plan["share"], r["ships_out"]) if r["ships_out"] else 0,
                                      "ships_out": r["ships_out"]} for r in plan["raids"]]
                     plan["kept"] = plan["share"] * len(plan["raids"]) + plan["reserve"]

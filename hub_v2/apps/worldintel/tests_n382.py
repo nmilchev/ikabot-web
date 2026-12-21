@@ -18,6 +18,100 @@ from .views import WorldTargetRaidView
 
 
 class RaidSelectionTests(TestCase):
+    def test_confirmed_sailing_time_replaces_estimate_for_maintain(self):
+        import json
+        from apps.combat.models import RaidTraining
+        self.submit(pick=self.pick+":44", target=["88:32:42"])
+        job = Job.objects.get(action_code=1008)
+        job.status = "running"
+        job.inputs_json = json.dumps({**json.loads(job.inputs_json), "_phase":"wait_movements",
+                                      "_return_pending":True, "_return_combat":123, "_loading":True})
+        job.save()
+        claim = RaidTraining.objects.create(game_account=self.ga, reference="combat:123",
+                                            returning_until=timezone.now()+timedelta(hours=3))
+        eta = int(timezone.now().timestamp()) + 3600
+        response = self.client.post(f"/api/agent/jobs/{job.pk}/reschedule/",
+            {"delay_seconds":3900,"inputs":{"_return_event":"7","_loading":False,"_return_eta":eta}},
+            content_type="application/json", HTTP_X_AGENT_TOKEN=self.node.new_agent_token,
+            HTTP_X_AGENT_NODE_ID=str(self.node.pk))
+        self.assertEqual(response.status_code, 201, response.content)
+        claim.refresh_from_db()
+        self.assertEqual(claim.returning_until.timestamp(), eta)
+
+    def test_edit_queue_between_steps(self):
+        import json
+        self.login_admin()
+        self.node.agent_version = "0.10.0"
+        self.node.save()
+        self.submit(raid_mode="queue", pick=self.pick+":44")
+        job = Job.objects.get(action_code=1008)
+        url = reverse("worldintel:raid-queue", args=[job.pk])
+        def control(action, city="88", server="s78-br", code=302):
+            response = self.client.post(url, {"server_id":server, "city_id":city, "action":action})
+            self.assertEqual(response.status_code, code)
+            job.refresh_from_db()
+            return json.loads(job.inputs_json)
+        control("pause", server="s77-br", code=404)
+        self.assertTrue(control("pause")["raid_paused"])
+        self.assertFalse(control("resume")["raid_paused"])
+        self.assertTrue(control("skip")["raid_skip"])
+        self.assertEqual(control("remove", "99")["raid_queue"], [])
+        job.status = "running"
+        job.save()
+        self.assertFalse(control("pause")["raid_paused"])
+
+    def test_queued_raid_only_reserves_first_and_refreshes_second(self):
+        import json
+        from .services.raid_queue import advance
+        from apps.jobs.services.raid_ships import active_raids
+        self.node.agent_version = "0.10.0"
+        self.node.save()
+        self.submit(raid_mode="queue", origin_88=self.pick+":44", origin_99=self.pick+":55")
+        job = Job.objects.get(action_code=1008)
+        first = json.loads(job.inputs_json)
+        self.assertEqual((first["target_city_id"], first["source_city_id"]), ("88", "44"))
+        self.assertEqual(len(active_raids([self.ga.pk])[self.pick]), 1)
+        self.assertEqual(next(r for r in self.rows() if r["city_id"]=="99")["queue_position"], 2)
+        next_order = advance(job, dict(first, _looted_total=100, _trips_done=5))
+        self.assertEqual((next_order["target_city_id"], next_order["source_city_id"]), ("99", "55"))
+        self.assertNotIn("_looted_total", next_order)
+        self.assertNotIn("_trips_done", next_order)
+        self.assertEqual(next_order["raid_queue"], [])
+        SpyReport.objects.filter(target_city_id="99").delete()
+        with self.assertRaises(ValueError):
+            advance(job, first)
+
+    def test_queue_preview_does_not_dispatch_or_allow_old_agent(self):
+        self.submit(raid_mode="queue", pick=self.pick+":44")
+        self.assertFalse(Job.objects.filter(action_code=1008).exists())
+        self.login_admin()
+        response = self.client.post(reverse("worldintel:raid-review"), {
+            "server_id": "s78-br", "raid_mode": "queue", "target": ["99:32:42", "88:32:42"],
+            "pick": self.pick+":44"})
+        self.assertContains(response, "Em fila por personagem")
+        self.assertContains(response, "0.10.0")
+        self.assertContains(response, 'data-move="up"', count=2)
+        self.assertFalse(Job.objects.filter(action_code=1008).exists())
+
+    def test_reschedule_uses_confirmed_order_and_is_idempotent(self):
+        import json
+        self.node.agent_version = "0.10.0"
+        self.node.save()
+        self.submit(raid_mode="queue", pick=self.pick+":44", target=["99:32:42", "88:32:42"])
+        job = Job.objects.get(action_code=1008)
+        self.assertEqual(json.loads(job.inputs_json)["target_city_id"], "99")
+        job.status = "running"
+        job.save()
+        for _ in range(2):
+            response = self.client.post(f"/api/agent/jobs/{job.pk}/reschedule/",
+                {"delay_seconds":30,"inputs":{"_advance_raid":True,"target_city_id":"123"}},
+                content_type="application/json", HTTP_X_AGENT_TOKEN=self.node.new_agent_token,
+                HTTP_X_AGENT_NODE_ID=str(self.node.pk))
+            self.assertEqual(response.status_code, 201, response.content)
+        child = Job.objects.get(source_job_id=job.pk)
+        self.assertEqual(json.loads(child.inputs_json)["target_city_id"], "88")
+        self.assertEqual(job.workflow_id, child.workflow_id)
+
     def setUp(self):
         cache.clear()
         self.node = Node.objects.create(name="Agente", transport="https")

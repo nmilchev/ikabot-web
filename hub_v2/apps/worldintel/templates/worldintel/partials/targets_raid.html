@@ -36,6 +36,7 @@
           </div>
           {% if t.ignored %}<span class="tg-chip gold"><i class="bi bi-eye-slash"></i> Ignorado</span>
           {% elif t.multi %}<span class="tg-chip bad"><i class="bi bi-people-fill"></i> multi</span>
+          {% elif t.queue_position %}<span class="tg-chip sea"><i class="bi bi-list-ol"></i> Na fila · {{ t.queue_position }}º</span>
           {% elif t.state == 'raiding' %}<span class="tg-chip sea"><i class="bi bi-arrow-right-circle"></i> saqueando</span>
           {% elif t.state == 'raided' %}<span class="tg-chip sea" title="saque enviado por {{ t.raided_by }} depois da leitura do estoque"><i class="bi bi-check2-circle"></i> saque enviado {{ t.raided_at|date:"d/m H:i" }}</span>
           {% elif t.state == 'alerted' %}<span class="tg-chip gold"><i class="bi bi-bell-fill"></i> alertado</span>
@@ -98,6 +99,27 @@
           </details>
           {% endif %}
           <button type="button" class="tg-individual btn btn-primary btn-sm w-full"><i class="bi bi-gem"></i> <span class="tg-go">Roubar com a melhor conta</span></button>
+        </form>
+        {% endif %}
+        {% if t.queue %}
+        <form class="tg-ignore" method="post" data-raid-queue hx-boost="false" action="{% url 'worldintel:raid-queue' t.queue.id %}">
+          {% csrf_token %}
+          <input type="hidden" name="server_id" value="{{ server_id }}">
+          <input type="hidden" name="back" value="{{ back }}">
+          <input type="hidden" name="city_id" value="{{ t.city_id }}">
+          {% if t.queue.paused %}<strong>Fila pausada</strong>{% endif %}
+          {% if t.queue.busy %}Executando etapa…
+          {% elif t.queue_position %}
+            <button type="submit" name="action" value="remove"><i class="bi bi-x-circle"></i> Retirar da fila</button>
+          {% else %}
+            {% if t.queue.paused %}
+              <button type="submit" name="action" value="resume"><i class="bi bi-play-fill"></i> Retomar fila</button>
+            {% else %}
+              <button type="submit" name="action" value="pause"><i class="bi bi-pause-fill"></i> Pausar fila</button>
+            {% endif %}
+            {% if t.queue.skip %}Sem novas saídas para este alvo
+            {% else %}<button type="submit" name="action" value="skip" title="Conclui a viagem atual antes de avançar"><i class="bi bi-skip-forward"></i> Pular alvo</button>{% endif %}
+          {% endif %}
         </form>
         {% endif %}
         <div class="tg-ignore">

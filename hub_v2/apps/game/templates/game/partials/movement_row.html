@@ -5,12 +5,12 @@
   <div class="gm-mv-route">
     <p class="gm-mv-who">
       <span class="gm-city ik-pv">{{ row.origin.name }}</span>{% if row.origin.xy %}<span class="gm-xy ik-pv">[{{ row.origin.xy }}]</span>{% endif %}
-      <i class="bi {% if row.returning %}bi-arrow-left{% else %}bi-arrow-right{% endif %} gm-xy"></i>
+      <i class="bi {% if row.loading and row.returning %}bi-hourglass-split{% elif row.returning %}bi-arrow-left{% else %}bi-arrow-right{% endif %} gm-xy"></i>
       <span class="gm-city ik-pv">{{ row.target.name }}</span>{% if row.target.xy %}<span class="gm-xy ik-pv">[{{ row.target.xy }}]</span>{% endif %}
     </p>
     <p class="gm-mv-meta">
       {% if row.job_url and row.tone == "job" %}<a href="{{ row.job_url }}" class="gm-mv-tag job" title="{{ row.job_label }}"><i class="bi bi-robot"></i>&nbsp;{{ row.state }}</a>
-      {% else %}<span class="gm-mv-tag {{ row.tone }}">{{ row.state }}</span>{% endif %}
+      {% else %}<span class="gm-mv-tag {{ row.tone }}"{% if row.tone == 'load' and row.kind == 'plunder' %} x-text="now >= {{ row.arrives_at }} ? 'Aguardando leitura' : 'Carregando'"{% endif %}>{{ row.state }}</span>{% endif %}
       {% if row.job_url and row.tone != "job" %}<a href="{{ row.job_url }}" class="gm-mv-tag job" title="{{ row.job_label }}"><i class="bi bi-robot"></i>&nbsp;Job</a>{% endif %}
       {% if row.label != "Transportar" %}<span class="gm-xy">{{ row.label }}</span>{% endif %}
       {% if row.other_player %}<span class="gm-mv-other ik-pv" title="Cidade de outro jogador"><i class="bi bi-person"></i> {{ row.other_player }}</span>{% endif %}
@@ -25,11 +25,11 @@
     {% if row.cargo_total %}<p class="gm-mv-sum">total <b>{{ row.cargo_total|intcomma }}</b>{% if row.per_ship %} · <b>{{ row.per_ship|intcomma }}</b>/barco{% endif %}</p>{% endif %}
   </div>
   {% if row.sailed %}
-  <div class="gm-mv-eta"><span>a caminho</span><small>chegada na próxima leitura</small></div>
+  <div class="gm-mv-eta"><span>{% if row.returning %}a confirmar{% else %}a caminho{% endif %}</span><small>chegada na próxima leitura</small></div>
   {% else %}
   <div class="gm-mv-eta" :class="soon({{ row.arrives_at }}) && 'soon'">
     <span x-text="eta({{ row.arrives_at }}, {% if row.tone == 'load' %}true{% else %}false{% endif %})">{{ row.left|duration_human }}</span>
-    <small>{% if row.returning %}retorno{% elif row.tone == "load" %}fim do carregamento{% else %}chegada{% endif %} · <span x-text="clock({{ row.arrives_at }})"></span></small>
+    <small>{% if row.tone == "load" %}fim do carregamento{% elif row.returning %}retorno{% else %}chegada{% endif %} · <span x-text="clock({{ row.arrives_at }})"></span></small>
   </div>
   {% endif %}
 </div>

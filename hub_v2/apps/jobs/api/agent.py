@@ -435,11 +435,23 @@ class RescheduleJobView(APIView):
             patch = serializer.validated_data.get("inputs")
 
             existing = _normalize_json_object(job.inputs_json)
-            if patch is None:
+            if job.action_code == 1008 and patch and patch.get("_advance_raid") is True:
+                from apps.worldintel.services.raid_queue import advance
+                try:
+                    new_inputs_dict = advance(job, existing)
+                except ValueError as exc:
+                    return Response({"error": str(exc)}, status=status.HTTP_409_CONFLICT)
+            elif patch is None:
                 new_inputs_dict = dict(existing)
             else:
                 new_inputs_dict = dict(existing)
                 new_inputs_dict.update(patch)
+                if job.action_code == 1008:
+                    for key in ("raid_queue", "raid_position"):
+                        if key in existing:
+                            new_inputs_dict[key] = existing[key]
+                        else:
+                            new_inputs_dict.pop(key, None)
             # Mailbox de edicao (N-13): parametros editados pelo usuario num job
             # recorrente em andamento ficam em __pending_patch e sao aplicados
             # POR ULTIMO, vencendo o reenvio de inputs do agente. Aplica no filho
@@ -466,7 +478,7 @@ class RescheduleJobView(APIView):
             existing_child = None
             for candidate in existing_children:
                 candidate_inputs = _normalize_json_object(candidate.inputs_json)
-                if candidate_inputs == new_inputs_dict:
+                if candidate_inputs == new_inputs_dict or (job.action_code == 1008 and existing.get("raid_position")):
                     existing_child = candidate
                     break
             if existing_child:
@@ -483,6 +495,16 @@ class RescheduleJobView(APIView):
                     status=status.HTTP_201_CREATED,
                 )
 
+            # Once the fleet sails, replace the estimate used by Manter during loading.
+            if (job.action_code == 1008 and existing.get("_return_combat") and existing.get("_return_pending")
+                    and new_inputs_dict.get("_return_event") and not new_inputs_dict.get("_loading")):
+                from apps.combat.models import RaidTraining
+                eta = new_inputs_dict.get("_return_eta")
+                now = timezone.now()
+                if type(eta) is int and 0 < eta - now.timestamp() <= 7 * 86400:
+                    RaidTraining.objects.filter(game_account_id=job.game_account_id,
+                        reference=f"combat:{existing['_return_combat']}", returning_until__isnull=False
+                    ).update(returning_until=now + timedelta(seconds=eta - now.timestamp()))
             new_job = create_job_with_workflow(
                 account=job.account,
                 game_account=job.game_account,

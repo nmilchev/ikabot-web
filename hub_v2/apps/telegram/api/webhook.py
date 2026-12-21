@@ -306,13 +306,17 @@ def _prepare_raid(
     return True, (ga, inputs)
 
 
-def _create_raid_job(target_city_id: str, island_id: str, ga_id: str, source_city_id: str = "") -> tuple[bool, str]:
+def _create_raid_job(target_city_id: str, island_id: str, ga_id: str, source_city_id: str = "",
+                     *, raid_queue=None) -> tuple[bool, str]:
     from apps.jobs.services.workflows import create_job_with_workflow
 
     ok, prepared = _prepare_raid(target_city_id, island_id, ga_id, source_city_id)
     if not ok:
         return False, prepared
     ga, inputs = prepared
+    if raid_queue:
+        inputs["raid_queue"] = raid_queue
+        inputs["raid_position"] = 1
     try:
         job = create_job_with_workflow(
             account=ga.account,

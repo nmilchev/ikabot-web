@@ -97,6 +97,25 @@ class TrainUnitsRunnerMaintainTests(unittest.TestCase):
         runner.log = lambda *_args, **_kwargs: None
         return runner
 
+    def test_transfer_and_train_only_net_shortfall_same_cycle(self):
+        snapshot = {"cities": [{"id": i, "name": str(i), "island_id": 11,
+                    "buildings": [{"building":"barracks","position":8}]} for i in (1,2)]}
+        orders, spawned = [], []
+        class Client:
+            def fetch_stationed_units(self, city_id, building_type):
+                return {"counts": {303: 14 if city_id == 1 else 1}}
+            def fetch_barracks_state(self, city_id, position, building_type):
+                return {"training_queue": [{"unit_id":303,"quantity":2+sum(orders)}] if city_id==2 else []}
+            def train_units(self, city_id, position, units, building_type):
+                orders.append(units[303])
+        r = self._runner(snapshot, Client(), spawned)
+        result = r._maintain_multi_city("job", "acc", "ga", {"city_ids":["1","2"], "target_garrison":{"303":10}},
+                                        "troops", "selected_uniform", 120)
+        self.assertTrue(result.success)
+        self.assertEqual(spawned[0]["kwargs"]["inputs"]["units"], {"303":4})
+        self.assertEqual(orders, [3])
+        self.assertEqual(result.reschedule_seconds, 7200)
+
     def test_multi_city_spawns_1202_from_surplus_before_training(self):
         snapshot = {
             "cities": [

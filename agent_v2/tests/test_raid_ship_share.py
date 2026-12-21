@@ -55,16 +55,20 @@ class ShipShareTests(unittest.TestCase):
 
     def test_leaves_the_other_raids_part_in_port(self):
         r = _runner(_Hub(raids=2, share=96, reserve=22, total=215, held_by_others=96))
-        self.assertEqual(r._ship_share("j", _snap(), 150, {}), 54)          # 150 free - 96 of the other raid
+        self.assertEqual(r._ship_share("j", _snap(), 150, {}), 32)  # 150 - 96 - 22 reserved
 
     def test_an_older_hub_split_here(self):
         self.assertEqual(_runner(_Hub(raids="old"))._ship_share("j", _snap(), 215, {}), 96)   # (215 - 22) // 2
 
-    def test_a_failed_call_keeps_the_free_ones(self):
-        self.assertEqual(_runner(_Hub(raids=None))._ship_share("j", _snap(), 215, {}), 215)
+    def test_a_failed_call_keeps_the_reserve(self):
+        self.assertEqual(_runner(_Hub(raids=None))._ship_share("j", _snap(), 215, {}), 193)
+
+    def test_freighters_do_not_cover_small_routes(self):
+        r = _runner(_Hub(share=210, reserve=0, total=210))
+        self.assertEqual(r._ship_share("j", _snap(210, 6), 210, {}), 189)
 
     def test_never_more_than_the_free_ones(self):
-        self.assertEqual(_runner(_Hub(raids=2, share=96, total=215))._ship_share("j", _snap(), 40, {}), 40)
+        self.assertEqual(_runner(_Hub(raids=2, share=96, total=215))._ship_share("j", _snap(), 40, {}), 18)
 
 
 class TransshipTests(unittest.TestCase):

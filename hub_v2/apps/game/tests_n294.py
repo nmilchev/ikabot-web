@@ -48,6 +48,26 @@ def _details(now):
 
 
 class MovementsServiceTests(TestCase):
+    def test_loading_raid_is_not_yet_sailing_home(self):
+        from django.template.loader import render_to_string
+        now = int(time.time())
+        move = dict(event_id=7050829, mission="plunder", mission_key=7, is_own=True,
+                    mission_text="Roubar (A carregar)", is_returning=True, event_time=now+1700,
+                    origin={"cityId":98022}, target={"cityId":23966}, troops={"mortar":24})
+        def row():
+            return account_movements({"movement_details":[move]}, [98022])["military"][0]
+        self.assertEqual(row()["state"], "Carregando")
+        html = render_to_string("game/partials/movement_row.html", {"row": row()})
+        self.assertIn("fim do carregamento", html)
+        self.assertNotIn("Voltando", html)
+        move.update(troops={}, army_amount=64, cargo={"wood":44837}, is_returning=False)
+        self.assertEqual(row()["state"], "Carregando")
+        move.update(is_returning=True)
+        move.update(event_time=now-1)
+        self.assertEqual(row()["state"], "Aguardando leitura")
+        move.update(mission_text="Roubar (Voltar)", event_time=now+7900)
+        self.assertEqual(row()["state"], "Voltando")
+
     def test_three_groups_and_what_each_city_sends_and_receives(self):
         now = int(time.time())
         moves = account_movements({"captured_at": now, "time_now": now, "movement_details": _details(now)}, [1, 2, 3])

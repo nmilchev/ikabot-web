@@ -1741,17 +1741,9 @@ class TrainUnitsRunner(BaseRunner):
                     self.log(jid, 'info', 'Job 13 criado para capturar movimentos apos redistribuicao')
                 except Exception as exc:
                     self.log(jid, 'warn', f'Nao foi possivel criar job 13 para movimentos: {exc}')
-                self.save_game_client(ga_id or aid, client)
-                self.log(jid, 'info', f'{len(transfers_done)} redistribuicao(oes) agendada(s); treino adiado ate a proxima verificacao')
-                return RunnerResult(
-                    success=True,
-                    reschedule_seconds=recheck_minutes * 60,
-                    reschedule_inputs=inputs,
-                    data={
-                        "status": "redistribution_scheduled",
-                        "transfers": len(transfers_done),
-                    },
-                )
+                # Transfers already reduced the receiving city's deficit. Total stock
+                # is unchanged, so the account allowance still caps the remaining orders.
+                self.log(jid, 'info', f'{len(transfers_done)} redistribuição(ões) agendada(s). Conferindo faltas restantes.')
 
             # Phase 4: train remaining deficit
             trained_any = False
@@ -1873,7 +1865,7 @@ class TrainUnitsRunner(BaseRunner):
                 reschedule_seconds=wait_seconds,
                 reschedule_inputs=inputs,
                 data={
-                    "status": "trained" if trained_any else ("redistributed" if transfers_done else ("waiting_resources" if unplaced else "at_target")),
+                    "status": "trained" if trained_any else ("redistribution_scheduled" if transfers_done else ("waiting_resources" if unplaced else "at_target")),
                     "at_target": at_target,
                     "transfers": len(transfers_done),
                     "errors": errors,

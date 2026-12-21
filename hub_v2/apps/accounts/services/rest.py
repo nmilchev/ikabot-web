@@ -29,7 +29,26 @@ def _draw_hours(low, high) -> float:
 
 
 def schedule_next(ga, now) -> None:
-    ga.rest_next_at = now + timedelta(hours=_draw_hours(ga.rest_every_min_hours, ga.rest_every_max_hours))
+    # Prefer 22:00–06:00 local time within the configured interval. Sample in
+    # elapsed time so a change of UTC offset never violates the user's bounds.
+    low, high = sorted((ga.rest_every_min_hours, ga.rest_every_max_hours))
+    start = now + timedelta(hours=low)
+    end = now + timedelta(hours=high)
+    zone = timezone.get_default_timezone()
+    night = []
+    day = timezone.localtime(start, zone).date() - timedelta(days=1)
+    while day <= timezone.localtime(end, zone).date():
+        evening = timezone.datetime.combine(day, timezone.datetime.min.time(), tzinfo=zone).replace(hour=22)
+        a = max(start, evening.astimezone(now.tzinfo))
+        b = min(end, (evening + timedelta(hours=8)).astimezone(now.tzinfo))
+        if a < b:
+            night.append((a, (b - a).total_seconds()))
+        day += timedelta(days=1)
+    if night:
+        a, seconds = random.choices(night, weights=[length for _, length in night])[0]
+        ga.rest_next_at = a + timedelta(seconds=random.random() * seconds)
+    else:
+        ga.rest_next_at = now + timedelta(hours=_draw_hours(low, high))
 
 
 def _wine_hours_left(city: dict, elapsed_hours: float) -> float | None:

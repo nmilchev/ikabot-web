@@ -8,7 +8,9 @@ from apps.telegram.api.webhook import _prepare_raid
 
 
 class RaidReview:
-    def __init__(self, accounts):
+    def __init__(self, accounts, *, sequential=False):
+        self.sequential = sequential
+        self.positions = {}
         self.profiles = {str(p.game_account_id): p for p in
                          RaidPolicy.objects.select_related("game_account__account__node").filter(game_account_id__in=accounts)}
         self.stock = {}
@@ -24,6 +26,9 @@ class RaidReview:
         ga = account["ga_id"]
         p = self.profiles.get(ga)
         row = {"target": target, "account": account, "source": source, "missing": []}
+        if self.sequential:
+            self.positions[ga] = self.positions.get(ga, 0) + 1
+            row["position"] = self.positions[ga]
         self.rows.append(row)
         if p is None:
             return True
@@ -51,6 +56,7 @@ class RaidReview:
         if row["missing"]:
             self.blocked = True
             return False
-        for uid, qty in required.items():
-            stock[uid] -= qty
+        if not self.sequential:
+            for uid, qty in required.items():
+                stock[uid] -= qty
         return True

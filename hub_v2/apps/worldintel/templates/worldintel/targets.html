@@ -207,6 +207,12 @@
       #raid-preview .issue{background:#fcecdf;color:#943d20;padding:8px 10px;border-radius:9px;font-size:14px}
       #raid-preview footer{border-top:1px solid var(--ik-line);padding:14px;justify-content:flex-end}
       #raid-preview [data-refresh]{margin-right:auto}
+      #raid-preview .rr-mode{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:14px 0;border-bottom:1px solid var(--ik-line)}
+      #raid-preview .rr-mode label{font-size:14px;font-weight:700;margin-right:auto}
+      #raid-preview .rr-mode select{width:auto;max-width:100%}
+      #raid-preview .rr-tools{padding-top:12px;color:var(--ik-sea);gap:6px}
+      #raid-preview .rr-tools b{margin-right:auto}
+      #raid-preview .rr-tools button{display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--ik-line);border-radius:9px}
       #raid-preview button:disabled{opacity:.5}
     </style>
     <dialog id="raid-preview" aria-label="Revisar saques" hx-boost="false"></dialog>
@@ -330,7 +336,7 @@
             dialog.innerHTML = '<article style="padding:24px">Conferindo origens e tropas…</article>';
             dialog.showModal();
           }
-          dialog.querySelectorAll('select,button[type=submit]').forEach(el => el.disabled = true);
+          dialog.querySelectorAll('select,button[type=submit],[data-move]').forEach(el => el.disabled = true);
           try {
             const response = await fetch("{% url 'worldintel:raid-review' %}", {method:'POST', body:data, redirect:'error'});
             if (!response.ok) throw Error();
@@ -350,8 +356,18 @@
           const trigger = e.target.closest('.tg-individual');
           if (trigger) preview(trigger.form);
         });
-        list.addEventListener('submit', e => { if (!e.target.matches('[data-ignore-rule]')) e.preventDefault(); }, true);
+        list.addEventListener('submit', e => { if (!e.target.matches('[data-ignore-rule],[data-raid-queue]')) e.preventDefault(); }, true);
         dialog.addEventListener('click', e => {
+          const move = e.target.closest('[data-move]');
+          if (move && !move.disabled) {
+            const group = move.closest('[data-raid-group]');
+            const up = move.dataset.move === 'up';
+            const neighbor = up ? group.previousElementSibling : group.nextElementSibling;
+            if (!neighbor?.matches('[data-raid-group]')) return;
+            if (up) neighbor.before(group); else neighbor.after(group);
+            preview(move.form);
+            return;
+          }
           if (e.target.closest('[data-dismiss]')) dialog.close();
           if (e.target.closest('[data-refresh]')) preview(dialog.querySelector('form'));
         });

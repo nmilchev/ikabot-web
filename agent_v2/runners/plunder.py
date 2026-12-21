@@ -61,7 +61,7 @@ BATTLE_CYCLE_SECONDS  = 15 * 60   # cada ciclo de batalha = 15 min
 RETURN_MIRACLE_LEAD = 120
 BATTLE_BUFFER = 120
 RETURN_BUFFER_SECONDS = 5  * 60   # buffer após estimativa de retorno
-# N-378: the merchant ships kept out of the raids for shipping the loot on (when the character has no freighter)
+# Small transshipment routes need merchant ships even when a freighter is available.
 REDISTRIBUTION_SHIPS_SHARE = 0.10
 STORAGE_FULL_SHARE = 0.90          # the trip waits when its loot would take a resource past this share of the warehouse
 STORAGE_WAIT_SECONDS = 30 * 60
@@ -170,13 +170,28 @@ class RaidCityRunner(BaseRunner):
             return RunnerResult(success=False)
 
         phase = str(inputs.get("_phase") or "send").strip()
+        rules = job.get("miracle_rules") or {}
 
+        # Also recover old jobs that interpreted the end of loading as the
+        # arrival home. Never send again while the previous load is travelling.
+        if (phase == "send" and inputs.get("_last_loot") and inputs.get("_trips_done")
+                and inputs.get("_shipped_trip") != inputs["_trips_done"]):
+            return self._phase_wait_movements(jid, ga_id, aid, {**inputs, "_phase": "wait_movements",
+                                                                "_return_pending": True}, rules)
+        if inputs.get("raid_position") and phase == "send":
+            if inputs.get("raid_paused"):
+                return RunnerResult(success=True, reschedule_seconds=120, reschedule_inputs=inputs)
+            if inputs.get("raid_skip"):
+                if inputs.get("needs_blockade") and inputs.get("_blockade_origin"):
+                    return RunnerResult(success=True, reschedule_seconds=30,
+                                        reschedule_inputs={**inputs, "_phase": "recall_fleet"})
+                return self._next_target(jid, inputs)
         if phase == "check_battle":
             if _parse_int(inputs.get("_poseidon_eta")) > 0:
                 return self._prepare_return(jid, ga_id, aid, inputs, job.get("miracle_rules") or {})
-            return self._phase_check_battle(jid, ga_id, aid, inputs)
+            return self._phase_check_battle(jid, ga_id, aid, inputs, rules)
         elif phase == "wait_movements":
-            return self._phase_wait_movements(jid, ga_id, aid, inputs)
+            return self._phase_wait_movements(jid, ga_id, aid, inputs, rules)
         elif phase == "wait_blockade":
             return self._phase_wait_blockade(jid, ga_id, aid, inputs)
         elif phase == "recall_fleet":
@@ -244,7 +259,7 @@ class RaidCityRunner(BaseRunner):
             if inputs.get("_blockade_origin"):
                 return RunnerResult(success=True, reschedule_seconds=60,
                                     reschedule_inputs={**inputs, "_phase": "recall_fleet"})
-            return RunnerResult(success=True)
+            return self._next_target(jid, inputs)
         self.log(jid, "info", "[Raid] Aguardando tropas. Nova verificação em 5 minutos.")
         return RunnerResult(success=True, reschedule_seconds=300, reschedule_inputs=inputs)
 
@@ -260,7 +275,7 @@ class RaidCityRunner(BaseRunner):
 
         if trips_done >= max_trips:
             self.log(jid, "info", f"[Raid] Limite {max_trips} viagens atingido. Encerrando.")
-            return RunnerResult(success=True)
+            return self._next_target(jid, inputs)
 
         snap  = self._get_snapshot(jid, ga_id)
         units = _parse_units(inputs.get("units") or {})
@@ -324,7 +339,7 @@ class RaidCityRunner(BaseRunner):
                 self.log(jid, "info",
                          f"[Raid] Recursos {intel.get('total',0):,} < mínimo {min_res_cont:,}. "
                          f"Encerrando após {trips_done} viagem(ns).")
-                return RunnerResult(success=True)
+                return self._next_target(jid, inputs)
 
         try:
             if client is None:
@@ -366,15 +381,9 @@ class RaidCityRunner(BaseRunner):
             transporters = self._size_transporters(jid, ga_id, target_city_id, units, transporters,
                                                    _parse_int(inputs.get("_looted_total"), 0))
 
-        # N-378: the loot of the last trip is home: ship it on to the other cities now (Enviar Recursos), and the
-        # next trip waits only while its loot would still not fit
-        outgoing = {}
-        if trips_done > 0 and _parse_int(inputs.get("_shipped_trip"), -1) != trips_done:
-            outgoing = self._transship(jid, ga_id, snap, inputs.get("_loot_origin") or source_city_id, inputs)
-            inputs = {**inputs, "_shipped_trip": trips_done}
         if transporters > 0:
             waiting = self._storage_gate(jid, ga_id, client, snap, source_city_id, target_city_id, transporters, inputs,
-                                         outgoing=outgoing)
+                                         outgoing=None)
             if waiting is not None:
                 return waiting
 
@@ -585,6 +594,7 @@ class RaidCityRunner(BaseRunner):
             if result.get("ok"):
                 self.log(jid, "info",
                          f"[Raid] ✓ Frota chamada de volta. Passos: {result.get('steps')}")
+                return self._next_target(jid, inputs)
             else:
                 self.log(jid, "warn",
                          f"[Raid] Falha ao chamar frota: {result.get('error')}. "
@@ -668,10 +678,10 @@ class RaidCityRunner(BaseRunner):
             self.log(jid, "warn", f"[Raid] Falha ao conferir Poseidon ({type(exc).__name__}). Mantendo a batalha.")
         delay = max(eta + BATTLE_BUFFER, eta - _parse_int(inputs.get("_travel_seconds")) + 300) - int(time.time())
         if delay <= 0:
-            return self._phase_check_battle(jid, ga_id, aid, next_inputs)
+            return self._phase_check_battle(jid, ga_id, aid, next_inputs, rules)
         return RunnerResult(success=True, reschedule_seconds=delay, reschedule_inputs=next_inputs)
 
-    def _phase_check_battle(self, jid: str, ga_id: str, aid: str, inputs: dict) -> RunnerResult:
+    def _phase_check_battle(self, jid: str, ga_id: str, aid: str, inputs: dict, rules=None) -> RunnerResult:
         source_city_id = str(inputs.get("_source_city_id") or inputs.get("source_city_id") or "").strip()
         target_city_id = str(inputs.get("target_city_id") or "").strip()
         trips_done     = _parse_int(inputs.get("_trips_done"), 0)
@@ -739,7 +749,8 @@ class RaidCityRunner(BaseRunner):
             elif report.get("combat_id"):
                 try:
                     returning = self._find_returning_plunder_seconds(
-                        movements=advisor, source_city_id=source_city_id, target_city_id=target_city_id)
+                        movements=advisor, source_city_id=source_city_id, target_city_id=target_city_id,
+                        sailing_estimate=travel_seconds)
                     outcome = self.hub.raid_training(jid, combat_id=report["combat_id"], returning=returning)
                     if outcome.get("retry") and attempts < 3:
                         return RunnerResult(success=True, reschedule_seconds=120,
@@ -780,10 +791,9 @@ class RaidCityRunner(BaseRunner):
                         target = m.get("target") or {}
                         origin_cid = str(origin.get("id") or origin.get("cityId") or "")
                         target_cid = str(target.get("id") or target.get("cityId") or "")
-                        # Match: origem do retorno == cidade pilhada, OU target == nossa source
-                        if origin_cid == str(target_city_id) or target_cid == str(source_city_id):
+                        if m.get("is_own") and {origin_cid, target_cid} == {str(target_city_id), str(source_city_id)}:
                             candidates.append(m)
-                    if candidates:
+                    if len(candidates) == 1:
                         # Usa o primeiro candidato (deveria ser único pra esse par origem/destino)
                         m = candidates[0]
                         cargo = m.get("cargo") or {}
@@ -821,58 +831,135 @@ class RaidCityRunner(BaseRunner):
             capacity = loot_capacity(sent or 1)
             ships_full = total_loot >= capacity * 0.9 if capacity > 0 else False
         else:
-            self.log(jid, "info", "[Raid] Sem relatório recente. Assumindo que terminou.")
-            inputs = {**inputs, "_last_loot": {}}
-            ships_full = False
+            if attempts < 3:
+                self.log(jid, "info", "[Raid] Aguardando o relatório da batalha.")
+                return RunnerResult(success=True, reschedule_seconds=120,
+                                    reschedule_inputs={**inputs, "_report_attempts": attempts + 1})
+            self.log(jid, "warn", "[Raid] Sem relatório recente. Interrompendo sem enviar outra viagem.")
 
-        # Se ETA ainda no futuro (exército voltando) → aguardar retorno antes do próximo raid
-        if eta_ts and (not inputs.get("raid_policy") or
-                       (multi_trip and ships_full and trips_done + 1 < _parse_int(inputs.get("max_trips"), 10))):
-            return_secs = self._parse_eta_to_seconds(eta_ts)
-            if return_secs > 60:
-                self.log(jid, "info",
-                         f"[Raid] Exército voltando. Aguardando {return_secs//60}min.")
-                next_inputs = {**inputs, "_phase": "send", "_trips_done": trips_done + 1}
-                return RunnerResult(
-                    success=True,
-                    reschedule_seconds=int(return_secs + RETURN_BUFFER_SECONDS),
-                    reschedule_inputs=next_inputs,
-                )
+        if report:
+            done = trips_done + 1
+            again = multi_trip and ships_full and done < _parse_int(inputs.get("max_trips"), 10)
+            pending = {**inputs, "_phase": "wait_movements", "_trips_done": done,
+                       "_return_pending": True, "_return_event": "", "_return_eta": 0,
+                       "_loading_checks": 0, "_return_combat": report.get("combat_id"),
+                       "_finish_target": not again, "_recall_after": bool(
+                           inputs.get("needs_blockade") and advisor.get("port_occupied"))}
+            return self._return_step(jid, ga_id, pending, advisor, first=True, client=client, aid=aid, rules=rules)
 
-        # Exército voltou — decidir sobre próxima viagem
-        trips_done += 1
-        max_trips = _parse_int(inputs.get("max_trips"), 10)
-        if multi_trip and trips_done < max_trips and ships_full:
-            self.log(jid, "info",
-                     f"[Raid] Navios cheios ({total_loot:,}). "
-                     f"Sincronizando com movimentos antes da próxima viagem ({trips_done+1}/{max_trips}).")
-            return self._schedule_wait_movements(
-                jid=jid,
-                ga_id=ga_id,
-                inputs=inputs,
-                source_city_id=source_city_id,
-                target_city_id=target_city_id,
-                trips_done=trips_done,
-                delay_seconds=90,
-            )
+        # An unrelated ETA cannot authorize the next trip without a combat report.
+        if inputs.get("needs_blockade") and advisor.get("port_occupied"):
+            return RunnerResult(success=True, reschedule_seconds=60,
+                                reschedule_inputs={**inputs, "_phase": "recall_fleet", "_missing_report": True})
+        return RunnerResult(success=False, data={"error": "missing_combat_report"})
 
-        self.log(jid, "info",
-                 f"[Raid] Concluído. {trips_done} viagem(ns). "
-                 f"{'Sem navios cheios para continuar.' if not ships_full else 'Limite de viagens atingido.'}")
+    def _next_target(self, jid, inputs):
+        if inputs.get("_missing_report"):
+            return RunnerResult(success=False, data={"error": "missing_combat_report"})
+        if not inputs.get("raid_queue"):
+            return RunnerResult(success=True)
+        if inputs.get("raid_paused"):
+            return RunnerResult(success=True, reschedule_seconds=120, reschedule_inputs={
+                **inputs, "_phase": "send", "raid_skip": True, "_blockade_origin": ""})
+        self.log(jid, "info", "[Raid] Alvo concluído. Revalidando a próxima cidade da fila.")
+        # The Hub owns the confirmed list. Never carry combat or shipment state into another city.
+        return RunnerResult(success=True, reschedule_seconds=30, reschedule_inputs={"_advance_raid": True})
 
-        # Se enviou blockade → chamar frota de volta
-        needs_blockade = bool(inputs.get("needs_blockade", False))
-        if needs_blockade and advisor.get("port_occupied"):
-            self.log(jid, "info", "[Raid] Porto ainda bloqueado → agendando recall da frota.")
-            return RunnerResult(
-                success=True,
-                reschedule_seconds=60,
-                reschedule_inputs={**inputs, "_phase": "recall_fleet"},
-            )
+    @staticmethod
+    def _loading(m):
+        text = str(m.get("mission_text") or "").casefold()
+        return any(word in text for word in ("carregar", "carregando", "carregamento", "loading"))
 
-        return RunnerResult(success=True)
+    def _return_step(self, jid, ga_id, inputs, advisor, *, first=False, client=None, aid=None, rules=None):
+        from .miracle_speed import POSEIDON, before_sea_raid
+        home = str(inputs.get("_loot_origin") or inputs.get("_source_city_id") or inputs.get("source_city_id"))
+        target = str(inputs["target_city_id"])
+        event = str(inputs.get("_return_event") or "")
+        now = int(time.time())
+        details = (advisor or {}).get("movement_details")
+        if (not isinstance(details, list) or any(not isinstance(m, dict) or "is_returning" not in m for m in details)
+                or not details and (advisor.get("ships_moving") or advisor.get("movements"))):
+            self.log(jid, "warn", "[Raid] Leitura incompleta. Aguardando confirmação do retorno.")
+            return RunnerResult(success=True, reschedule_seconds=300, reschedule_inputs=inputs)
+        try:
+            self.hub.update_military_movements(ga_id, {**advisor, "read_by": "advisor", "captured_at": now})
+        except Exception as exc:
+            self.log(jid, "warn", f"[Raid] Não foi possível atualizar Movimentos ({type(exc).__name__}).")
+        matches = []
+        for m in details:
+            if not m.get("is_returning") or not m.get("is_own") or m.get("mission") != "plunder":
+                continue
+            if event and str(m.get("event_id")) != event:
+                continue
+            ends = {str((m.get(k) or {}).get("cityId") or (m.get(k) or {}).get("id")) for k in ("origin", "target")}
+            if ends != {home, target}:
+                continue
+            matches.append(m)
+        if len(matches) > 1:
+            self.log(jid, "warn", "[Raid] Mais de um saque na mesma rota. Aguardando nova leitura.")
+            return RunnerResult(success=True, reschedule_seconds=300, reschedule_inputs=inputs)
+        if matches:
+            m = matches[0]
+            loading = self._loading(m)
+            eta = _parse_int(m.get("event_time"))
+            if advisor.get("time_now"):
+                eta -= _parse_int(advisor["time_now"]) - now
+            delay = max(60, eta - now + (30 if loading else RETURN_BUFFER_SECONDS))
+            checks = _parse_int(inputs.get("_loading_checks"))
+            if (loading and checks < 2 and eta > now + 15 and m.get("event_id")
+                    and POSEIDON in ((rules or {}).get("troop_miracles") or [])):
+                ready = []
+                self.log(jid, "info", "[Raid] Conferindo Poseidon durante o carregamento.")
+                before_sea_raid(self, client, self._get_snapshot(jid, ga_id), jid, aid, ga_id,
+                                on_regen=ready.append, return_eta=eta)
+                checks += 1
+                if ready and checks == 1 and ready[0] < eta - 15:
+                    delay = max(ready[0] - now, eta - now - RETURN_MIRACLE_LEAD)
+                else:
+                    checks = 2
+            stage = "Carregando o saque" if loading else "Navegando de volta"
+            self.log(jid, "info", f"[Raid] {stage}. Conferir movimentos em {delay}s.")
+            return RunnerResult(success=True, reschedule_seconds=delay, reschedule_inputs={
+                **inputs, "_return_event": str(m.get("event_id") or ""), "_loading": loading,
+                "_return_eta": eta, "_loading_checks": checks})
+        if first or _parse_int(inputs.get("_return_eta")) > now or (inputs.get("_loading") and event):
+            # The advisor can briefly omit an event while it changes from loading to sailing.
+            delay = max(90, _parse_int(inputs.get("_return_eta")) - now + 30)
+            return RunnerResult(success=True, reschedule_seconds=delay, reschedule_inputs={
+                **inputs, "_loading": False, "_return_event": "",
+                "_unconfirmed_until": max(now, _parse_int(inputs.get("_return_eta"))) +
+                                      _parse_int(inputs.get("_travel_seconds"))})
+        if _parse_int(inputs.get("_unconfirmed_until")) > now and not event:
+            # Losing a movement during a transition is not proof of arrival.
+            delay = min(300, int(inputs["_unconfirmed_until"]) - now + 30)
+            return RunnerResult(success=True, reschedule_seconds=delay, reschedule_inputs=inputs)
+        done = inputs["_trips_done"]
+        if inputs.get("_shipped_trip") != done and inputs.get("_last_loot"):
+            snap = self._get_snapshot(jid, ga_id)
+            if not snap.get("cities"):
+                return RunnerResult(success=True, reschedule_seconds=300, reschedule_inputs=inputs)
+            self._transship(jid, ga_id, snap, home, inputs)
+        clean = {**inputs, "_return_pending": False, "_shipped_trip": done,
+                 "_return_eta": 0, "_loading": False, "_return_event": "", "_unconfirmed_until": 0}
+        if inputs.get("_finish_target"):
+            if inputs.get("_recall_after"):
+                return RunnerResult(success=True, reschedule_seconds=60,
+                                    reschedule_inputs={**clean, "_phase": "recall_fleet"})
+            return self._next_target(jid, clean)
+        return RunnerResult(success=True, reschedule_seconds=60, reschedule_inputs={**clean, "_phase": "send"})
 
-    def _phase_wait_movements(self, jid: str, ga_id: str, aid: str, inputs: dict) -> RunnerResult:
+    def _phase_wait_movements(self, jid: str, ga_id: str, aid: str, inputs: dict, rules=None) -> RunnerResult:
+        if inputs.get("_return_pending") or (inputs.get("_last_loot") and
+                inputs.get("_shipped_trip") != inputs.get("_trips_done")):
+            try:
+                client = self._get_client(jid, ga_id, aid, inputs)
+                advisor = client.fetch_military_advisor(int(inputs.get("_loot_origin") or inputs.get("_source_city_id") or inputs["source_city_id"]))
+            except Exception as exc:
+                self.log(jid, "warn", f"[Raid] Sem confirmação do retorno ({type(exc).__name__}).")
+                return RunnerResult(success=True, reschedule_seconds=300, reschedule_inputs=inputs)
+            return self._return_step(jid, ga_id, {**inputs, "_return_pending": True}, advisor,
+                                     client=client, aid=aid, rules=rules)
+
         source_city_id = str(inputs.get("_movement_source_city_id") or inputs.get("_source_city_id") or inputs.get("source_city_id") or "").strip()
         target_city_id = str(inputs.get("_movement_target_city_id") or inputs.get("target_city_id") or "").strip()
         movements_resp = self.hub.get_military_movements(ga_id) or {}
@@ -1193,6 +1280,7 @@ class RaidCityRunner(BaseRunner):
         movements: dict,
         source_city_id: str,
         target_city_id: str,
+        sailing_estimate: int = 0,
     ) -> int:
         import time as _time
 
@@ -1212,7 +1300,7 @@ class RaidCityRunner(BaseRunner):
                 or "saque" in mission_text
                 or "pilhag" in mission_text
             )
-            if not is_plunder or not md.get("is_returning"):
+            if not is_plunder or not md.get("is_returning") or not md.get("is_own", True):
                 continue
 
             origin = md.get("origin") or {}
@@ -1232,6 +1320,8 @@ class RaidCityRunner(BaseRunner):
             if secs <= 0:
                 event_date = str(md.get("event_date") or "").strip()
                 secs = self._parse_eta_to_seconds(event_date) if event_date else 0
+            if self._loading(md):
+                secs += sailing_estimate
             if secs > 0 and (best == 0 or secs < best):
                 best = secs
         return best
@@ -1357,30 +1447,28 @@ class RaidCityRunner(BaseRunner):
 
     def _ship_share(self, jid: str, snap: dict, free: int, units: dict) -> int:
         """N-378: the merchant ships this raid may take. The character's ships are split between the raids it has
-        going (2 raids -> half each, 3 -> a third), with 10% kept for shipping the loot on unless a freighter can do
-        it; the other raids' parts still in port are left alone; the troops always get the ships that carry them."""
+        going. Keep the redistribution reserve even for small loads that cannot use freighters."""
         try:
             answer = self.hub.get_raid_share(jid) or {}
-        except Exception as exc:  # noqa: BLE001 - an older hub or a failed call: the raid goes as before
-            self.log(jid, "warn", f"[Raid] Divisão dos mercantes indisponível ({exc}); usando os livres.")
-            return free
+        except Exception as exc:
+            self.log(jid, "warn", f"[Raid] Divisão dos mercantes indisponível ({exc}); calculando reserva local.")
+            answer = {}
         raids = max(1, int(answer.get("raids") or 1))
         base = snap.get("base_snapshot") or {}
         total = int(answer.get("total") or base.get("max_transporters") or 0) or free
-        if "share" in answer:
-            share, reserve = int(answer.get("share") or 0) or total, int(answer.get("reserve") or 0)
-        else:
-            reserve = 0 if int(base.get("free_freighters") or 0) > 0 or total < 20 else math.ceil(total * REDISTRIBUTION_SHIPS_SHARE)
-            share = max(1, (total - reserve) // raids)
+        reserve = max(int(answer.get("reserve") or 0),
+                      math.ceil(total * REDISTRIBUTION_SHIPS_SHARE) if total >= 20 else 0)
+        share = min(int(answer.get("share") or total), max(1, (total - reserve) // raids))
         others = max(0, int(answer.get("held_by_others") or 0))
         try:
             from game_client.actions.barbarians import calculate_transporters
             troops = calculate_transporters(units) if units else 0
         except Exception:  # noqa: BLE001
             troops = 0
-        take = max(0, min(free - others, max(share, troops)))
-        if troops and take < troops:
-            take = min(free, troops)      # the troops cannot go without their ships
+        take = max(0, min(free - others - reserve, max(share, troops)))
+        if take < troops:
+            self.log(jid, "info", f"[Raid] Aguardando {troops} mercantes para tropas sem usar a reserva.")
+            return 0
         if take < free:
             parts = [f"{raids} roubo(s) ativos: parte de {share} de {total}"]
             if reserve:
@@ -1490,7 +1578,7 @@ class RaidCityRunner(BaseRunner):
             for k, v in res.items():
                 sent[k] = sent.get(k, 0) + v
         if sent:
-            how = "cargueiro" if free_freighters else (f"até {reserve} mercantes" if reserve else "mercantes livres")
+            how = f"reserva de {reserve} mercantes, cargueiros para rotas a partir de {TRANSSHIP_FREIGHTER_MIN:,}"
             self.log(jid, "info", f"[Raid] Baldeação do saque: {sum(sent.values()):,} para {len(biggest)} cidade(s) ({how}).")
         return sent
 

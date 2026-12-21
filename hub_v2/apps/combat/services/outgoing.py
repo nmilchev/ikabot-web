@@ -57,7 +57,8 @@ def outgoing(organization=None) -> dict:
             label, tone = "indo", "live"
             eta = inputs.get("_poseidon_eta") or (when.timestamp() - BATTLE_BUFFER if when else None)
         elif phase in ("wait_movements",):
-            label, tone, eta = "voltando com saque", "win", when.timestamp() if when else None
+            label = "carregando o saque" if inputs.get("_loading") else "voltando com saque"
+            tone, eta = "win", inputs.get("_return_eta") or (when.timestamp() if when else None)
         elif phase in ("wait_blockade",):
             label, tone, eta = "bloqueando o porto", "live", when.timestamp() if when else None
         elif phase == "recall_fleet":

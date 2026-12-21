@@ -5,11 +5,29 @@
   <input type="hidden" name="back" value="{{ back }}">
   <header><i class="bi bi-gem"></i><b>Revisar {{ rows|length }} saque{{ rows|length|pluralize }}</b><button type="button" data-dismiss aria-label="Fechar"><i class="bi bi-x-lg"></i></button></header>
   <article>
+    {% if multiple %}
+    <div class="rr-mode">
+      <label for="rr-order"><i class="bi bi-signpost-split"></i> Ordem dos saques</label>
+      <select id="rr-order" name="raid_mode" class="filter-select">
+        <option value="parallel" {% if not sequential %}selected{% endif %}>Em paralelo</option>
+        <option value="queue" {% if sequential %}selected{% endif %}>Em fila por personagem</option>
+      </select>
+      <small>{% if sequential %}Cada personagem segue a ordem abaixo. A próxima cidade aguarda o fim das viagens e o retorno do saque anterior.{% else %}Os alvos dividem os mercantes disponíveis. Escolha a fila para concentrar os barcos em uma cidade por vez.{% endif %}</small>
+    </div>
+    {% endif %}
     {% for error in failed %}<p class="issue">{{ error }}</p>{% endfor %}
-    {% for row in rows %}
+    {% regroup rows by target.city_id as groups %}
+    {% for group in groups %}
+    <div data-raid-group>
+      <input type="hidden" name="target" value="{{ group.grouper }}:{{ group.list.0.target.island_id }}:{{ group.list.0.target.owner_id|default:'' }}">
+      {% if sequential %}<div class="rr-line rr-tools">
+        <b>{{ group.list.0.target.name }}</b>
+        <button type="button" data-move="up" aria-label="Subir {{ group.list.0.target.name }}" {% if forloop.first %}disabled{% endif %}><i class="bi bi-arrow-up"></i></button>
+        <button type="button" data-move="down" aria-label="Descer {{ group.list.0.target.name }}" {% if forloop.last %}disabled{% endif %}><i class="bi bi-arrow-down"></i></button>
+      </div>{% endif %}
+    {% for row in group.list %}
     <section>
-      {% ifchanged row.target.city_id %}<input type="hidden" name="target" value="{{ row.target.city_id }}:{{ row.target.island_id }}:{{ row.target.owner_id|default:'' }}">{% endifchanged %}
-      <div class="rr-line"><b>{{ row.target.name }} · {{ row.account.account }}</b>
+      <div class="rr-line"><b>{% if sequential %}{{ row.position }}º · {% else %}{{ row.target.name }} · {% endif %}{{ row.account.account }}</b>
         {% if row.missing %}<span class="tg-chip bad">Bloqueado</span>{% else %}<span class="tg-chip good">Pronto</span>{% endif %}
       </div>
       {% if row.units %}
@@ -25,6 +43,8 @@
       {% if row.missing %}<p class="issue">Pendência na origem · {{ row.missing|join:", " }}</p>{% endif %}
       <a class="link-sea text-sm" href="{% url 'combat:raid-settings' %}?ga={{ row.account.ga_id }}" target="_blank" rel="noopener">Ajustar tropas e regras <i class="bi bi-box-arrow-up-right"></i></a>
     </section>
+    {% endfor %}
+    </div>
     {% endfor %}
     <small>Estimativa pelo último status. O agente confere as tropas antes de cada envio.</small>
   </article>

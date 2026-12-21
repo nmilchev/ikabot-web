@@ -124,7 +124,7 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
     from apps.jobs.models import JobLog
 
     jobs = Job.objects.filter(action_code=RAID, game_account__server_id=server_id, account__organization=organization)
-    raiding, raided = set(), {}
+    raiding, raided, waiting, queues = set(), {}, {}, {}
 
     def target_of(raw):
         try:
@@ -135,7 +135,18 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
 
     if ids:
         active = jobs.filter(status__in=("queued", "scheduled", "running"))
-        raiding.update(target_of(raw) for raw in active.values_list("inputs_json", flat=True))
+        from apps.jobs.services.raid_ships import _inputs
+        for job_id, raw, status in active.values_list("pk", "inputs_json", "status"):
+            raiding.add(target_of(raw))
+            data = _inputs(raw)
+            control = {"id": str(job_id), "busy": status == "running",
+                       "paused": data.get("raid_paused"), "skip": data.get("raid_skip")}
+            if data.get("raid_position"):
+                queues[target_of(raw)] = control
+            for position, item in enumerate(data.get("raid_queue") or [], int(data.get("raid_position") or 1) + 1):
+                raiding.add(str(item["city"]))
+                waiting[str(item["city"])] = position
+                queues[str(item["city"])] = control
         since = min(latest[cid].created_at for cid in ids)
         sent_logs = JobLog.objects.filter(job__in=jobs, created_at__gte=since,
                                           message__startswith="[Raid] Exército enviado.").order_by("created_at")
@@ -197,6 +208,8 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
             "wall": _guess_wall_level_from_city_level(level) if level else None,
             "trip": trip, "trip_human": travel.human(trip) if trip else "", "origin": origin, "accounts": accounts,
             "report_pk": str(report.pk), "scout": report.game_account.name,
+            "queue_position": waiting.get(city_id),
+            "queue": queues.get(city_id),
             "ignored": ignored, "ignore_reasons": reasons, "state": state, "multi": is_marked(report.target_owner_id, report.target_owner, multi),
             "raided_at": last_raid[0] if raided_after else None, "raided_by": last_raid[1] if raided_after else "",
         })

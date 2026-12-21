@@ -1,7 +1,7 @@
 """N-378: the merchant ships of a character split between the raids it has going.
 
 Each raid (one per target, as a raid lives on as a chain of rescheduled jobs) gets an equal part of the fleet; 10% stay
-out of the raids for shipping the loot on to the other cities, unless a freighter can do that. The agent asks this for
+out of the raids even with freighters, as small routes require merchants. The agent asks this for
 each trip and the Movimentos tab shows it, so both read the same numbers.
 """
 from __future__ import annotations
@@ -36,6 +36,8 @@ def active_raids(game_account_ids) -> dict[str, list[dict]]:
         inputs = _inputs(raw)
         target = str(inputs.get("target_city_id") or pk)
         phase = str(inputs.get("_phase") or "send")
+        if phase == "send" and (inputs.get("raid_paused") or inputs.get("raid_skip")):
+            continue
         out.setdefault(str(ga_id), {})[target] = {
             "target": target, "job_id": str(pk), "phase": phase,
             # the ships of a trip are away from the send until the loot is home
@@ -52,7 +54,7 @@ def ship_plan(base: dict, raids: list[dict], extra_target: str = "") -> dict:
         raids.append({"target": extra_target, "job_id": "", "phase": "send", "ships_out": 0})
     total = int(base.get("max_transporters") or 0)
     has_freighter = int(base.get("free_freighters") or 0) > 0
-    reserve = 0 if has_freighter or total < 20 or not raids else math.ceil(total * REDISTRIBUTION_SHARE)
+    reserve = 0 if total < 20 or not raids else math.ceil(total * REDISTRIBUTION_SHARE)
     share = max(1, (total - reserve) // len(raids)) if raids and total else 0
     return {"total": total, "reserve": reserve, "share": share, "raids": raids, "freighter": has_freighter,
             "free": int(base.get("free_transporters") or 0)}

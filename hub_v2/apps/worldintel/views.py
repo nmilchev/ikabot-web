@@ -648,6 +648,49 @@ class PlayerMarkToggleView(WorldIntelBaseView):
         return WorldDump.objects.select_related("game_account").filter(pk=dump_id).first() if dump_id else None
 
 
+class RaidQueueView(WorldIntelBaseView):
+    def post(self, request, pk):
+        import json
+        from time import time_ns
+        from django.contrib import messages
+        from django.core.cache import cache
+        from django.db import transaction
+        from django.http import QueryDict
+        from apps.jobs.models import Job
+        org = getattr(request, "organization", None)
+        if not org:
+            raise Http404
+        server = request.POST.get("server_id", "")
+        city = request.POST.get("city_id", "")
+        action = request.POST.get("action")
+        allowed = self._game_accounts().filter(account__organization=org, server_id=server)
+        with transaction.atomic():
+            job = get_object_or_404(Job.objects.select_for_update(), pk=pk, action_code=1008,
+                                    account__organization=org, game_account__in=allowed)
+            data = json.loads(job.inputs_json)
+            if not data.get("raid_position"):
+                raise Http404
+            if job.status not in ("scheduled", "queued"):
+                messages.warning(request, "A fila mudou ou está executando. Confira a etapa atual e tente novamente.")
+            else:
+                if action == "remove":
+                    data["raid_queue"] = [t for t in data["raid_queue"] if t["city"] != city]
+                elif city == str(data["target_city_id"]) and action in ("pause", "resume", "skip"):
+                    if action == "skip":
+                        data["raid_skip"] = True
+                    else:
+                        data["raid_paused"] = action == "pause"
+                else:
+                    raise Http404
+                job.inputs_json = json.dumps(data)
+                job.save(update_fields=["inputs_json"])
+        cache.set(_targets_version_key(org), time_ns(), 24 * 3600)
+        query = QueryDict(request.POST.get("back", ""), mutable=True)
+        query["view"] = "raid"
+        query["server_id"] = server
+        return HttpResponseRedirect(reverse("worldintel:targets") + "?" + query.urlencode())
+
+
 class TargetIgnoreView(WorldIntelBaseView):
     """Only accept a current stock report or an existing rule in this world."""
     def post(self, request):
@@ -852,7 +895,8 @@ class WorldTargetRaidView(WorldIntelBaseView):
         current = raid_targets(organization, server_id, min_total=0, city_ids=list(requested))
         targets = {t["city_id"]: t for t in current["targets"]}
         from .services.raid_review import RaidReview
-        plan = RaidReview({a["ga_id"] for t in targets.values() for a in t["accounts"]})
+        sequential = request.POST.get("raid_mode") == "queue"
+        plan = RaidReview({a["ga_id"] for t in targets.values() for a in t["accounts"]}, sequential=sequential)
         created, failed = [], []
         for city, (island, owner_id) in requested.items():
             target = targets.get(city)
@@ -874,7 +918,7 @@ class WorldTargetRaidView(WorldIntelBaseView):
                         failed.append(f"{target['name']} — conta ou cidade de origem indisponível.")
                         continue
                     valid = plan.add(target, account, src or account["city_id"])
-                    if self.preview:
+                    if self.preview or sequential:
                         continue
                     if not valid:
                         failed.append(f"{target['name']} — " + ", ".join(plan.rows[-1]["missing"]))
@@ -894,23 +938,31 @@ class WorldTargetRaidView(WorldIntelBaseView):
                 failed.append(f"{target['name']} — origem indisponível.")
                 continue
             valid = plan.add(target, account, str(top["source_city_id"]))
-            if self.preview:
+            if self.preview or sequential:
                 continue
             if not valid:
                 failed.append(f"{target['name']} — " + ", ".join(plan.rows[-1]["missing"]))
                 continue
             ok, msg = _create_raid_job(city, island, str(top["ga_id"]), source_city_id=str(top["source_city_id"]))
             (created if ok else failed).append(f"{top['source_city_name']} ({top['ga_name']})" if ok else msg)
+        if sequential:
+            from .services.raid_queue import queue_errors, start_queues
+            failed.extend(queue_errors(plan.rows, organization))
+            if not self.preview and not failed and plan.rows:
+                created, failed = start_queues(plan.rows, organization)
         if self.preview:
             from django.shortcuts import render
             return render(request, "worldintel/partials/raid_review.html", {
-                "rows": plan.rows, "failed": failed, "blocked": plan.blocked or not plan.rows,
+                "rows": plan.rows, "failed": failed, "blocked": plan.blocked or not plan.rows or (sequential and failed),
+                "sequential": sequential, "multiple": len(requested) > 1,
                 "server": server_id, "back": back.urlencode(),
             })
         if created or failed:
             cache.set(_targets_version_key(organization), time_ns(), 24 * 3600)
         if created:
-            if len(created) == 1 and len(requested) == 1 and not picks:
+            if sequential:
+                messages.success(request, f"Fila confirmada para {len(created)} personagem(ns). {len(plan.rows)} saques.")
+            elif len(created) == 1 and len(requested) == 1 and not picks:
                 messages.success(request, f"Saque criado em {created[0]}.")
             else:
                 messages.success(request, "1 saque criado." if len(created) == 1 else f"{len(created)} saques criados.")
