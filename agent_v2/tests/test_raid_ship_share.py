@@ -88,7 +88,8 @@ class ShipShareTests(unittest.TestCase):
         r._get_client = Mock(return_value=client)
         inputs = dict(target_city_id="23966", source_city_id="98022", island_id="2435",
                       units={"308":40, "305":24}, _trips_done=2, raid_position=1)
-        with patch("runners.miracle_speed.before_attack", return_value=after_temple is not None) as miracle:
+        with patch("services.resource_transport.change_current_city"), patch(
+                "runners.miracle_speed.before_attack", return_value=after_temple is not None) as miracle:
             result = r._phase_send("job", "ga", "a", inputs, miracles={"troop_miracles":["Templo de Poseidon"]})
         if not r.interaction_sent.called:
             hub.patch_snapshot_ships.assert_not_called()
