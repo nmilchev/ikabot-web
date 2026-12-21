@@ -760,7 +760,7 @@ class RaidShareView(APIView):
         if job is None:
             return Response({"error": "not_found"}, status=status.HTTP_404_NOT_FOUND)
         ga_id = str(job.game_account_id or "")
-        snap = AccountSnapshot._base_manager.filter(game_account_id=ga_id).only("base_snapshot", "movements").first() if ga_id else None
+        snap = AccountSnapshot.objects.filter(game_account_id=ga_id).only("base_snapshot", "movements").first() if ga_id else None
         raids = active_raids([ga_id]).get(ga_id, []) if ga_id else []
         target = str(_inputs(job.inputs_json).get("target_city_id") or job.pk)
         plan = ship_plan((snap.base_snapshot if snap else {}) or {}, raids, extra_target=target,

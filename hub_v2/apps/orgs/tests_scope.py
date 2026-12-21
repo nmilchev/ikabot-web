@@ -40,6 +40,8 @@ class OrganizationScopeTests(TestCase):
             world = GameAccount.objects.create(account=account, lobby_account_id=1, server_id="s78-br", server_language="br",
                                                server_number=78, name=f"Jogador {tag}")
             job = Job.objects.create(account=account, game_account=world, node=node, action_code=100)
+            from apps.combat.models import RaidFleetPolicy
+            RaidFleetPolicy.objects.create(game_account=world, distribution_percent=10 if tag == "A" else 20)
             preset = Preset.objects.create(name="Rotina")
             proxy = ProxyProfile.objects.create(address=f"10.0.0.{ord(tag)}", port=80)
         finally:

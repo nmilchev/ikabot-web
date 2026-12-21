@@ -29,7 +29,7 @@ def active_raids(game_account_ids) -> dict[str, list[dict]]:
     from apps.jobs.models import Job
 
     out: dict[str, dict[str, dict]] = {}
-    rows = (Job._base_manager.filter(game_account_id__in=list(game_account_ids), action_code=RAID_ACTION_CODE,
+    rows = (Job.objects.filter(game_account_id__in=list(game_account_ids), action_code=RAID_ACTION_CODE,
                                      status__in=ACTIVE)
             .order_by("created_at").values_list("pk", "game_account_id", "inputs_json",
                                                 "game_account__raidfleetpolicy__distribution_percent",
@@ -124,11 +124,11 @@ def held_ships(game_account_id: str, exclude_job_id: str = "") -> dict:
     raids = active_raids([ga_id]).get(ga_id, []) if ga_id else []
     if not raids:
         return {"held": 0, "share": 0, "reserve": 0, "raids": 0}
-    snap = AccountSnapshot._base_manager.filter(game_account_id=ga_id).only("base_snapshot", "movements").first()
+    snap = AccountSnapshot.objects.filter(game_account_id=ga_id).only("base_snapshot", "movements").first()
     plan = ship_plan((snap.base_snapshot if snap else {}) or {}, raids, movements=snap.movements if snap else None)
     own_target = ""
     if exclude_job_id:
-        job = Job._base_manager.filter(pk=exclude_job_id).only("inputs_json").first()
+        job = Job.objects.filter(pk=exclude_job_id, game_account_id=ga_id).only("inputs_json").first()
         own_target = str(_inputs(job.inputs_json).get("target_city_id") or "") if job else ""
     held = sum(max(0, plan["share"] - r["ships_out"]) for r in plan["raids"] if r["target"] != own_target)
     return {"held": held, "share": plan["share"], "reserve": plan["reserve"], "raids": len(plan["raids"]),
