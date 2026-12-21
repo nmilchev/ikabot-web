@@ -122,7 +122,7 @@ def _troops_dict_to_ids(troops: dict) -> dict[int, int]:
     return out
 
 
-def _parse_enemy_intel(target_city_id: str, target_owner_id: str, server_id: str, target_owner: str = "") -> dict:
+def _parse_enemy_intel(target_city_id: str, target_owner_id: str, server_id: str, target_owner: str = "", *, organization=None) -> dict:
     """Lê reports mission 6 + 26 + 5 → enemy_units + upgrades per-unit + city_level."""
     enemy_units: dict[int, int] = {}
     enemy_fleet: dict[int, int] = {}
@@ -131,20 +131,21 @@ def _parse_enemy_intel(target_city_id: str, target_owner_id: str, server_id: str
     city_level = 1
 
     # Mission 6 (Guarnição militar)
-    r6 = SpyReport.objects.filter(
-        target_city_id=target_city_id, mission_id=6,
-        game_account__server_id=server_id,
-    ).order_by("-created_at").first()
-    if r6 and r6.data_json:
-        for cat in (r6.data_json.get("troops_data") or []):
+    from apps.espionage.services.garrison import latest_garrisons, adjusted_garrisons
+    city = str(target_city_id)
+    reports = latest_garrisons(organization, server_id, [city]) if organization else {}
+    r6 = reports.get(city)
+    defense, changes = adjusted_garrisons(organization, server_id, reports).get(city, ({}, ""))
+    if r6:
+        for cat in (defense.get("troops_data") or []):
             if not isinstance(cat, dict): continue
             cat_type = (cat.get("category_type") or "").lower()
-            is_naval = "naval" in cat_type or "naval" in (cat.get("category","") or "").lower()
+            is_naval = "nava" in cat_type or "nava" in (cat.get("category","") or "").lower()
             for u in (cat.get("units") or []):
                 name = str(u.get("name") or "").strip()
                 cnt = int(u.get("count") or 0)
                 if cnt <= 0: continue
-                if is_naval:
+                if is_naval or 200 <= _NAME_TO_ID.get(name, 0) < 300:
                     needs_blockade = True
                     uid = _NAME_TO_ID.get(name)
                     if uid:
@@ -203,6 +204,8 @@ def _parse_enemy_intel(target_city_id: str, target_owner_id: str, server_id: str
 
     return {
         "enemy_units": enemy_units,
+        "garrison_date": timezone.localtime(r6.created_at).strftime("%d/%m/%Y") if r6 else "",
+        "defense_changes": changes,
         "enemy_fleet": enemy_fleet,
         "enemy_upgrades": enemy_upgrades,
         "needs_blockade": needs_blockade,
@@ -730,6 +733,7 @@ class ScanRaidAlertsView(APIView):
                 mission_id__in=[5, 6, 26],
                 created_at__gte=cutoff,
                 game_account__server_id=ga.server_id,
+                game_account__account__organization=ga.account.organization,
             )
             .order_by("target_city_id", "mission_id", "-created_at")
         )
@@ -763,6 +767,9 @@ class ScanRaidAlertsView(APIView):
 
         # Exige TODAS: mission 5 (recursos) + 6 (guarnição) + 26 (invenções)
         complete_cities = {cid: m for cid, m in latest_by_city.items() if 5 in m and 6 in m and 26 in m}
+        from apps.espionage.services.garrison import adjusted_garrisons
+        defenses = adjusted_garrisons(ga.account.organization, ga.server_id,
+                                      {cid: m[6] for cid, m in complete_cities.items()})
 
         checked = 0
         alerted = 0
@@ -782,9 +789,11 @@ class ScanRaidAlertsView(APIView):
             report_grn = missions[6]   # mission 6 — guarnição militar
             report_upg = missions[26]  # mission 26 — invenções/upgrades (player-scope)
             data_res = report_res.data_json or {}
-            data_grn = report_grn.data_json or {}
+            data_grn, changes = defenses[cid]
             resources = _parse_resources_from_data(data_res)
-            troops = _parse_troops_from_data(data_grn) or _parse_troops_from_data(data_res)
+            troops = _parse_troops_from_data(data_grn or {})
+            if not troops and not changes:
+                troops = _parse_troops_from_data(data_res)
             total_res = sum(resources.values())
             if total_res < threshold:
                 skipped += 1
@@ -837,7 +846,7 @@ class ScanRaidAlertsView(APIView):
 
             # Todos snapshots frescos — escolher conta com base na simulação
             target_owner_id = report.target_owner_id or ""
-            enemy_intel = _parse_enemy_intel(cid, target_owner_id, ga.server_id, report.target_owner or "")
+            enemy_intel = _parse_enemy_intel(cid, target_owner_id, ga.server_id, report.target_owner or "", organization=ga.account.organization)
             choices = _choose_raid_account(cid, target_owner_id, ga.server_id, top_n=5, enemy_intel=enemy_intel)
             top = choices[0] if choices else None
 
@@ -1120,6 +1129,7 @@ class SpyIntelView(APIView):
         # the same game_account — spy reports can come from any safehouse in the
         # multi-account config and consolidated intel is shared across them.
         server_id = ""
+        ga = None
         if ga_id:
             try:
                 from apps.accounts.models import GameAccount
@@ -1133,13 +1143,13 @@ class SpyIntelView(APIView):
             result_status__icontains="sucess",  # only successful reports
         ).order_by("-created_at")
         if server_id:
-            qs = qs.filter(game_account__server_id=server_id)
+            qs = qs.filter(game_account__server_id=server_id, game_account__account__organization=ga.account.organization)
 
         # Also include reports without explicit result_status filter as fallback
         if not qs.exists():
             qs = SpyReport.objects.filter(target_city_id=target_city_id).order_by("-created_at")
             if server_id:
-                qs = qs.filter(game_account__server_id=server_id)
+                qs = qs.filter(game_account__server_id=server_id, game_account__account__organization=ga.account.organization)
 
         if not qs.exists():
             return Response({})
@@ -1177,6 +1187,10 @@ class SpyIntelView(APIView):
             seen_missions.add(mid)
 
             data = report.data_json or {}
+            if mid == 6 and ga:
+                from apps.espionage.services.garrison import adjusted_garrisons
+                data, _ = adjusted_garrisons(ga.account.organization, server_id, {target_city_id: report})[target_city_id]
+                data = data or {}
             if not last_updated or report.created_at > last_updated:
                 last_updated = report.created_at
 

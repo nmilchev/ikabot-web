@@ -95,17 +95,23 @@ class AgentDeploySettingsForm(forms.Form):
 
 
 class SpyIntelSettingsForm(forms.Form):
-    spy_report_expiry_hours = forms.IntegerField(
-        label="Validade do relatório de espionagem (horas)",
-        min_value=1,
-        max_value=8760,
-        required=True,
-        widget=forms.NumberInput(attrs={
-            "class": "form-input",
-            "placeholder": "48",
-        }),
-        help_text="Após este período, relatórios são marcados como expirados e deixam de ser considerados para inteligência ativa. Padrão: 48h.",
-    )
+    labels = {
+        "spy_ttl_stock_rich_hours": "Armazém · a partir do limite (horas)",
+        "spy_ttl_stock_poor_hours": "Armazém · abaixo do limite (horas)",
+        "spy_rich_threshold": "Limite de recursos para cidade rica",
+        "spy_ttl_garrison_hours": "Guarnição e frota (horas)",
+        "spy_ttl_inventions_hours": "Invenções (horas)",
+        "spy_report_expiry_hours": "Outras missões e falhas (horas)",
+    }
+
+    def __init__(self, *args, **kwargs):
+        from apps.espionage.services.validity import DEFAULTS
+        super().__init__(*args, **kwargs)
+        for key, label in self.labels.items():
+            self.fields[key] = forms.IntegerField(
+                label=label, min_value=1, max_value=2147483647 if key == "spy_rich_threshold" else 8760,
+                initial=DEFAULTS[key], widget=forms.NumberInput(attrs={"class": "form-input"}),
+            )
 
 
 class SnapshotPolicyForm(forms.Form):

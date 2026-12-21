@@ -367,9 +367,12 @@ class WorldCityDetailView(WorldIntelBaseView):
         city_id = str(self.request.GET.get("city_id") or "").strip()
         if not city_id:
             raise Http404("city_id não informado.")
+        if not current_dump or not current_dump.game_account_id:
+            raise Http404("Mundo não encontrado.")
 
         city = WorldDumpCity.objects.select_related("island", "dump").filter(
-            game_city_id=city_id
+            game_city_id=city_id, dump__account__organization=self.request.organization,
+            dump__game_account__server_id=current_dump.game_account.server_id
         ).order_by("-dump__captured_at").first()
 
         if not city:
@@ -377,7 +380,8 @@ class WorldCityDetailView(WorldIntelBaseView):
 
         # Relatórios de espionagem para esta cidade (todos, ordenados por mais recente)
         spy_reports = SpyReport.objects.filter(
-            target_city_id=city_id
+            target_city_id=city_id, game_account__account__organization=self.request.organization,
+            game_account__server_id=current_dump.game_account.server_id
         ).select_related("game_account", "game_account__account").order_by("-created_at")[:50]
 
         # Último relatório válido por missão
@@ -428,8 +432,13 @@ class WorldCityDetailView(WorldIntelBaseView):
         for mid in (6, 7):
             mx = latest_by_mission.get(mid)
             if mx and mx.data_json and mx.data_json.get("troops_data"):
+                from apps.espionage.services.garrison import adjusted_garrisons
+                data, changes = mx.data_json, ""
+                if mid == 6:
+                    data, changes = adjusted_garrisons(self.request.organization, mx.game_account.server_id,
+                                                        {city_id: mx})[city_id]
                 sections = []
-                for section in mx.data_json["troops_data"]:
+                for section in data["troops_data"]:
                     units = []
                     for unit in section["units"]:
                         u = dict(unit)
@@ -443,7 +452,7 @@ class WorldCityDetailView(WorldIntelBaseView):
                         "category_type": section.get("category_type", ""),
                         "units":         units,
                     })
-                intel_display[mid] = {"type": "troops", "sections": sections}
+                intel_display[mid] = {"type": "troops", "sections": sections, "changes": changes}
 
         # M3 — pesquisa
         m3 = latest_by_mission.get(3)
@@ -936,7 +945,7 @@ class WorldTargetRaidView(WorldIntelBaseView):
                     (created if ok else failed).append(msg if ok else f"{target['name']} — {msg}")
                 continue
             owner = target["owner"]
-            intel = _parse_enemy_intel(city, owner_id, server_id, owner)
+            intel = _parse_enemy_intel(city, owner_id, server_id, owner, organization=organization)
             choices = _choose_raid_account(city, owner_id, server_id, top_n=1, enemy_intel=intel)
             if not choices:
                 failed.append(f"Nenhuma conta vence {owner or 'o alvo'} [{city}] agora (ou todas sem mercantes).")

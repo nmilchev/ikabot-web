@@ -42,6 +42,8 @@ class RaidReview:
             row["position"] = self.positions[ga]
         self.rows.append(row)
         if p is None:
+            if target.get("defense_changes"):
+                row["garrison"] = {"defense_changes": target["defense_changes"]}
             return True
         row.update(replenish=REPLENISH[p.replenish][0], shortage=SHORTAGE[p.shortage][0])
         if (parse_version(p.game_account.account.node.agent_version) or ()) < (0, 7, 0):

@@ -129,6 +129,13 @@ class CombatReportSaveView(APIView):
 
         finished = data.get("finished")
         announced = take_in(obj, silent=_flag(data.get("silent")), finished=None if finished is None else _flag(finished))
+        if obj.finished and obj.game_account_id and obj.target_city_id:
+            from time import time_ns
+            from django.core.cache import cache
+            from django.db import transaction
+            from apps.worldintel.views import _targets_version_key
+            key = _targets_version_key(obj.game_account.account.organization)
+            transaction.on_commit(lambda: cache.set(key, time_ns(), 86400))
 
         return Response(
             {"ok": True, "combat_report_id": str(obj.pk), "created": created, "finished": obj.finished,

@@ -173,6 +173,7 @@
             {# ─ TROPAS / FROTAS (M6, M7) ─ #}
             {% elif display.type == "troops" %}
             <div class="space-y-3">
+              {% if display.changes %}<p class="text-sm text-muted">Estimativa após combate · {{ display.changes }}. Pode haver reposição.</p>{% endif %}
               {% for section in display.sections %}
               <div>
                 <div class="flex items-center gap-1 mb-2">

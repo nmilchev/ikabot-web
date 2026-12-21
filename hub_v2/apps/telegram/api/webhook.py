@@ -122,7 +122,6 @@ def _prepare_raid(
     Returns (success, message).
     """
     from apps.accounts.models import GameAccount
-    from apps.espionage.models import SpyReport
     from apps.jobs.services.eligibility import enabled_game_accounts
 
     try:
@@ -136,70 +135,24 @@ def _prepare_raid(
     if not node:
         return False, "Nenhum nó disponível para esta conta."
 
-    # PT-BR → unit_id (terrestres) mapping
-    _NAME_TO_ID = {
-        "Fundeiro": 301, "Espadachim": 302, "Hoplita": 303, "Carabineiro": 304,
-        "Morteiro": 305, "Catapulta": 306, "Aríete": 307, "Ariete": 307,
-        "Gigante a Vapor": 308, "Balão-Bombardeiro": 309, "Balao-Bombardeiro": 309,
-        "Cozinheiro": 310, "Médico": 311, "Medico": 311, "Girocóptero": 312,
-        "Girocoptero": 312, "Arqueiro": 313, "Lanceiro": 315,
-    }
-
-    # Detectar warships na defesa via mission 7 + mapear tropas terrestres pra IDs
-    needs_blockade = False
-    enemy_units: dict[int, int] = {}  # {unit_id: qty} — só terrestres
-    enemy_fleet: dict[int, int] = {}
-    enemy_wall_level = 15
-    try:
-        r7 = SpyReport.objects.filter(
-            target_city_id=target_city_id, mission_id=6,
-            game_account__server_id=ga.server_id,
-        ).order_by("-created_at").first()
-        if r7 and r7.data_json:
-            for cat in (r7.data_json.get("troops_data") or []):
-                if not isinstance(cat, dict):
-                    continue
-                cat_type = (cat.get("category_type") or "").lower()
-                cat_label = (cat.get("category") or "").lower()
-                is_naval = "naval" in cat_type or "naval" in cat_label
-                for u in (cat.get("units") or []):
-                    name = str(u.get("name") or "").strip()
-                    cnt = int(u.get("count") or 0)
-                    if cnt <= 0:
-                        continue
-                    if is_naval:
-                        needs_blockade = True
-                        uid = _NAME_TO_ID.get(name)
-                        if uid:
-                            enemy_fleet[uid] = enemy_fleet.get(uid, 0) + cnt
-                    else:
-                        uid = _NAME_TO_ID.get(name)
-                        if uid:
-                            enemy_units[uid] = enemy_units.get(uid, 0) + cnt
-    except Exception as exc:
-        logger.warning("Failed to read defender intel for %s: %s", target_city_id, exc)
-        r7 = None
-
-    # N-343: the wall of the last combat there, else the estimate by the city's level (never a fixed 15), and where
-    # it came from; the garrison report used (date and link), so the raid's log says "vazia, espionada em DD/MM"
-    wall_source = "padrão"
-    try:
-        from apps.espionage.api.views import _parse_enemy_intel
-        wall_intel = _parse_enemy_intel(target_city_id, "", ga.server_id)
-        if wall_intel.get("wall_known"):
-            enemy_wall_level, wall_source = int(wall_intel["wall_level"]), "último combate na cidade"
-        elif int(wall_intel.get("city_level") or 0) > 1:
-            enemy_wall_level = int(wall_intel["wall_level"])
-            wall_source = f"estimada pela cidade nível {int(wall_intel['city_level'])}"
-    except Exception as exc:
-        logger.warning("Failed to read the wall of %s: %s", target_city_id, exc)
+    from apps.espionage.api.views import _parse_enemy_intel
+    enemy_intel = _parse_enemy_intel(target_city_id, "", ga.server_id, organization=ga.account.organization)
+    needs_blockade = enemy_intel["needs_blockade"]
+    enemy_units = enemy_intel["enemy_units"]
+    enemy_fleet = enemy_intel["enemy_fleet"]
+    enemy_wall_level, wall_source = 15, "padrão"
+    if enemy_intel.get("wall_known"):
+        enemy_wall_level, wall_source = int(enemy_intel["wall_level"]), "último combate na cidade"
+    elif int(enemy_intel.get("city_level") or 0) > 1:
+        enemy_wall_level = int(enemy_intel["wall_level"])
+        wall_source = f"estimada pela cidade nível {int(enemy_intel['city_level'])}"
     garrison_report = None
-    if r7 is not None:
+    if enemy_intel.get("garrison_date"):
         from django.urls import reverse
-        from django.utils import timezone as dj_tz
         from urllib.parse import urlencode
         garrison_report = {
-            "date": dj_tz.localtime(r7.created_at).strftime("%d/%m/%Y"),
+            "date": enemy_intel["garrison_date"],
+            "defense_changes": enemy_intel["defense_changes"],
             "url": reverse("espionage:list") + "?" + urlencode({"target_city": target_city_id, "mission_id": 6}),
             "empty": not enemy_units and not enemy_fleet,
         }
@@ -226,8 +179,6 @@ def _prepare_raid(
     # Evita que o runner recalcule com fórmula diferente e mande tropas erradas.
     if enemy_units and source_city_id:
         try:
-            from apps.espionage.api.views import _parse_enemy_intel, _choose_raid_account
-            enemy_intel = _parse_enemy_intel(target_city_id, "", ga.server_id)
             enemy_wall_level = int(enemy_intel.get("wall_level") or enemy_wall_level)
             # Reusa _choose_raid_account com filtro = só GA escolhida → traz recommended
             # Simples: chama o recommend direto.
@@ -279,7 +230,7 @@ def _prepare_raid(
     if needs_blockade and source_city_id:
         try:
             from apps.game.models import AccountSnapshot
-            from apps.espionage.api.views import _recommend_fleet_for_blockade, _parse_enemy_intel
+            from apps.espionage.api.views import _recommend_fleet_for_blockade
             snap = AccountSnapshot.objects.filter(game_account=ga).first()
             if snap:
                 military = snap.military or {}
@@ -292,10 +243,9 @@ def _prepare_raid(
                             break
                 elif isinstance(bc, dict):
                     fleet = (bc.get(str(source_city_id)) or {}).get("fleet") or {}
-                enemy_intel = _parse_enemy_intel(target_city_id, "", ga.server_id)
                 rec_fleet = _recommend_fleet_for_blockade(
                     fleet,
-                    enemy_fleet=enemy_intel.get("enemy_fleet") or enemy_fleet,
+                    enemy_fleet=enemy_fleet,
                     enemy_upgrades=enemy_intel.get("enemy_upgrades") or {},
                     city_level=enemy_intel.get("city_level"),
                 )

@@ -32,6 +32,7 @@
         {% if row.missing %}<span class="tg-chip bad">Bloqueado</span>{% elif row.waiting_units %}<span class="tg-chip gold">Conferir na saída</span>{% else %}<span class="tg-chip good">Pronto</span>{% endif %}
       </div>
       <small><i class="bi bi-clock"></i> {{ row.estimate }}</small>
+      {% if row.garrison.defense_changes %}<small>Estimativa após combate · {{ row.garrison.defense_changes }}. Pode haver reposição.</small>{% endif %}
       {% if row.units %}
       <small>{% if row.garrison %}Guarnição {% if row.garrison.empty %}vazia{% else %}defendida{% endif %} · {{ row.garrison.date }}{% else %}Guarnição sem confirmação{% endif %} · Muralha {{ row.wall }} ({{ row.wall_source }})</small>
       {% endif %}

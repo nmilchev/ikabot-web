@@ -68,6 +68,7 @@
         <div class="flex flex-wrap gap-1.5">
           {% if t.troops %}<span class="tg-chip bad"><i class="bi bi-shield-fill"></i> {{ t.troops|intcomma }} tropas</span>{% else %}<span class="tg-chip good"><i class="bi bi-shield-slash"></i> sem tropas</span>{% endif %}
           {% if t.ships %}<span class="tg-chip bad" title="{{ t.fleet }}"><i class="bi bi-water"></i> {{ t.ships|intcomma }} navios</span>{% endif %}
+          {% if t.defense_changes %}<span class="tg-chip sea" title="Baixas posteriores à espionagem. Pode haver reposição."><i class="bi bi-shield-check"></i> Estimativa após combate · {{ t.defense_changes }}</span>{% endif %}
           {% if t.wall %}<span class="tg-chip" title="estimada pelo nível da cidade"><i class="bi bi-bricks"></i> muralha ~{{ t.wall }}</span>{% endif %}
         </div>
         {% if not t.ignore_reasons and not t.multi and t.state != 'raiding' and t.island_id %}

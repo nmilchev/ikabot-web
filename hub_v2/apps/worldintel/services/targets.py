@@ -27,7 +27,7 @@ def _defense(data_json) -> tuple[int, int, str]:
     for cat in (data_json or {}).get("troops_data") or []:
         if not isinstance(cat, dict):
             continue
-        naval = "naval" in f"{cat.get('category_type') or ''} {cat.get('category') or ''}".lower()
+        naval = "nava" in f"{cat.get('category_type') or ''} {cat.get('category') or ''}".lower()
         for unit in cat.get("units") or []:
             count = int(unit.get("count") or 0)
             uid = _NAME_TO_ID.get(str(unit.get("name") or "").strip())
@@ -114,9 +114,8 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
     rows = [row for row in rows if row[2] >= min_total]
     ids = [row[0] for row in rows]
 
-    garrison = dict(SpyReport.objects.filter(mission_id=6, target_city_id__in=ids, game_account__server_id=server_id,
-                                             game_account__account__organization=organization).order_by("created_at")
-                    .values_list("target_city_id", "data_json"))
+    from apps.espionage.services.garrison import adjusted_garrisons, latest_garrisons
+    garrison = adjusted_garrisons(organization, server_id, latest_garrisons(organization, server_id, ids))
     dump_city = {cid: (island, level, ally) for cid, island, level, ally in WorldDumpCity.objects.filter(
         game_city_id__in=ids, dump__game_account__server_id=server_id, dump__account__organization=organization).order_by("dump__captured_at")
         .values_list("game_city_id", "island__island_id", "level", "ally_tag")}
@@ -170,7 +169,8 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
 
     out = []
     for city_id, report, total, data in rows:
-        troops, ships, fleet = _defense(garrison.get(city_id))
+        defense, changes = garrison.get(city_id, ({}, ""))
+        troops, ships, fleet = _defense(defense)
         if only_undefended and (troops or ships):
             continue
         accounts = _accounts_by_trip(own, (report.target_x, report.target_y)) if own and None not in (report.target_x, report.target_y) else []
@@ -202,6 +202,7 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
                            "share": round(100 * int(data.get(key) or 0) / total) if total else 0}
                           for key, label, icon in RESOURCES],
             "troops": troops, "ships": ships, "fleet": fleet,
+            "defense_changes": changes,
             "wall": _guess_wall_level_from_city_level(level) if level else None,
             "trip": trip, "trip_human": travel.human(trip) if trip else "", "origin": origin, "accounts": accounts,
             "report_pk": str(report.pk), "scout": report.game_account.name,

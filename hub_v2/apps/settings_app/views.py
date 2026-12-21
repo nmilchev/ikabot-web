@@ -168,9 +168,8 @@ class SettingsPageView(LoginRequiredMixin, TemplateView):
         ctx["retention_form"] = RetentionPolicyForm(initial=get_policy())
         ctx["retention_runs"] = RetentionRun.objects.filter(user=self.request.user).order_by("-created_at")[:5]
 
-        ctx["spy_intel_form"] = SpyIntelSettingsForm(initial={
-            "spy_report_expiry_hours": _get_setting("spy_report_expiry_hours", "48"),
-        })
+        spy_settings = dict(AppSetting.objects.filter(key__in=SpyIntelSettingsForm.labels).values_list("key", "value"))
+        ctx["spy_intel_form"] = SpyIntelSettingsForm(initial=spy_settings)
 
         from apps.telemetry.services import TELEMETRY_KEYS, status_context
         ctx.update(status_context())
@@ -201,7 +200,7 @@ class SettingsPageView(LoginRequiredMixin, TemplateView):
                 "blackbox_timeout_seconds",
                 "login_locale",
                 "login_timezone_id",
-                "spy_report_expiry_hours",
+                *SpyIntelSettingsForm.labels,
                 ENABLED_KEY,
                 BUILDING_TABLES_KEY,
                 *TELEMETRY_KEYS,
@@ -371,11 +370,16 @@ class AutoArchiveWorkflowsView(LoginRequiredMixin, View):
 
 class SaveSpyIntelSettingsView(LoginRequiredMixin, View):
     def post(self, request):
+        from django.db import transaction
         form = SpyIntelSettingsForm(request.POST)
         if form.is_valid():
-            _set_setting("spy_report_expiry_hours", str(form.cleaned_data["spy_report_expiry_hours"]))
-            messages.success(request, "Configurações de espionagem salvas.")
-        return redirect("settings_app:list")
+            with transaction.atomic():
+                for key, value in form.cleaned_data.items():
+                    _set_setting(key, str(value))
+            messages.success(request, "Validades de espionagem salvas. As novas regras serão aplicadas nas próximas coletas.")
+        else:
+            messages.error(request, "Confira os campos de espionagem. Use prazos entre 1 e 8.760 horas e um limite positivo.")
+        return redirect(reverse("settings_app:list") + "#espionagem")
 
 
 class SaveMaxRunsView(LoginRequiredMixin, View):
