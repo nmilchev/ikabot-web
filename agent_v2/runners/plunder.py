@@ -42,7 +42,7 @@ import json
 import logging
 import math
 import time
-from typing import Any
+from typing import Any, NamedTuple
 
 from core.runner_registry import register_runner
 from runners.base import BaseRunner, RunnerResult
@@ -62,7 +62,23 @@ RETURN_MIRACLE_LEAD = 120
 BATTLE_BUFFER = 120
 RETURN_BUFFER_SECONDS = 5  * 60   # buffer após estimativa de retorno
 # Small transshipment routes need merchant ships even when a freighter is available.
-REDISTRIBUTION_SHIPS_SHARE = 0.10
+class ShipPlan(NamedTuple):
+    share: int
+    protected: int
+    troops: int
+    total: int
+    reserve: int
+    transporting: int
+    other_out: int
+    departure: int
+
+    def available(self, free):
+        # Never credit more than confirmed transports or the actual ships missing
+        # from the form. A different raid at sea is not a distribution trip.
+        credit = min(self.reserve, self.transporting, max(0, self.total - free - self.other_out))
+        return max(0, free - self.protected + credit)
+
+
 STORAGE_FULL_SHARE = 0.90          # the trip waits when its loot would take a resource past this share of the warehouse
 STORAGE_WAIT_SECONDS = 30 * 60
 STORAGE_MAX_WAITS = 8              # 4 h waiting for room, then the trip goes anyway (what fits is kept)
@@ -264,6 +280,8 @@ class RaidCityRunner(BaseRunner):
         return RunnerResult(success=True, reschedule_seconds=300, reschedule_inputs=inputs)
 
     def _phase_send(self, jid: str, ga_id: str, aid: str, inputs: dict, *, miracles=None) -> RunnerResult:
+        if inputs.get("_ships_retry"):
+            inputs = {**inputs, "_ships_retry": None}
         miracles = miracles or {}
         target_city_id = str(inputs.get("target_city_id") or "").strip()
         island_id      = str(inputs.get("island_id")      or "").strip()
@@ -354,19 +372,22 @@ class RaidCityRunner(BaseRunner):
         plan = self._ship_plan(jid, snap, units, requested)
         if not plan:
             return self._wait_for_ships(jid, ga_id, inputs, source_city_id)
-        share, reserved, troop_ships = plan
+        share = plan.share
         transporters = share if requested > 0 else self._size_transporters(
             jid, ga_id, target_city_id, units, share, _parse_int(inputs.get("_looted_total"), 0))
-        minimum = max(troop_ships, min(transporters, (9 * share + 9) // 10))
+        minimum = max(plan.troops, min(transporters, (plan.departure * share + 99) // 100))
+        retry = None
 
         def check_ships(free):
+            nonlocal retry
             if type(free) is not int or free < 0:
                 self.log(jid, "warn", "[Raid] Não foi possível confirmar os mercantes livres na tela. Aguardando.")
                 return 0
-            available = max(0, free - reserved)
+            available = plan.available(free)
+            retry = {"source": str(jid), "free": free, "minimum": minimum, "held": plan.protected - plan.reserve}
             take = min(available, transporters)
-            self.log(jid, "info", f"[Raid] Tela do jogo: {free} livres, {reserved} protegidos, "
-                                  f"{available} utilizáveis. Cota {share}, mínimo {minimum}. "
+            self.log(jid, "info", f"[Raid] Tela do jogo: {free} livres, {free - available} protegidos, "
+                                  f"{available} utilizáveis. Cota {share}, mínimo {minimum} ({plan.departure}%). "
                                   + (f"Envio de {take}." if take >= minimum else "Aguardando mercantes."))
             return take if take >= minimum else 0
 
@@ -487,7 +508,7 @@ class RaidCityRunner(BaseRunner):
                 transporters=transporters,
             )
             if plunder_result.get("waiting_ships"):
-                return self._wait_for_ships(jid, ga_id, inputs, source_city_id)
+                return self._wait_for_ships(jid, ga_id, {**inputs, "_ships_retry": retry}, source_city_id)
         except Exception as exc:
             if self.is_ip_sharing_refusal(exc):
                 wait = self.interaction_refused(jid, ga_id, str(exc), city_id=target_city_id)
@@ -1427,9 +1448,7 @@ class RaidCityRunner(BaseRunner):
                 back.append(t)
         wait = (min(back) - now + RETURN_BUFFER_SECONDS) if back else NO_SHIPS_RECHECK_SECONDS
         wait = max(5 * 60, min(wait, 6 * 3600))
-        when = time.strftime("%H:%M", time.localtime(now + wait))
-        self.log(jid, "info", f"[Raid] Aguardando mercantes suficientes para a viagem; "
-                              f"nova tentativa às {when}.")
+        self.log(jid, "info", "[Raid] Aguardando mercantes suficientes para a viagem.")
         return RunnerResult(success=True, reschedule_seconds=int(wait),
                             reschedule_inputs={**inputs, "_phase": "send", "_source_city_id": source_city_id})
 
@@ -1444,8 +1463,13 @@ class RaidCityRunner(BaseRunner):
             total = int(answer.get("total") or (snap.get("base_snapshot") or {}).get("max_transporters") or 0)
             if total <= 0:
                 raise ValueError("unknown fleet")
-            reserve = max(int(answer.get("reserve") or 0),
-                          math.ceil(total * REDISTRIBUTION_SHIPS_SHARE) if total >= 20 else 0)
+            percent = int(answer.get("distribution_percent", 10 if total >= 20 else 0))
+            departure = int(answer.get("departure_percent", 90))
+            if not 0 <= percent <= 99 or not 1 <= departure <= 100:
+                raise ValueError("invalid fleet policy")
+            reserve = max(int(answer.get("reserve") or 0), (total * percent + 99) // 100)
+            transporting = max(0, int(answer.get("transporting") or 0))
+            other_out = max(0, int(answer.get("other_ships_out") or 0))
             share = min(int(answer.get("share") or total), (total - reserve) // raids)
             protected = reserve + max(0, int(answer.get("held_by_others") or 0))
         except Exception as exc:
@@ -1457,7 +1481,7 @@ class RaidCityRunner(BaseRunner):
         if share < troops:
             self.log(jid, "info", f"[Raid] Cota de {share} mercantes insuficiente para as tropas ({troops}).")
             return None
-        return share, protected, troops
+        return ShipPlan(share, protected, troops, total, reserve, transporting, other_out, departure)
 
 
     def _city_storage(self, client, snap: dict, city_id: str) -> tuple[dict[str, int], dict[str, int]]:

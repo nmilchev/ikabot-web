@@ -4,9 +4,13 @@
 {% block content %}
 {% include "combat/raid_styles.html" %}
 {{ profiles|json_script:"raid-profiles" }}
+<form id="fleet-form" method="post" hx-boost="false">{% csrf_token %}<input type="hidden" name="save_fleet" value="1"></form>
 <form id="army" method="post" hx-boost="false" x-data="{
   ga:'{{ chosen.pk }}', profiles:JSON.parse(document.getElementById('raid-profiles').textContent),
   get rule(){return this.profiles[this.ga]},
+  get reserve(){return Math.ceil(this.rule.merchants*this.rule.distribution/100)},
+  get quota(){return Math.max(0,this.rule.merchants-this.reserve)},
+  get requiredShips(){return Math.ceil(this.quota*this.rule.departure/100)},
   get total(){return Object.values(this.rule.units).reduce((s,v)=>s+Number(v||0),0)},
   setQty(id,n){this.rule.units[id]=Math.min(9999,Math.max(0,Math.floor(Number(n)||0)))},
   label(name){return this.$root.querySelector('input[name='+name+']:checked')?.parentNode.querySelector('b').textContent}
@@ -18,10 +22,26 @@
   <input type="hidden" name="ga" :value="ga">
   <div class="panes">
     <div class="army-main">
+      <section class="pane fleet-settings">
+        <input form="fleet-form" type="hidden" name="ga" :value="ga">
+        <div class="rowt spread"><h2><i class="bi bi-water"></i> Reserva dinâmica de mercantes</h2>
+          <select class="filter-select" id="mobileWho" aria-label="Personagem" x-model="ga">{% for g in characters %}<option value="{{ g.pk }}">{{ g.name }} · {{ g.server_id }}</option>{% endfor %}</select></div>
+        <div class="fleet-values">
+          <label for="distribution">Para distribuição (% da frota)
+            <input form="fleet-form" id="distribution" name="distribution" class="filter-select" type="number" min="0" max="99" step="1" required x-model.number="rule.distribution"></label>
+          <label for="departure">Mínimo para partir (% da cota)
+            <input form="fleet-form" id="departure" name="departure" class="filter-select" type="number" min="1" max="100" step="1" required x-model.number="rule.departure"></label>
+          <button form="fleet-form" class="btn btn-secondary btn-sm" type="submit">Salvar mercantes</button>
+        </div>
+        <div class="nhint" aria-live="polite" x-show="rule.merchants > 0 && rule.distribution >= 0 && rule.distribution < 100 && rule.departure > 0 && rule.departure <= 100">
+          <b>Com um saque ativo</b> · <span x-text="reserve"></span> para distribuição · <span x-text="quota"></span> para saque · mínimo de <span x-text="requiredShips"></span> para uma carga completa
+        </div>
+        <p class="form-help mt-2">Sem saque ativo, todos os mercantes ficam livres. Com saque, os transportes em curso já contam para a distribuição. O restante é dividido entre os alvos ativos.</p>
+        <p class="form-help">Cada viagem espera <b x-text="rule.departure + '%'"></b> da sua cota, salvo se as tropas e a carga couberem em menos barcos. Requer agente 0.12.0 ou superior.</p>
+      </section>
       <div class="pane">
         <div class="rowt spread"><h2>Mínimo por ataque</h2><button type="button" class="link-sea text-sm" @click="rule.units={303:30,305:6}">Restaurar tropas padrão</button></div>
         <small>Escolha a quantidade mínima de cada unidade. Zero remove a exigência.</small>
-        <select class="filter-select w-full mt-2" id="mobileWho" aria-label="Personagem" x-model="ga">{% for g in characters %}<option value="{{ g.pk }}">{{ g.name }} · {{ g.server_id }}</option>{% endfor %}</select>
         <div class="units">
           {% for u in troops %}
           <div class="unit" :class="{chosen:rule.units[{{ u.id }}]>0}">

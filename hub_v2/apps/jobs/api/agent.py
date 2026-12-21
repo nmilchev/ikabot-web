@@ -754,21 +754,26 @@ class RaidShareView(APIView):
 
     def get(self, request, job_id):
         from apps.game.models import AccountSnapshot
-        from apps.jobs.services.raid_ships import _inputs, active_raids, held_ships, ship_plan
+        from apps.jobs.services.raid_ships import _inputs, active_raids, ship_plan
 
         job = Job.objects.filter(pk=job_id).first()
         if job is None:
             return Response({"error": "not_found"}, status=status.HTTP_404_NOT_FOUND)
         ga_id = str(job.game_account_id or "")
-        snap = AccountSnapshot._base_manager.filter(game_account_id=ga_id).only("base_snapshot").first() if ga_id else None
+        snap = AccountSnapshot._base_manager.filter(game_account_id=ga_id).only("base_snapshot", "movements").first() if ga_id else None
         raids = active_raids([ga_id]).get(ga_id, []) if ga_id else []
-        plan = ship_plan((snap.base_snapshot if snap else {}) or {}, raids,
-                         extra_target=str(_inputs(job.inputs_json).get("target_city_id") or job.pk))
+        target = str(_inputs(job.inputs_json).get("target_city_id") or job.pk)
+        plan = ship_plan((snap.base_snapshot if snap else {}) or {}, raids, extra_target=target,
+                         movements=snap.movements if snap else None)
+        others = [r for r in plan["raids"] if r["target"] != target]
         return Response({"raids": len(plan["raids"]), "targets": sorted(r["target"] for r in plan["raids"]),
                          "share": plan["share"], "reserve": plan["reserve"], "total": plan["total"],
                          "freighter": plan["freighter"],
+                         "distribution_percent": plan["distribution_percent"], "transporting": plan["transporting"],
+                         "departure_percent": plan["departure_percent"],
+                         "other_ships_out": sum(r["ships_out"] for r in others),
                          # the other raids' parts still in port: this one leaves them alone
-                         "held_by_others": held_ships(ga_id, str(job.pk))["held"] if ga_id else 0})
+                         "held_by_others": sum(max(0, plan["share"] - r["ships_out"]) for r in others)})
 
 
 class ShipsHeldView(APIView):

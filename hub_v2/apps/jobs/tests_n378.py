@@ -79,6 +79,68 @@ class HeldShipsTests(RaidShareTests):
         r = self.client.get("/api/agent/ships/held/", {"game_account_id": str(self.greed.pk)}, **self.headers())
         self.assertEqual(r.json()["held"], 0)
 
+    def test_dynamic_reserve_return_and_release(self):
+        from apps.combat.models import RaidFleetPolicy
+        from apps.game.models import AccountSnapshot
+        from apps.jobs.services.raid_ships import held_ships
+        from apps.worldintel.services.raid_queue import capacities
+        key = str(self.greed.pk)
+        now = int(timezone.now().timestamp())
+        route = dict(is_own=True, mission="transport", fleet={"transport": 24}, event_time=now+600, event_id=11)
+        old = dict(route, mission="plunder", target={"cityId": "23967"}, event_time=now-2)
+        movements = {"movement_details": [route, route, old, dict(route, event_id=12, is_own=False),
+                                          dict(route, event_id=13, event_time=now-1)]}
+        AccountSnapshot.objects.filter(game_account=self.greed).update(base_snapshot={"max_transporters":210},
+                                                                       movements=movements)
+        raid = self.raid(self.greed, "23967")
+        Job.objects.filter(pk=raid.pk).update(inputs_json=json.dumps(dict(
+            target_city_id="23967", _phase="wait_movements", _transporters_sent=210)))
+        self.assertEqual(held_ships(key)["held"], 189)
+        response = self.share(raid).json()
+        self.assertEqual((response["transporting"], response["reserve"], response["departure_percent"]), (24,21,90))
+        RaidFleetPolicy.objects.create(game_account=self.greed, distribution_percent=20, departure_percent=80)
+        response = self.share(raid).json()
+        self.assertEqual((response["share"], response["reserve"],response["departure_percent"]), (168,42,80))
+        self.assertEqual(capacities([key])[key],168*500)
+        self.assertEqual(held_ships(key)["held"],168)
+        Job.objects.filter(pk=raid.pk).update(status="finished")
+        self.assertEqual(held_ships(key)["held"],0)
+
+    def test_only_merchant_retry_can_advance(self):
+        from datetime import timedelta
+        from apps.jobs.services.raid_ships import recheck_waiting_raids
+        source = self.raid(self.greed,"1",status="finished")
+        job = self.raid(self.greed,"1")
+        other = self.raid(self.greed,"2")
+        later = timezone.now()+timedelta(minutes=30)
+        Job.objects.filter(pk=other.pk).update(scheduled_for=later)
+        Job.objects.filter(pk=job.pk).update(source_job_id=source.pk,scheduled_for=later,inputs_json=json.dumps(
+            dict(_phase="send", _ships_retry=dict(source=str(source.pk),free=130,minimum=171,held=0))))
+        recheck_waiting_raids(self.greed.pk,170)
+        job.refresh_from_db()
+        self.assertEqual(job.scheduled_for,later)
+        recheck_waiting_raids(self.greed.pk,186)
+        job.refresh_from_db()
+        other.refresh_from_db()
+        self.assertLess(job.scheduled_for,later)
+        self.assertEqual(other.scheduled_for,later)
+
+    def test_return_restores_the_full_hold_and_preserves_the_second_target(self):
+        from apps.jobs.services.raid_ships import held_ships
+        from apps.game.models import AccountSnapshot
+        snapshot = AccountSnapshot.objects.get(game_account=self.greed)
+        now = int(timezone.now().timestamp())
+        raid = self.raid(self.greed, "23967")
+        self.raid(self.greed, "23968")
+        Job.objects.filter(pk=raid.pk).update(inputs_json=json.dumps(
+            dict(target_city_id="23967", _phase="wait_movements", _transporters_sent=96)))
+        for eta, expected in [(now + 60, 96), (now - 1, 192)]:
+            snapshot.movements = {"movement_details": [
+                dict(mission="plunder", is_own=True, is_returning=True, event_time=eta, origin={"cityId": "23967"})]}
+            snapshot.save()
+            self.assertEqual(held_ships(str(self.greed.pk))["held"], expected)
+            self.assertEqual(self.share(raid).json()["held_by_others"], 96)
+
     def test_the_movements_tab_shows_the_split(self):
         from django.contrib.auth import get_user_model
         from django.core.cache import cache

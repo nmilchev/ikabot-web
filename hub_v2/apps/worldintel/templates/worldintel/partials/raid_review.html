@@ -50,7 +50,7 @@
     {% endfor %}
     </div>
     {% endfor %}
-    <small>Estimativa pelo estoque espionado e pelos mercantes. Ida e volta sem combate, carga ou esperas. A partir do agente 0.11.0, cada saída exige 90% da cota de barcos, salvo se a carga e as tropas couberem em menos.</small>
+    <small>Estimativa pelo estoque espionado e pelos mercantes. Ida e volta sem combate, carga ou esperas. O mínimo para partir é configurado por personagem em Tropas para saque (padrão de 90% da cota), salvo se a carga e as tropas couberem em menos.</small>
   </article>
   <footer><button type="button" data-refresh class="link-sea text-sm">Atualizar</button><button type="button" data-dismiss class="btn btn-secondary">Voltar</button><button type="submit" class="btn btn-primary" {% if blocked %}disabled{% endif %}>Confirmar {{ rows|length }} saque{{ rows|length|pluralize }}</button></footer>
 </form>

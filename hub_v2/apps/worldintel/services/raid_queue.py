@@ -16,8 +16,9 @@ from apps.espionage.services.travel import human
 def capacities(ids):
     active = active_raids(ids)
     result = {}
-    for ga, base in AccountSnapshot.objects.filter(game_account_id__in=ids).values_list("game_account_id", "base_snapshot"):
-        raids = active.get(str(ga)) or [{"target": "new"}]
+    for ga, base, percent in AccountSnapshot.objects.filter(game_account_id__in=ids).values_list(
+            "game_account_id", "base_snapshot", "game_account__raidfleetpolicy__distribution_percent"):
+        raids = active.get(str(ga)) or [{"target": "new", "percent": percent}]
         plan = ship_plan(base or {}, raids)
         result[str(ga)] = plan["share"] * 500
     return result

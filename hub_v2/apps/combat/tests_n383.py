@@ -38,6 +38,18 @@ class TestRaidPolicy(TestCase):
         return Job.objects.create(account=self.account, game_account=self.ga, node=self.node, action_code=code,
                                   status="running", inputs_json=json.dumps(inputs))
 
+    def test_fleet_settings_do_not_enable_troop_rules(self):
+        from .models import RaidFleetPolicy
+        url = reverse("combat:raid-settings")
+        data = dict(ga=str(self.ga.pk), save_fleet=1, distribution=20, departure=80)
+        for bad in ({"distribution": -1}, {"distribution": 100}, {"departure": 0}, {"departure": 101}):
+            self.assertEqual(self.client.post(url, {**data, **bad}).status_code, 400)
+        self.assertEqual(self.client.post(url, data).status_code, 302)
+        self.assertFalse(RaidPolicy.objects.filter(game_account=self.ga).exists())
+        policy = RaidFleetPolicy.objects.get(game_account=self.ga)
+        self.assertEqual((policy.distribution_percent, policy.departure_percent), (20, 80))
+        self.assertContains(self.client.get(url), "Salvar mercantes")
+
     def test_settings_and_telegram(self):
         url = reverse("combat:raid-settings")
         self.assertContains(self.client.get(url), "Reposição após combate")

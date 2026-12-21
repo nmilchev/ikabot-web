@@ -381,7 +381,7 @@ class DashboardView(LoginRequiredMixin, TemplateView):
                 # resource and city is the same transport, so the reading's one stays
                 moves = account_movements(snapshot.movements if snapshot else {}, [city.get("id") for city in enriched_cities])
                 if raids_by_ga.get(str(ga.pk)):
-                    plan = ship_plan(base or {}, raids_by_ga[str(ga.pk)])
+                    plan = ship_plan(base or {}, raids_by_ga[str(ga.pk)], movements=snapshot.movements if snapshot else None)
                     labels = target_names(ga.server_id, [r["target"] for r in plan["raids"]])
                     loading = {row["target"]["city_id"] for row in moves["military"] + moves["transports"]
                                if row["kind"] == "plunder" and row["tone"] == "load" and row["returning"]}

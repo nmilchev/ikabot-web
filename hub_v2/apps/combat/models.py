@@ -5,6 +5,13 @@ from apps.orgs.scope import OrgScopedManager
 from core.mixins.models import UUIDTimestampModel
 
 
+class RaidFleetPolicy(models.Model):
+    objects = OrgScopedManager()
+    game_account = models.OneToOneField("accounts.GameAccount", on_delete=models.CASCADE)
+    distribution_percent = models.PositiveSmallIntegerField(default=10)
+    departure_percent = models.PositiveSmallIntegerField(default=90)
+
+
 class RaidPolicy(models.Model):
     objects = OrgScopedManager()
     game_account = models.OneToOneField("accounts.GameAccount", on_delete=models.CASCADE)

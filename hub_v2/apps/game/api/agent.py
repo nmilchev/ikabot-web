@@ -184,6 +184,13 @@ class UpdateSnapshotView(APIView):
             },
         )
 
+        if game_account and base_snapshot.get("free_transporters"):
+            from apps.jobs.services.raid_ships import recheck_waiting_raids
+            try:
+                recheck_waiting_raids(game_account.pk, base_snapshot["free_transporters"])
+            except Exception:
+                logger.exception("Could not advance merchant retry for %s", game_account.pk)
+
         # Append to history for resource tracking
         from django.utils import timezone
 

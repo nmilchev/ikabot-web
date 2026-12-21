@@ -65,6 +65,13 @@ class LogFormatTests(TestCase):
         when = timezone.localtime(self.now + timedelta(seconds=87286)).strftime("%d/%m %H:%M")
         self.assertEqual((again["title"], _fields(again)), ("Próxima execução agendada", {"Daqui a": "1d", "Quando": when}))
 
+        legacy = self._format("[Raid] Aguardando mercantes suficientes para a viagem; nova tentativa às 19:33.")
+        self.assertNotIn("19:33", legacy["title"])
+        self.assertIn("19:33", legacy["raw"])
+        with timezone.override("America/Cuiaba"):
+            moment = timezone.datetime.fromisoformat("2026-12-21T19:03:00+00:00")
+            self.assertEqual(_fields(format_log("info", "Rescheduled in 1800s", moment=moment))["Quando"], "21/12 15:33")
+
         login = self._format("Login: s78-br | rdg*** | proxy 1/3")
         self.assertEqual((login["title"], _fields(login)), ("Login no jogo", {"Servidor": "s78-br", "Conta": "rdg***", "Proxy": "1/3"}))
         self.assertEqual(self._format("Login OK")["title"], "Login concluído")

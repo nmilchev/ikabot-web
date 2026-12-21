@@ -51,9 +51,9 @@ class _Client:
 class ShipShareTests(unittest.TestCase):
     def test_plan_preserves_reserves_and_other_targets(self):
         r = _runner(_Hub(raids=2, share=96, reserve=22, total=215, held_by_others=96))
-        self.assertEqual(r._ship_plan("j", _snap(), {}), (96, 118, 1))
+        self.assertEqual(r._ship_plan("j", _snap(), {})[:3], (96, 118, 1))
         r = _runner(_Hub(share=210, reserve=0, total=210))
-        self.assertEqual(r._ship_plan("j", _snap(210, 6), {}), (189, 21, 1))
+        self.assertEqual(r._ship_plan("j", _snap(210, 6), {})[:3], (189, 21, 1))
 
     def test_unconfirmed_quota_or_other_reservations_wait(self):
         for raids in (None, "old"):
@@ -61,10 +61,10 @@ class ShipShareTests(unittest.TestCase):
 
     def test_fleet_limit_preserves_other_shares_and_troop_minimum(self):
         r = _runner(_Hub(raids=2, total=225, share=101, reserve=23, held_by_others=101))
-        self.assertEqual(r._ship_plan("j", _snap(), {308:40, 305:24}), (101, 124, 21))
+        self.assertEqual(r._ship_plan("j", _snap(), {308:40, 305:24})[:3], (101, 124, 21))
         self.assertIsNone(r._ship_plan("j", _snap(), {308:40, 305:24}, requested=8))
 
-    def run_trip(self, free, stock=300000, cached=8, after_temple=None):
+    def run_trip(self, free, stock=300000, cached=8, after_temple=None, **policy):
         from unittest.mock import Mock, patch
         from tests.test_plunder_request import _FakeClient, _FORM, PlunderLandAction
         client = _FakeClient()
@@ -76,6 +76,7 @@ class ShipShareTests(unittest.TestCase):
             client._replies[2:2] = [client._replies[0], screen(after_temple)]
         client.plunder_land = PlunderLandAction(client).execute
         hub = _Hub(total=225, share=202, reserve=23)
+        hub.extra.update(policy)
         hub.get_latest_spy_intel = lambda **kw: {"resources":{"wood":stock}}
         hub.patch_snapshot_ships = Mock()
         r = _runner(hub)
@@ -114,6 +115,26 @@ class ShipShareTests(unittest.TestCase):
     def test_recheck_after_visiting_temple(self):
         self.assertEqual(self.run_trip(225, after_temple=204), [])
         self.assertEqual(self.run_trip(205, after_temple=225), [202])
+
+    def test_distribution_already_at_sea_and_live_limit(self):
+        self.assertEqual(self.run_trip(196, transporting=29), [196])
+        self.assertEqual(self.run_trip(186, total=210, share=189, reserve=21, transporting=24), [186])
+        self.assertEqual(self.run_trip(130, total=210, share=189, reserve=21, transporting=80), [])
+        self.assertEqual(self.run_trip(225, transporting=29, after_temple=181), [])
+        self.assertEqual(self.run_trip(225, transporting=29), [202])
+
+    def test_custom_departure_and_distribution(self):
+        self.assertEqual(self.run_trip(184, departure_percent=80), [])
+        self.assertEqual(self.run_trip(185, departure_percent=80), [162])
+        self.assertEqual(self.run_trip(225, distribution_percent=0, share=225, reserve=0), [225])
+        self.assertEqual(self.run_trip(224, departure_percent=100), [])
+        self.assertEqual(self.run_trip(225, departure_percent=100), [202])
+
+    def test_no_credit_for_other_raids(self):
+        p = _runner(_Hub(raids=2, total=225, share=101, reserve=23, held_by_others=0,
+                         other_ships_out=101, transporting=23))._ship_plan("j", _snap(), {})
+        self.assertEqual(p.available(124), 101)
+        self.assertEqual(p.available(100), 100)
 
 
 class TransshipTests(unittest.TestCase):
@@ -192,8 +213,10 @@ class NoShipsTests(unittest.TestCase):
             {"is_own": True, "is_returning": True, "event_time": now + 3600},
             {"is_own": True, "is_returning": True, "event_time": now + 7200},
             {"is_own": False, "is_returning": True, "event_time": now + 600}]}}
-        res = _runner(hub)._wait_for_ships("j", "ga", {"target_city_id": "23966"}, "98025")
+        runner = _runner(hub)
+        res = runner._wait_for_ships("j", "ga", {"target_city_id": "23966"}, "98025")
         self.assertTrue(res.success)
+        self.assertNotIn("nova tentativa às", " ".join(runner.logs))
         self.assertTrue(3600 <= res.reschedule_seconds <= 3600 + 5 * 60 + 1)
         self.assertEqual(res.reschedule_inputs["_source_city_id"], "98025")
 

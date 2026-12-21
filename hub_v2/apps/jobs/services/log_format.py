@@ -533,6 +533,9 @@ def _loose_value(value: str, context: LogContext) -> dict:
 
 def _system_line(message: str, moment) -> tuple[str, list[dict]] | None:
     """Linhas do proprio executor, que chegam em ingles."""
+    if message.startswith("[Raid] Aguardando mercantes suficientes para a viagem; nova tentativa às "):
+        # Legacy agents formatted the container clock. The scheduler line below owns the local time.
+        return "Aguardando mercantes suficientes para a viagem", []
     started = re.match(r"^Job started on (.+)$", message)
     if started:
         return "Execução iniciada", [_field("Agente", started.group(1).strip())]

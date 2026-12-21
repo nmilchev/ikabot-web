@@ -1,16 +1,16 @@
 """N-378: the merchant ships of a character split between the raids it has going.
 
-Each raid (one per target, as a raid lives on as a chain of rescheduled jobs) gets an equal part of the fleet; 10% stay
+Each raid (one per target, as a raid lives on as a chain of rescheduled jobs) gets an equal part of the fleet; by default 10% stay
 out of the raids even with freighters, as small routes require merchants. The agent asks this for
 each trip and the Movimentos tab shows it, so both read the same numbers.
 """
 from __future__ import annotations
 
 import json
-import math
+import time
 
 RAID_ACTION_CODE = 1008
-REDISTRIBUTION_SHARE = 0.10
+DEFAULT_PERCENT = 10
 ACTIVE = ("queued", "running", "scheduled")
 
 
@@ -31,22 +31,52 @@ def active_raids(game_account_ids) -> dict[str, list[dict]]:
     out: dict[str, dict[str, dict]] = {}
     rows = (Job._base_manager.filter(game_account_id__in=list(game_account_ids), action_code=RAID_ACTION_CODE,
                                      status__in=ACTIVE)
-            .order_by("created_at").values_list("pk", "game_account_id", "inputs_json"))
-    for pk, ga_id, raw in rows:
+            .order_by("created_at").values_list("pk", "game_account_id", "inputs_json",
+                                                "game_account__raidfleetpolicy__distribution_percent",
+                                                "game_account__raidfleetpolicy__departure_percent"))
+    for pk, ga_id, raw, percent, departure in rows:
         inputs = _inputs(raw)
         target = str(inputs.get("target_city_id") or pk)
         phase = str(inputs.get("_phase") or "send")
         if phase == "send" and (inputs.get("raid_paused") or inputs.get("raid_skip")):
             continue
         out.setdefault(str(ga_id), {})[target] = {
-            "target": target, "job_id": str(pk), "phase": phase,
+            "target": target, "job_id": str(pk), "phase": phase, "percent": percent,
+            "departure": departure or 90,
             # the ships of a trip are away from the send until the loot is home
             "ships_out": int(inputs.get("_transporters_sent") or 0) if phase in ("check_battle", "wait_movements") else 0,
         }
     return {ga: list(by_target.values()) for ga, by_target in out.items()}
 
 
-def ship_plan(base: dict, raids: list[dict], extra_target: str = "") -> dict:
+def fleet_movements(movements):
+    """Count own merchant transports and locate raids still at sea. Never count expired or foreign trips."""
+    now = time.time()
+    transports, away, seen = 0, set(), set()
+    for m in (movements or {}).get("movement_details") or []:
+        if not isinstance(m, dict) or m.get("is_own") is not True:
+            continue
+        try:
+            if not float(m.get("event_time") or 0) > now:
+                continue
+        except (ValueError, TypeError):
+            continue
+        if m.get("mission") == "transport":
+            fleet = m.get("fleet")
+            count = fleet.get("transport") if isinstance(fleet, dict) else None
+            key = str(m.get("event_id") or "")
+            if key and key not in seen and str(count).isdecimal():
+                seen.add(key)
+                transports += int(count)
+        elif m.get("mission") == "plunder":
+            for side in ("origin", "target"):
+                city = m.get(side)
+                if isinstance(city, dict):
+                    away.add(str(city.get("cityId") or city.get("id") or ""))
+    return transports, away
+
+
+def ship_plan(base: dict, raids: list[dict], extra_target: str = "", *, movements=None) -> dict:
     """The split for one character: total, reserve (for the loot's shipping), share (per raid), raids."""
     base = base or {}
     raids = list(raids or [])
@@ -54,9 +84,19 @@ def ship_plan(base: dict, raids: list[dict], extra_target: str = "") -> dict:
         raids.append({"target": extra_target, "job_id": "", "phase": "send", "ships_out": 0})
     total = int(base.get("max_transporters") or 0)
     has_freighter = int(base.get("free_freighters") or 0) > 0
-    reserve = 0 if total < 20 or not raids else math.ceil(total * REDISTRIBUTION_SHARE)
-    share = max(1, (total - reserve) // len(raids)) if raids and total else 0
+    percent = raids[0].get("percent") if raids else None
+    if percent is None:
+        percent = DEFAULT_PERCENT
+    reserve = (total * percent + 99) // 100 if raids else 0
+    share = (total - reserve) // len(raids) if raids else 0
+    transports, away = fleet_movements(movements)
+    # The job can be several minutes behind the actual return. Restore the quota
+    # before the next distribution, even while the raid is still waiting.
+    raids = [dict(r, ships_out=0) if r.get("phase") == "wait_movements" and r["target"] not in away else r
+             for r in raids]
     return {"total": total, "reserve": reserve, "share": share, "raids": raids, "freighter": has_freighter,
+            "distribution_percent": percent, "transporting": transports,
+            "departure_percent": raids[0].get("departure", 90) if raids else 90,
             "free": int(base.get("free_transporters") or 0)}
 
 
@@ -84,11 +124,42 @@ def held_ships(game_account_id: str, exclude_job_id: str = "") -> dict:
     raids = active_raids([ga_id]).get(ga_id, []) if ga_id else []
     if not raids:
         return {"held": 0, "share": 0, "reserve": 0, "raids": 0}
-    snap = AccountSnapshot._base_manager.filter(game_account_id=ga_id).only("base_snapshot").first()
-    plan = ship_plan((snap.base_snapshot if snap else {}) or {}, raids)
+    snap = AccountSnapshot._base_manager.filter(game_account_id=ga_id).only("base_snapshot", "movements").first()
+    plan = ship_plan((snap.base_snapshot if snap else {}) or {}, raids, movements=snap.movements if snap else None)
     own_target = ""
     if exclude_job_id:
         job = Job._base_manager.filter(pk=exclude_job_id).only("inputs_json").first()
         own_target = str(_inputs(job.inputs_json).get("target_city_id") or "") if job else ""
     held = sum(max(0, plan["share"] - r["ships_out"]) for r in plan["raids"] if r["target"] != own_target)
-    return {"held": held, "share": plan["share"], "reserve": plan["reserve"], "raids": len(plan["raids"])}
+    return {"held": held, "share": plan["share"], "reserve": plan["reserve"], "raids": len(plan["raids"]),
+            "total": plan["total"], "transporting": plan["transporting"]}
+
+
+def recheck_waiting_raids(ga_id, free):
+    """A fresh full reading may bring forward a ship retry, never a different wait or a paused raid."""
+    from django.db import transaction
+    from django.utils import timezone
+    from apps.jobs.models import Job, JobLog
+    from apps.jobs.services.workflows import reconcile_workflow_for_job
+
+    if type(free) is not int or free <= 0:
+        return
+    now = timezone.now()
+    waiting = Job.objects.filter(game_account_id=ga_id, action_code=RAID_ACTION_CODE, status="scheduled",
+                                 scheduled_for__gt=now).exclude(workflow__status__in=["paused", "cancelled"])
+    for job in waiting:
+        inputs = _inputs(job.inputs_json)
+        retry = inputs.get("_ships_retry")
+        if not isinstance(retry, dict) or inputs.get("_phase") != "send" or inputs.get("raid_paused") or inputs.get("raid_skip"):
+            continue
+        if retry.get("source") != str(job.source_job_id) or not all(
+                type(retry.get(k)) is int for k in ("free", "minimum", "held")):
+            continue
+        if free <= retry["free"] or free < retry["minimum"] + retry["held"]:
+            continue
+        with transaction.atomic():
+            changed = Job.objects.filter(pk=job.pk, status="scheduled", scheduled_for=job.scheduled_for,
+                                         inputs_json=job.inputs_json).update(scheduled_for=now, updated_at=now)
+            if changed:
+                JobLog.objects.create(job=job, level="info", message=f"[Raid] Nova leitura com {free} mercantes livres. Antecipando conferência no jogo.")
+                reconcile_workflow_for_job(job)

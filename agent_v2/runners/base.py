@@ -144,15 +144,25 @@ class BaseRunner:
                                  f"Nova tentativa em {wait // 60} min.")
         return wait
 
-    def ships_held(self, job_id: str, game_account_id: str | None, exclude_job_id: str = "") -> int:
+    def ships_held(self, job_id: str, game_account_id: str | None, exclude_job_id: str = "", *, free=None) -> int:
         """N-378: merchant ships in port kept for the character's raids (each raid's part less what it has at sea).
-        Every job that loads merchant ships leaves these alone. 0 when the hub can't say (an older hub)."""
+        Every job that loads merchant ships leaves these alone."""
         if not game_account_id:
             return 0
         try:
-            held = int((self.hub.get_ships_held(str(game_account_id), exclude_job_id) or {}).get("held") or 0)
-        except Exception:  # noqa: BLE001 - without the answer the job uses the free ships, as before
-            return 0
+            plan = self.hub.get_ships_held(str(game_account_id), exclude_job_id)
+            held = int(plan["held"])
+            if held < 0:
+                raise ValueError("invalid hold")
+            if free is not None and plan.get("raids") and not exclude_job_id:
+                # The form may already include a returning fleet that the advisor
+                # still lists at sea. Never let a transport take the windfall.
+                busy = max(0, int(plan.get("total", free)) - free)
+                in_use = min(busy, int(plan.get("transporting", 0)))
+                held = max(held, free - max(0, int(plan["reserve"]) - in_use))
+        except Exception:
+            self.log(job_id, "warn", "Reserva de mercantes indisponível. Aguardando nova consulta antes de enviar.")
+            return free if free is not None else 2**31 - 1
         if held > 0 and job_id:
             self.log(job_id, "info", f"{held} barco(s) mercante(s) reservados para roubos ficam de fora.")
         return max(0, held)

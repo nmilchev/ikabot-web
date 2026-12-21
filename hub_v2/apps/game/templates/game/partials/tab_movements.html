@@ -43,7 +43,9 @@
         <p class="gm-stat-l">Mercantes reservados</p>
         <p class="gm-stat-v">{{ rs.kept|intcomma }}</p>
         {% for row in rs.rows %}<p class="gm-stat-s truncate" title="Roubar {{ row.name }}">{{ row.name }} · {{ row.share|intcomma }}{% if row.loading %} · Carregando{% elif row.ships_out %} <span style="color: var(--ik-sea);">· {% if row.ships_out >= row.share %}no mar{% else %}{{ row.ships_out|intcomma }} no mar{% endif %}</span>{% endif %}</p>{% endfor %}
-        {% if rs.reserve %}<p class="gm-stat-s">Baldeação · {{ rs.reserve|intcomma }}</p>{% endif %}
+        <p class="gm-stat-s">Distribuição · {{ rs.reserve|intcomma }} ({{ rs.distribution_percent }}%)</p>
+        <p class="gm-stat-s">Partida · {{ rs.departure_percent }}% da cota</p>
+        {% if rs.transporting %}<p class="gm-stat-s">Em transporte · {{ rs.transporting|intcomma }}</p>{% endif %}
       </div>
     </div>
     {% endwith %}{% endif %}

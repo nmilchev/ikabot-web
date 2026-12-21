@@ -292,7 +292,9 @@ class SendResourcesRunner(BaseRunner):
                 )
                 return RunnerResult(success=True, data={"status": "recovered_monitor_only"})
 
-        held_ships = 0 if use_freighters else self.ships_held(jid, ga_id)
+        def merchant_hold(free):
+            return self.ships_held(jid, ga_id, free=free)
+
         max_ships = max(0, int(inputs.get("max_ships", 0) or 0))
         creds = self.resolve_credentials(aid, {}, game_account_id=ga_id)
         if not creds:
@@ -307,7 +309,7 @@ class SendResourcesRunner(BaseRunner):
                 requested=requested,
                 use_freighters=use_freighters,
                 capacity_percent=transport_load_percent,
-                held_ships=held_ships,
+                held_ships=merchant_hold,
                 max_ships=max_ships,
             )
         except PortBlockedError as exc:
@@ -351,8 +353,8 @@ class SendResourcesRunner(BaseRunner):
                     requested=requested,
                     use_freighters=False,
                     capacity_percent=transport_load_percent,
-                held_ships=held_ships,
-                max_ships=max_ships,
+                    held_ships=merchant_hold,
+                    max_ships=max_ships,
                 )
         try:
             remember_route(

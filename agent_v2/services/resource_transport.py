@@ -5,7 +5,7 @@ import re
 import time
 from dataclasses import dataclass
 from math import ceil, floor
-from typing import Any
+from typing import Any, Callable
 from urllib.parse import urlencode
 
 from game_client.parsers.html_parser import GamePageParser
@@ -598,7 +598,7 @@ def prepare_transport(
     requested: dict[str, int],
     use_freighters: bool = False,
     capacity_percent: int = 100,
-    held_ships: int = 0,
+    held_ships: int | Callable[[int], int] = 0,
     max_ships: int = 0,
 ) -> TransportPlan:
     from_city_id = str(from_city_id)
@@ -637,6 +637,8 @@ def prepare_transport(
         use_freighters=use_freighters,
     )
     # N-378: merchant ships kept for raids stay in port; a raid's loot shipping takes at most its own ships
+    if not use_freighters and callable(held_ships):
+        held_ships = held_ships(free_transporters)
     if not use_freighters and held_ships > 0:
         free_transporters = max(0, free_transporters - int(held_ships))
     if max_ships > 0:
