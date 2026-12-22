@@ -43,6 +43,8 @@ test('estimate updates automatically without navigation, scroll jumps or losing 
     const {browser,page,state} = await setup(viewport);
     try {
       await page.goto('http://offer.test/pt/precos/');
+      // Before any field is focused: a smooth scroll still running would move the position measured below.
+      await page.evaluate(() => document.documentElement.style.scrollBehavior = 'auto');
       await page.getByLabel('Personagens ativos (subcontas)',{exact:true}).fill('6');
       await page.getByLabel('Contas GameForge (lobbies)',{exact:true}).fill('6');
       await page.getByLabel('Lobbies com agente da plataforma',{exact:true}).fill('6');
@@ -57,7 +59,6 @@ test('estimate updates automatically without navigation, scroll jumps or losing 
       await page.getByLabel('Lobbies com agente da plataforma',{exact:true}).fill('1');
       const proxy = page.getByLabel('Lobbies com pacote de proxies da plataforma',{exact:true});
       await proxy.focus();
-      await page.evaluate(() => document.documentElement.style.scrollBehavior = 'auto');
       await proxy.scrollIntoViewIfNeeded();
       const y = await page.evaluate(() => scrollY);
       await proxy.fill('1');

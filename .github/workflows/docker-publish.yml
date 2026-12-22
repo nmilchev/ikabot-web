@@ -167,7 +167,12 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/browser-tests" --no-save playwright@1.58.2
           export NODE_PATH="$RUNNER_TEMP/browser-tests/node_modules"
           node "$NODE_PATH/playwright/cli.js" install --with-deps chromium
-          node --test .github/scripts/test_agent_update_confirmation.cjs .github/scripts/test_access_interface.cjs .github/scripts/test_offer_interface.cjs .github/scripts/test_support_interface.cjs .github/scripts/test_mobile_interface.cjs .github/scripts/test_manual_control_touch.cjs .github/scripts/test_ip_sharing_interface.cjs
+          set -o pipefail
+          node --test --test-reporter=spec .github/scripts/test_agent_update_confirmation.cjs .github/scripts/test_access_interface.cjs .github/scripts/test_offer_interface.cjs .github/scripts/test_support_interface.cjs .github/scripts/test_mobile_interface.cjs .github/scripts/test_manual_control_touch.cjs .github/scripts/test_ip_sharing_interface.cjs | tee "$RUNNER_TEMP/browser-tests.log" || {
+            # The failed test and its reason, readable on the run page without opening the log.
+            sed -n '/failing tests:/,$p' "$RUNNER_TEMP/browser-tests.log" | grep -E '✖|Error|assert|at .*\.cjs' | head -8 | cut -c1-400 | sed 's/^/::error::/'
+            exit 1
+          }
 
   build:
     needs: validate
