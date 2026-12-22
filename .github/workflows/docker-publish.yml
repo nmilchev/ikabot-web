@@ -150,6 +150,7 @@ jobs:
           cd agent_v2
           PYTHONPATH=. python -m unittest discover -s tests -p test_interaction_rule.py
           PYTHONPATH=. python -m unittest discover -s tests -p test_raid_ship_share.py
+          PYTHONPATH=. python -m unittest discover -s tests -p test_spy_target_left.py
           PYTHONPATH=. python -m unittest discover -s tests -p test_ships_held.py
 
       - name: Test manual control gateway

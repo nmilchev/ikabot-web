@@ -160,6 +160,7 @@ class SpyRunner(BaseRunner):
             # ── Refresh da ilha alvo antes de espionar ────────────────────────
             # Atualiza o dump da ilha com state ao vivo (cidade pode ter virado
             # vacation, sumido, mudado dono, etc) e melhora o sorting do world spy.
+            island_data: dict = {}
             try:
                 island_data = client.fetch_island_by_id(island_id)
                 if island_data:
@@ -177,6 +178,21 @@ class SpyRunner(BaseRunner):
                     action_job_id=last_action_job_id,
                     safehouse_position=safehouse_position,
                 )
+
+            # ── N-404: o alvo ainda está na ilha? ─────────────────────────────
+            # Contas apagadas somem do mapa. Sem a cidade o jogo não devolve os dados da missão, e o job
+            # insistia 8 ciclos até culpar a falta de espiões.
+            left = self._target_left(island_data, island_id, target_city_id, target_owner_id)
+            if left:
+                self.log(jid, "info",
+                    f"Alvo {target_owner}/{target_city_name}: "
+                    + ("a cidade não existe mais na ilha." if left == "target_gone" else "a cidade mudou de dono.")
+                    + " Espionagem encerrada.")
+                result_data = {"aborted": left, "missions_done": missions_done, "missions_failed": [],
+                               "target_city_id": target_city_id, "source_city_id": city_id}
+                self.save_game_client(ga_id, client)
+                self._notify_parent(jid, inputs, success=True, data=result_data)
+                return RunnerResult(success=True, data=result_data)
 
             # ── Pular missões já cobertas por relatórios válidos ──────────────
             # (mesma cidade para city-scope, qualquer cidade do player para player-scope)
@@ -1600,6 +1616,21 @@ class SpyRunner(BaseRunner):
             return RunnerResult(success=True, data={"skipped": "interaction_blocked", "code": verdict.get("code")})
         return RunnerResult(success=True, reschedule_seconds=int(verdict.get("wait_seconds") or ERROR_RESCHEDULE),
                             reschedule_inputs={**inputs, "__recovery": recovery})
+
+    @staticmethod
+    def _target_left(island: dict, island_id: str, target_city_id: str, target_owner_id: str) -> str:
+        """"target_gone" / "target_owner_changed" when the island just read no longer has the target; "" otherwise.
+
+        Only a complete reading of the right island counts: a failed or empty one says nothing about the target.
+        """
+        cities = (island or {}).get("cities") or []
+        if not cities or str(island.get("island_id") or "") != str(island_id):
+            return ""
+        city = next((c for c in cities if str(c.get("id") or "") == str(target_city_id)), None)
+        if city is None:
+            return "target_gone"
+        owner = str(city.get("owner_id") or "")
+        return "target_owner_changed" if owner and target_owner_id and owner != str(target_owner_id) else ""
 
     def _notify_parent(self, jid: str, inputs: dict, *, success: bool, data: dict) -> None:
         """Notifica runner pai (WorldSpyRunner ac=16) via mailbox pattern.
