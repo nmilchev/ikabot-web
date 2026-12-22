@@ -87,3 +87,23 @@ class RaidReview:
             for uid, qty in required.items():
                 stock[uid] -= qty
         return True
+
+
+def origin_choices(rows, unassigned):
+    """Accounts each row may switch to (one row per account on a target), and the origin shared by the whole batch."""
+    used = {}
+    for row in rows:
+        used.setdefault(row["target"]["city_id"], set()).add(row["account"]["ga_id"])
+    for row in rows:
+        row["taken"] = used[row["target"]["city_id"]]
+        row["spare"] = next((a["ga_id"] for a in row["target"]["accounts"] if a["ga_id"] not in row["taken"]), "")
+    first = next((item["target"] for item in [*rows, *unassigned]), None)
+    if not first:
+        return {}
+    shared = {"accounts": sorted(first["accounts"], key=lambda a: a["account"].casefold())}
+    accounts = {row["account"]["ga_id"] for row in rows}
+    if len(accounts) == 1 and not unassigned:
+        sources = {row["source"] for row in rows}
+        shared.update(ga_id=accounts.pop(), source=sources.pop() if len(sources) == 1 else "",
+                      cities=sorted(rows[0]["account"]["cities"], key=lambda c: c["city"].casefold()))
+    return shared

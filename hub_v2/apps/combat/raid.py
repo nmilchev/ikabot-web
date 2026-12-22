@@ -15,14 +15,14 @@ from .services.report_parser import unit_icon, unit_name
 ORDER = (303, 308, 302, 315, 319, 305, 306, 307, 304, 313, 301, 312, 309, 311, 310)
 DEFAULT = {"303": 30, "305": 6}
 REPLENISH = {
-    "off": ("Não pedir reposição", "O saque não solicita treino. O Manter continua independente."),
-    "maintain": ("Usar apenas o Manter", "Antecipa a verificação do Manter ativo até a meta configurada."),
-    "all": ("Repor todas as perdas", "Usa as baixas confirmadas e desconta o que o Manter já cobriu."),
+    "off": ("Não pedir reposição", "O saque não pede treino"),
+    "maintain": ("Usar apenas o Manter", "Até a meta do Manter ativo"),
+    "all": ("Repor todas as perdas", "Todas as baixas, sem repetir o que já está no Manter"),
 }
 SHORTAGE = {
-    "wait": ("Aguardar tropas", "Retoma quando a cidade de origem tiver o mínimo exigido."),
-    "other": ("Procurar outra cidade", "Usa outra cidade do personagem com tropas suficientes. Se nenhuma atender, aguarda."),
-    "stop": ("Encerrar o saque", "Cancela as viagens restantes para esse alvo."),
+    "wait": ("Aguardar tropas", "Na cidade de origem, até ter o mínimo"),
+    "other": ("Procurar outra cidade", "Sai de outra cidade; sem nenhuma, aguarda"),
+    "stop": ("Encerrar o saque", "Cancela as viagens que restam"),
 }
 
 
@@ -43,7 +43,7 @@ class RaidSettingsView(LoginRequiredMixin, View):
         if ga and not chosen:
             raise Http404
         chosen = chosen or next((g for g in accounts if g.server_id == server), None) or next(iter(accounts), None)
-        profiles = {str(g.pk): {"name": g.name, **(g.raidpolicy.payload() if hasattr(g, "raidpolicy") else
+        profiles = {str(g.pk): {"name": g.name, "custom": hasattr(g, "raidpolicy"), **(g.raidpolicy.payload() if hasattr(g, "raidpolicy") else
                     {"units": DEFAULT, "replenish": "all", "shortage": "wait"})} for g in accounts}
         fleets = {pk: (base or {}).get("max_transporters") or 0 for pk, base in
                   AccountSnapshot.objects.filter(game_account__in=accounts).values_list("game_account_id", "base_snapshot")}
@@ -65,7 +65,12 @@ class RaidSettingsView(LoginRequiredMixin, View):
         except ValueError:
             return HttpResponseBadRequest("Personagem ou quantidade inválida.")
         ga = get_object_or_404(self.accounts(), pk=pk)
-        if data.get("save_fleet") == "1":
+        # N-403: one save button; each part is written only when it changed, so saving the ships of a character on the
+        # agent's own rule does not give it troop rules.
+        fleet, army = data.get("save_fleet") == "1", data.get("save_army") == "1"
+        if data.get("save_army") == "0" and not fleet and data.get("reset") != "1":
+            return redirect(reverse("combat:raid-settings") + f"?ga={ga.pk}")
+        if fleet and data.get("reset") != "1":
             value = data.get("distribution", "")
             if not value.isdecimal() or len(value) > 2 or int(value) > 99:
                 return HttpResponseBadRequest("Informe um percentual entre 0 e 99.")
@@ -74,11 +79,12 @@ class RaidSettingsView(LoginRequiredMixin, View):
                 return HttpResponseBadRequest("O mínimo para partir deve ficar entre 1% e 100%.")
             RaidFleetPolicy.objects.update_or_create(game_account=ga, defaults={
                 "distribution_percent": int(value), "departure_percent": int(departure)})
-            messages.success(request, f"Reserva dinâmica de {ga.name} salva. Vale a partir da próxima consulta.")
-            return redirect(reverse("combat:raid-settings") + f"?ga={ga.pk}")
+            if not army:
+                messages.success(request, f"Mercantes de {ga.name} salvos.")
+                return redirect(reverse("combat:raid-settings") + f"?ga={ga.pk}")
         if data.get("reset") == "1":
             RaidPolicy.objects.filter(game_account=ga).delete()
-            messages.success(request, "Configuração removida. Novos saques usarão a regra padrão do agente.")
+            messages.success(request, f"{ga.name} voltou à regra do agente.")
         else:
             if (not any(units.values()) or not all(0 <= n <= 9999 for n in units.values())
                     or data.get("replenish") not in REPLENISH or data.get("shortage") not in SHORTAGE):
@@ -87,5 +93,5 @@ class RaidSettingsView(LoginRequiredMixin, View):
                 "units": {k: v for k, v in units.items() if v},
                 "replenish": data["replenish"], "shortage": data["shortage"],
             })
-            messages.success(request, f"Configuração salva para {ga.name}. A regra de falta de tropas será consultada na próxima tentativa.")
+            messages.success(request, f"Tropas para saque de {ga.name} salvas.")
         return redirect(reverse("combat:raid-settings") + f"?ga={ga.pk}")

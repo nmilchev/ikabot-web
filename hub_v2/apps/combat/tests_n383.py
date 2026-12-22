@@ -48,7 +48,16 @@ class TestRaidPolicy(TestCase):
         self.assertFalse(RaidPolicy.objects.filter(game_account=self.ga).exists())
         policy = RaidFleetPolicy.objects.get(game_account=self.ga)
         self.assertEqual((policy.distribution_percent, policy.departure_percent), (20, 80))
-        self.assertContains(self.client.get(url), "Salvar mercantes")
+        self.assertContains(self.client.get(url), 'name="save_fleet"')
+        # N-403: the page's one button writes only the part that changed
+        army = {**data, "distribution": 30, "unit_305": 6, "replenish": "all", "shortage": "wait"}
+        self.client.post(url, {**army, "save_fleet": 0, "save_army": 0})
+        self.assertFalse(RaidPolicy.objects.filter(game_account=self.ga).exists())
+        self.client.post(url, {**army, "save_fleet": 0, "save_army": 1})
+        self.assertEqual(RaidPolicy.objects.get(game_account=self.ga).units, {"305": 6})
+        self.assertEqual(RaidFleetPolicy.objects.get(game_account=self.ga).distribution_percent, 20)
+        self.client.post(url, {**army, "save_fleet": 1, "save_army": 1})
+        self.assertEqual(RaidFleetPolicy.objects.get(game_account=self.ga).distribution_percent, 30)
 
     def test_shortage_reloaded_at_dispatch_only_for_automatic_departures(self):
         from apps.jobs.services.dispatch import build_payload
@@ -141,7 +150,7 @@ class TestReview(TestCase):
         self.client.force_login(get_user_model().objects.create_superuser(username="admin", password="pw"))
         data = dict(server_id="s78-br",target=["88:32:42"],pick=f.pick+":55")
         result = self.client.post(reverse("worldintel:raid-review"),data)
-        self.assertContains(result,"Origem alternativa possível")
+        self.assertContains(result,"Pode sair de")
         self.assertNotContains(result,"Bloqueado")
         self.assertFalse(Job.objects.exists())
 

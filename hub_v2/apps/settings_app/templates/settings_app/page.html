@@ -285,7 +285,7 @@
   </div>
 
   <div class="p-5">
-    <p class="text-xs text-muted mb-4">Define os valores usados para montar o comando de instalaÃ§Ã£o do agent em NÃ³s &amp; Agents.</p>
+    <p class="text-xs text-muted mb-4">Define os valores usados para montar o comando de instalação do agent em Nós &amp; Agents.</p>
     <form method="post" action="{% url 'settings_app:agent-deploy-save' %}">
       {% csrf_token %}
       <div class="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -395,7 +395,6 @@
   <div class="p-5">
     <form method="post" action="{% url 'settings_app:spy-intel-save' %}">
       {% csrf_token %}
-      <p class="form-help mb-4">Prazos globais contados desde o primeiro registro. A regra é aplicada na coleta, inclusive ao reler um relatório. Salvar não recalcula o histórico. O limite de recursos também define o filtro inicial de Alvos.</p>
       <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
         {% for field in spy_intel_form %}
         <div>

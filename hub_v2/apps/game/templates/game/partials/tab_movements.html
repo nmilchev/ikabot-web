@@ -39,13 +39,12 @@
     {# N-378: the part of the merchant ships each raid keeps; no other job loads them #}
     <div class="gm-stat" style="--gm-c: var(--ik-bad); --gm-soft: rgba(187,81,67,.12);">
       <span class="gm-stat-ic" style="color: var(--ik-bad); font-size: 18px;"><i class="bi bi-lock-fill"></i></span>
-      <div class="min-w-0">
+      <div class="min-w-0" style="flex: 1;">
         <p class="gm-stat-l">Mercantes reservados</p>
         <p class="gm-stat-v">{{ rs.kept|intcomma }}</p>
+        <div class="gm-split" title="Cada saque parte com {{ rs.departure_percent }}% da cota ou mais">{% for row in rs.rows %}<i class="{% if row.ships_out %}sea{% endif %}" style="flex: {{ row.share }};"></i>{% endfor %}{% if rs.reserve %}<i class="free" style="flex: {{ rs.reserve }};"></i>{% endif %}</div>
         {% for row in rs.rows %}<p class="gm-stat-s truncate" title="Roubar {{ row.name }}">{{ row.name }} · {{ row.share|intcomma }}{% if row.loading %} · Carregando{% elif row.ships_out %} <span style="color: var(--ik-sea);">· {% if row.ships_out >= row.share %}no mar{% else %}{{ row.ships_out|intcomma }} no mar{% endif %}</span>{% endif %}</p>{% endfor %}
-        <p class="gm-stat-s">Distribuição · {{ rs.reserve|intcomma }} ({{ rs.distribution_percent }}%)</p>
-        <p class="gm-stat-s">Partida · {{ rs.departure_percent }}% da cota</p>
-        {% if rs.transporting %}<p class="gm-stat-s">Em transporte · {{ rs.transporting|intcomma }}</p>{% endif %}
+        <p class="gm-stat-s">Distribuição · {{ rs.reserve|intcomma }}{% if rs.transporting %} <span style="color: var(--ik-sea);">· {{ rs.transporting|intcomma }} em transporte</span>{% endif %}</p>
       </div>
     </div>
     {% endwith %}{% endif %}

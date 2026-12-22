@@ -32,7 +32,7 @@ class RaidSelectionTests(TestCase):
         job.save()
         panel = self.client.get(reverse("worldintel:targets"), {"view":"raid"})
         self.assertContains(panel, "Fila de A")
-        self.assertContains(panel, "4 saques")
+        self.assertContains(panel, "<b>4</b> saques")
         self.assertContains(panel, "Voltando")
         job.refresh_from_db()
         self.assertEqual(json.loads(job.inputs_json),initial)
@@ -108,6 +108,68 @@ class RaidSelectionTests(TestCase):
         child = Job.objects.get(pk=response.json()["new_job_id"])
         self.assertEqual(json.loads(child.inputs_json)["raid_queue"], queue)
         self.assertEqual(child.workflow_id, job.workflow_id)
+
+    def test_voyage_places_the_fleet_between_the_ports(self):
+        from datetime import timedelta
+        from types import SimpleNamespace
+        from django.utils import timezone
+        from .services.raid_queue import voyage
+        now = timezone.now()
+        job = SimpleNamespace(created_at=now - timedelta(minutes=30), scheduled_for=now + timedelta(minutes=92))
+        stamp = now.timestamp()
+        out = voyage(job, {"_phase": "check_battle"}, 7200, stamp)
+        self.assertEqual((out["stage"], out["at"]), ("out", 25))
+        cycle = SimpleNamespace(created_at=now, scheduled_for=now + timedelta(minutes=15))
+        self.assertEqual(voyage(cycle, {"_phase": "check_battle"}, 7200, stamp)["stage"], "fight")
+        back = voyage(job, {"_phase": "wait_movements", "_return_pending": True, "_return_eta": int(stamp) + 1800}, 7200, stamp)
+        self.assertEqual((back["stage"], back["at"]), ("back", 25))
+        self.assertEqual(voyage(job, {"_return_pending": True, "_loading": True}, 7200, stamp)["stage"], "loading")
+        self.assertEqual(voyage(job, {}, None, stamp)["stage"], "port")
+
+    def test_dragging_moves_a_waiting_target_and_ignores_a_bad_position(self):
+        from .services.raid_queue import edit_pending
+        data = {"raid_queue": [{"city": c} for c in "abcd"]}
+        self.assertTrue(edit_pending(None, data, "a", "move", "2"))
+        self.assertEqual([i["city"] for i in data["raid_queue"]], list("bcad"))
+        for bad in ("9", "-1", "", None, "x"):
+            self.assertFalse(edit_pending(None, data, "a", "move", bad))
+        self.assertEqual([i["city"] for i in data["raid_queue"]], list("bcad"))
+
+    def test_queue_totals_follow_the_trip_and_count_the_paused_apart(self):
+        from .services.raid_queue import queue_totals
+        def panel(label, paused=False):
+            return {"paused": paused, "current": {"voyage": {"label": label}}}
+        self.assertEqual(queue_totals([panel("Voltando"), panel("Indo"), panel("Voltando"), panel("Indo", True)]),
+                         [("Indo", 1), ("Voltando", 2), ("Pausada", 1)])
+
+    def test_targets_sort_both_ways_with_the_unknown_and_multi_last(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from .services.targets import SORTS, sort_targets
+        now = timezone.now()
+        def target(name, total, trip, troops, owner, multi=False):
+            return {"name": name, "total": total, "trip": trip, "troops": troops or 0, "ships": 0, "garrison_at": None if troops is None else now, "owner": owner, "ally": "",
+                    "read_at": now - timedelta(hours=trip), "expires_at": now + timedelta(hours=trip), "multi": multi,
+                    "resources": [{"key": k, "amount": total} for k in ("wood", "wine", "marble", "crystal", "sulfur")]}
+        rows = [target("a", 100, 3, 5, "Zeca"), target("b", 300, 0, None, "ana"), target("c", 200, 1, 0, "Bia"),
+                target("m", 900, 2, 0, "Caio", multi=True)]
+        names = lambda *args: "".join(t["name"] for t in sort_targets(rows, *args))
+        self.assertEqual(names(), "bcam")
+        self.assertEqual(names("", True), "acbm")
+        self.assertEqual(names("near"), "cabm")
+        self.assertEqual(names("near", True), "acbm")
+        self.assertEqual(names("weak"), "cabm")
+        self.assertEqual(names("owner"), "bcam")
+        self.assertEqual(names("owner", True), "acbm")
+        for key, _label in SORTS:
+            self.assertEqual(len(sort_targets(rows, key)), 4)
+
+    def test_the_sort_control_sits_on_the_list_and_keeps_the_choice(self):
+        self.login_admin()
+        page = self.client.get(reverse("worldintel:targets"), {"view": "raid", "res": "owner", "dir": "rev"})
+        self.assertContains(page, '<option value="owner" selected>Jogador</option>', html=True)
+        self.assertContains(page, '<input type="hidden" name="dir" value="rev">', html=True)
+        self.assertEqual(self.client.get(reverse("worldintel:targets"), {"view": "raid", "res": "x"}).context["res"], "")
 
     def test_estimate_bounds_and_unknown_capacity(self):
         from .services.raid_queue import estimate
@@ -207,7 +269,7 @@ class RaidSelectionTests(TestCase):
         response = self.client.post(reverse("worldintel:raid-review"), {
             "server_id": "s78-br", "raid_mode": "queue", "target": ["99:32:42", "88:32:42"],
             "pick": self.pick+":44"})
-        self.assertContains(response, "Em fila por personagem")
+        self.assertContains(response, 'value="queue" checked')
         self.assertContains(response, "0.10.0")
         self.assertContains(response, 'data-move="up"', count=2)
         self.assertFalse(Job.objects.filter(action_code=1008).exists())
@@ -340,6 +402,53 @@ class RaidSelectionTests(TestCase):
         create.reset_mock()
         self.submit(pick=self.pick+":44", origin_99=self.pick+":999")
         create.assert_called_once_with("88", "32", self.pick, source_city_id="44")
+
+    def second_account(self):
+        other = GameAccount.objects.create(account=self.account, lobby_account_id=2, name="B",
+                                           server_id="s78-br", server_number=78, server_language="br")
+        AccountSnapshot.objects.create(account=self.account, game_account=other, cities=[
+            {"id": 66, "x": 48, "y": 50, "name": "Porto B"}])
+        return str(other.pk)
+
+    def review(self, **data):
+        self.login_admin()
+        return self.client.post(reverse("worldintel:raid-review"), {"server_id": "s78-br", **data})
+
+    def test_the_review_switches_and_adds_accounts(self):
+        other = self.second_account()
+        page = self.review(target=["88:32:42"], origin_88=[self.pick+":44"])
+        row = page.context["rows"][0]
+        self.assertEqual((row["account"]["account"], row["source"], row["spare"]), ("A", "44", other))
+        self.assertContains(page, f'value="{other}:"')
+        page = self.client.post(reverse("worldintel:raid-review"), {
+            "server_id": "s78-br", "target": ["88:32:42"], "origin_88": [other+":", self.pick+":"]})
+        self.assertEqual([(r["account"]["account"], r["source"], r["spare"]) for r in page.context["rows"]],
+                         [("B", "66", ""), ("A", "55", "")])
+        self.assertFalse(Job.objects.exists())
+
+    def test_the_review_knows_the_account_shared_by_all(self):
+        other = self.second_account()
+        page = self.review(target=["88:32:42", "99:32:42"], origin_88=other+":", origin_99=other+":")
+        self.assertEqual((page.context["shared"]["ga_id"], page.context["shared"]["source"]), (other, "66"))
+        page = self.client.post(reverse("worldintel:raid-review"), {
+            "server_id": "s78-br", "target": ["88:32:42", "99:32:42"], "origin_88": other+":", "origin_99": self.pick+":"})
+        self.assertNotIn("ga_id", page.context["shared"])
+
+    @patch("apps.espionage.api.views._choose_raid_account", return_value=[])
+    @patch("apps.espionage.api.views._parse_enemy_intel", return_value={})
+    def test_a_target_nobody_beats_waits_for_an_account_and_stays_out_of_the_batch(self, parse, choose):
+        page = self.review(target=["88:32:42", "99:32:42"], origin_99=self.pick+":")
+        self.assertEqual([i["target"]["city_id"] for i in page.context["unassigned"]], ["88"])
+        self.assertContains(page, 'name="pending" value="88:32:42"')
+        self.assertContains(page, 'name="target"', count=1)
+        self.assertFalse(page.context["blocked"])
+        page = self.client.post(reverse("worldintel:raid-review"), {
+            "server_id": "s78-br", "target": ["99:32:42"], "pending": ["88:32:42"],
+            "origin_99": self.pick+":", "origin_88": self.pick+":44"})
+        self.assertEqual([r["target"]["city_id"] for r in page.context["rows"]], ["99", "88"])
+        with patch("apps.telegram.api.webhook._create_raid_job", return_value=(True, "ok")) as create:
+            self.submit(target=["99:32:42"], pending=["88:32:42"], origin_99=self.pick+":", origin_88="")
+        create.assert_called_once_with("99", "32", self.pick, source_city_id="55")
 
     @patch("apps.telegram.api.webhook._create_raid_job")
     def test_review_cannot_dispatch(self, create):

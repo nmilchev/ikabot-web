@@ -4,44 +4,36 @@
 {% block content %}
 {% include "combat/raid_styles.html" %}
 {{ profiles|json_script:"raid-profiles" }}
-<form id="fleet-form" method="post" hx-boost="false">{% csrf_token %}<input type="hidden" name="save_fleet" value="1"></form>
 <form id="army" method="post" hx-boost="false" x-data="{
   ga:'{{ chosen.pk }}', profiles:JSON.parse(document.getElementById('raid-profiles').textContent),
+  saved:JSON.parse(document.getElementById('raid-profiles').textContent),
   get rule(){return this.profiles[this.ga]},
   get reserve(){return Math.ceil(this.rule.merchants*this.rule.distribution/100)},
   get quota(){return Math.max(0,this.rule.merchants-this.reserve)},
   get requiredShips(){return Math.ceil(this.quota*this.rule.departure/100)},
   get total(){return Object.values(this.rule.units).reduce((s,v)=>s+Number(v||0),0)},
-  setQty(id,n){this.rule.units[id]=Math.min(9999,Math.max(0,Math.floor(Number(n)||0)))},
-  label(name){return this.$root.querySelector('input[name='+name+']:checked')?.parentNode.querySelector('b').textContent}
+  part(r,keys){return JSON.stringify(keys.map(k=>k==='units'?Object.entries(r.units).filter(e=>e[1]>0).map(e=>[e[0],Number(e[1])]).sort():r[k]))},
+  changed(keys){return this.part(this.rule,keys)!==this.part(this.saved[this.ga],keys)},
+  get armyDirty(){return this.changed(['units','replenish','shortage'])},
+  get fleetDirty(){return this.changed(['distribution','departure'])},
+  setQty(id,n){this.rule.units[id]=Math.min(9999,Math.max(0,Math.floor(Number(n)||0)))}
 }">
   {% csrf_token %}
   <div class="rowt spread"><h1>Combates</h1><a class="btn btn-secondary btn-sm" href="{% url 'worldintel:targets' %}?view=raid" :href="'{% url 'worldintel:targets' %}?view=raid&ga='+ga"><i class="bi bi-gem"></i> Ver alvos</a></div>
   <div class="tabs"><a href="{% url 'combat:list' %}">Histórico</a><a href="{% url 'combat:simulator' %}">Simulador</a><b><i class="bi bi-shield-shaded"></i> Tropas para saque</b></div>
   {% if chosen %}
   <input type="hidden" name="ga" :value="ga">
+  <input type="hidden" name="save_army" :value="armyDirty?1:0">
+  <input type="hidden" name="save_fleet" :value="fleetDirty?1:0">
+  <div class="who">
+    <i class="bi bi-person-circle"></i>
+    <select id="person" class="filter-select" aria-label="Personagem" x-model="ga">{% for g in characters %}<option value="{{ g.pk }}">{{ g.name }} · {{ g.server_id }}</option>{% endfor %}</select>
+    <span class="who-tag" x-show="!rule.custom">Regra do agente</span>
+  </div>
   <div class="panes">
     <div class="army-main">
-      <section class="pane fleet-settings">
-        <input form="fleet-form" type="hidden" name="ga" :value="ga">
-        <div class="rowt spread"><h2><i class="bi bi-water"></i> Reserva dinâmica de mercantes</h2>
-          <select class="filter-select" id="mobileWho" aria-label="Personagem" x-model="ga">{% for g in characters %}<option value="{{ g.pk }}">{{ g.name }} · {{ g.server_id }}</option>{% endfor %}</select></div>
-        <div class="fleet-values">
-          <label for="distribution">Para distribuição (% da frota)
-            <input form="fleet-form" id="distribution" name="distribution" class="filter-select" type="number" min="0" max="99" step="1" required x-model.number="rule.distribution"></label>
-          <label for="departure">Mínimo para partir (% da cota)
-            <input form="fleet-form" id="departure" name="departure" class="filter-select" type="number" min="1" max="100" step="1" required x-model.number="rule.departure"></label>
-          <button form="fleet-form" class="btn btn-secondary btn-sm" type="submit">Salvar mercantes</button>
-        </div>
-        <div class="nhint" aria-live="polite" x-show="rule.merchants > 0 && rule.distribution >= 0 && rule.distribution < 100 && rule.departure > 0 && rule.departure <= 100">
-          <b>Com um saque ativo</b> · <span x-text="reserve"></span> para distribuição · <span x-text="quota"></span> para saque · mínimo de <span x-text="requiredShips"></span> para uma carga completa
-        </div>
-        <p class="form-help mt-2">Sem saque ativo, todos os mercantes ficam livres. Com saque, os transportes em curso já contam para a distribuição. O restante é dividido entre os alvos ativos.</p>
-        <p class="form-help">Cada viagem espera <b x-text="rule.departure + '%'"></b> da sua cota, salvo se as tropas e a carga couberem em menos barcos. Requer agente 0.12.0 ou superior.</p>
-      </section>
       <div class="pane">
-        <div class="rowt spread"><h2>Mínimo por ataque</h2><button type="button" class="link-sea text-sm" @click="rule.units={303:30,305:6}">Restaurar tropas padrão</button></div>
-        <small>Escolha a quantidade mínima de cada unidade. Zero remove a exigência.</small>
+        <div class="rowt spread"><h2>Mínimo por ataque</h2><button type="button" class="link-sea text-sm" @click="rule.units={303:30,305:6}">Restaurar padrão</button></div>
         <div class="units">
           {% for u in troops %}
           <div class="unit" :class="{chosen:rule.units[{{ u.id }}]>0}">
@@ -62,36 +54,36 @@
           <fieldset><legend><i class="bi bi-arrow-repeat"></i> Reposição após combate</legend>
           {% for key,info in replenish.items %}<label><input type="radio" name="replenish" value="{{ key }}" x-model="rule.replenish"><span><b>{{ info.0 }}</b><small>{{ info.1 }}</small></span></label>{% endfor %}
           </fieldset>
-          <fieldset><legend><i class="bi bi-signpost-split"></i> Se faltar tropa antes de partir</legend>
+          <fieldset><legend><i class="bi bi-signpost-split"></i> Se faltar tropa</legend>
           {% for key,info in shortage.items %}<label><input type="radio" name="shortage" value="{{ key }}" x-model="rule.shortage"><span><b>{{ info.0 }}</b><small>{{ info.1 }}</small></span></label>{% endfor %}
           </fieldset>
         </div>
-        <div id="case383" aria-live="polite">
-          <div class="nk"><i class="bi bi-lightbulb"></i> Exemplo de perdas · Argos</div>
-          <div class="facts"><span><b>8</b> baixas confirmadas</span><span><b>3</b> já na fila do Manter</span><span><b x-text="rule.replenish==='all'?'+5':'+0'"></b> pelo saque</span></div>
-          <p x-show="rule.replenish==='all'">O saque solicita mais 5 unidades, sem repetir as 3 já na fila.</p>
-          <p x-show="rule.replenish==='maintain'">O Manter verifica a meta. Se as 3 unidades bastarem para atingi-la, as outras 5 não serão repostas.</p>
-          <p x-show="rule.replenish==='off'">O saque não solicita treino. As 3 unidades seguem na fila.</p>
-          <p><b>Se faltarem 8 para o próximo ataque</b></p>
-          <p x-show="rule.shortage==='wait'">A próxima viagem aguarda o mínimo em Argos, mesmo se for necessário enviar reforços.</p>
-          <p x-show="rule.shortage==='other'">Se Corinto tiver a composição completa, o ataque sai de lá. Senão, aguarda.</p>
-          <p x-show="rule.shortage==='stop'">O saque termina. O treino em andamento continua.</p>
+      </section>
+      <section class="pane fleet-settings">
+        <div class="rowt spread"><h2><img src="{% static 'game/units/barco_mercante.png' %}" alt=""> Mercantes durante o saque</h2><b class="fleet-total" x-show="rule.merchants>0"><span x-text="rule.merchants"></span></b></div>
+        <div class="fleet-bar" x-show="rule.merchants>0" role="img" :aria-label="quota+' para saque e '+reserve+' para distribuição'">
+          <span class="raid" :style="'flex:'+Math.max(quota,1)"><b x-text="quota"></b> saque</span><span class="send" x-show="reserve>0" :style="'flex:'+reserve"><b x-text="reserve"></b></span>
+        </div>
+        <div class="fleet-values">
+          <label for="distribution"><i class="bi bi-box-seam"></i><span>Para distribuição<small><span x-text="reserve"></span> barcos</small></span>
+            <em><input id="distribution" name="distribution" type="number" min="0" max="99" step="1" required x-model.number="rule.distribution">%</em></label>
+          <label for="departure"><i class="bi bi-send"></i><span>Mínimo para partir<small><span x-text="requiredShips"></span> de <span x-text="quota"></span></small></span>
+            <em><input id="departure" name="departure" type="number" min="1" max="100" step="1" required x-model.number="rule.departure">%</em></label>
         </div>
       </section>
     </div>
     <div class="pane sum">
-      <label for="person" class="nk">Personagem</label><select id="person" class="filter-select" x-model="ga">{% for g in characters %}<option value="{{ g.pk }}">{{ g.name }} · {{ g.server_id }}</option>{% endfor %}</select>
-      <h2><span x-text="rule.name"></span> · <span x-text="total"></span> tropas</h2>
+      <h2><span x-text="rule.name"></span></h2>
+      <div class="nk"><span x-text="total"></span> tropas por ataque</div>
       {% for u in troops %}<div class="rowt" x-show="rule.units[{{ u.id }}]>0"><img src="{% static u.icon %}" alt="">{{ u.name }}<strong>× <span x-text="rule.units[{{ u.id }}]"></span></strong></div>{% endfor %}
-      <button id="jump" type="button" @click="document.getElementById('policies').scrollIntoView({block:'center',behavior:'smooth'})">
-        <span class="nk">Após o combate <i class="bi bi-chevron-down"></i></span>
+      <div class="rowt"><img src="{% static 'game/units/barco_mercante.png' %}" alt="">Mercantes<strong x-text="quota"></strong></div>
+      <div id="jump">
         {% for key,info in replenish.items %}<span x-show="rule.replenish==='{{ key }}'"><i class="bi bi-arrow-repeat"></i> {{ info.0 }}</span>{% endfor %}
         {% for key,info in shortage.items %}<span x-show="rule.shortage==='{{ key }}'"><i class="bi bi-signpost-split"></i> {{ info.0 }}</span>{% endfor %}
-      </button>
-      <div class="nhint"><b><i class="bi bi-shield-check"></i> Saque automático</b><br>Composição e reposição valem para novos saques. A regra de falta de tropas é revista a cada tentativa dos saques com composição configurada. A partir do agente 0.12.1, a busca por outra cidade também vale na primeira saída. A seleção manual continua livre.</div>
-      <button class="btn btn-primary" type="submit" :disabled="!total">Salvar configuração</button>
-      <button class="btn btn-secondary" type="button" @click="profiles[ga]=JSON.parse(document.getElementById('raid-profiles').textContent)[ga]">Descartar alterações</button>
-      <button type="submit" name="reset" value="1" class="link-sea text-sm mt-3" formnovalidate>Voltar à regra do agente</button>
+      </div>
+      <button class="btn btn-primary" type="submit" :disabled="!total||!(armyDirty||fleetDirty)">Salvar</button>
+      <button class="btn btn-secondary" type="button" x-show="armyDirty||fleetDirty" @click="profiles[ga]=JSON.parse(JSON.stringify(saved[ga]))">Descartar</button>
+      <button type="submit" name="reset" value="1" class="link-sea text-sm mt-3" formnovalidate x-show="rule.custom">Voltar à regra do agente</button>
     </div>
   </div>
   {% else %}<div class="pane">Nenhum personagem ativo.</div>{% endif %}

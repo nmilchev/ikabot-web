@@ -49,8 +49,8 @@
   .game-card .gc-tabs > button.text-white { box-shadow: 0 1px 4px rgba(30,60,95,.35); }
   /* on a phone the three tabs share the card's width instead of running past its edge */
   @media (max-width: 480px) { .game-card .gc-tabs { display: flex; max-width: 100%; }
-    .game-card .gc-tabs > button { flex: 1 1 0; min-width: 0; justify-content: center; gap: 4px; padding: 0 6px !important; white-space: nowrap; } }
-  @media (max-width: 380px) { .game-card .gc-tabs > button > i { display: none; } }
+    .game-card .gc-tabs > button { flex: 1 1 auto; min-width: max-content; justify-content: center; gap: 2px; padding: 0 5px !important; white-space: nowrap; }
+    .game-card .gc-tabs > button > i { display: none; } }
   .game-card.gc-accented { border-left: 4px solid var(--gc-accent) !important; }
   .game-card.gc-compact { padding-top: .7rem !important; padding-bottom: .7rem !important; }
   .game-card.gc-compact table td, .game-card.gc-compact table th { padding-top: 2px !important; padding-bottom: 2px !important; }

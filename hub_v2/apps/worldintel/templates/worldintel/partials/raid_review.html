@@ -3,55 +3,90 @@
   {% csrf_token %}
   <input type="hidden" name="server_id" value="{{ server }}">
   <input type="hidden" name="back" value="{{ back }}">
-  <header><i class="bi bi-gem"></i><b>Revisar {{ rows|length }} saque{{ rows|length|pluralize }}</b><button type="button" data-dismiss aria-label="Fechar"><i class="bi bi-x-lg"></i></button></header>
+  <header><i class="bi bi-gem"></i><b>Revisar {% if rows|length == 1 %}1 saque{% elif rows %}{{ rows|length }} saques{% else %}saque{% endif %}</b><button type="button" data-dismiss aria-label="Fechar"><i class="bi bi-x-lg"></i></button></header>
   <article>
     <div class="rr-mode">
-      <label for="rr-order"><i class="bi bi-signpost-split"></i> Ordem dos saques</label>
-      <select id="rr-order" name="raid_mode" class="filter-select">
-        <option value="parallel" {% if not sequential %}selected{% endif %}>Em paralelo</option>
-        <option value="queue" {% if sequential and not insert_next %}selected{% endif %}>Em fila por personagem · adicionar ao fim</option>
-        <option value="next" {% if insert_next %}selected{% endif %}>Em fila · logo após o alvo atual</option>
-      </select>
-      <small>{% if sequential %}Cada personagem segue a ordem abaixo. A próxima cidade aguarda o fim das viagens e o retorno do saque anterior.{% else %}Os alvos dividem os mercantes disponíveis. Escolha a fila para concentrar os barcos em uma cidade por vez.{% endif %}</small>
+      <label title="Todos ao mesmo tempo, dividindo os mercantes"><input type="radio" name="raid_mode" value="parallel" {% if not sequential %}checked{% endif %}><i class="bi bi-distribute-vertical"></i> Em paralelo</label>
+      <label title="Uma cidade por vez, no fim da fila do personagem"><input type="radio" name="raid_mode" value="queue" {% if sequential and not insert_next %}checked{% endif %}><i class="bi bi-list-ol"></i> Em fila</label>
+      <label title="Uma cidade por vez, logo depois do alvo atual"><input type="radio" name="raid_mode" value="next" {% if insert_next %}checked{% endif %}><i class="bi bi-skip-end"></i> Após o atual</label>
     </div>
+    {% if multiple and shared.accounts %}
+    <div class="rr-pick rr-all">
+      <span><i class="bi bi-people-fill"></i> Todos</span>
+      <select class="filter-select" data-all aria-label="Conta para todos os alvos">
+        <option value="" {% if not shared.ga_id %}selected{% endif %} disabled>Contas diferentes</option>
+        {% for a in shared.accounts %}<option value="{{ a.ga_id }}:" {% if a.ga_id == shared.ga_id %}selected{% endif %}>{{ a.account }}</option>{% endfor %}
+      </select>
+      {% if shared.ga_id %}
+      <select class="filter-select" data-all aria-label="Cidade de origem para todos os alvos">
+        <option value="{{ shared.ga_id }}:">Mais perto de cada alvo</option>
+        {% for c in shared.cities %}<option value="{{ shared.ga_id }}:{{ c.city_id }}" {% if c.city_id == shared.source %}selected{% endif %}>{{ c.city }}</option>{% endfor %}
+      </select>
+      {% endif %}
+    </div>
+    {% endif %}
     {% for error in failed %}<p class="issue">{{ error }}</p>{% endfor %}
     {% regroup rows by target.city_id as groups %}
     {% for group in groups %}
-    <div data-raid-group>
+    <div data-raid-group="{{ group.grouper }}">
       <input type="hidden" name="target" value="{{ group.grouper }}:{{ group.list.0.target.island_id }}:{{ group.list.0.target.owner_id|default:'' }}">
-      {% if sequential %}<div class="rr-line rr-tools">
-        <b>{{ group.list.0.target.name }}</b>
-        {% if multiple %}
-        <button type="button" data-move="up" aria-label="Subir {{ group.list.0.target.name }}" {% if forloop.first %}disabled{% endif %}><i class="bi bi-arrow-up"></i></button>
-        <button type="button" data-move="down" aria-label="Descer {{ group.list.0.target.name }}" {% if forloop.last %}disabled{% endif %}><i class="bi bi-arrow-down"></i></button>
-        {% endif %}
-      </div>{% endif %}
     {% for row in group.list %}
     <section>
-      <div class="rr-line"><b>{% if sequential %}{{ row.position }}º · {% else %}{{ row.target.name }} · {% endif %}{{ row.account.account }}</b>
+      <div class="rr-line rr-tools"><b>{% if sequential %}{{ row.position }}º · {% endif %}{{ row.target.name }}</b>
         {% if row.missing %}<span class="tg-chip bad">Bloqueado</span>{% elif row.waiting_units %}<span class="tg-chip gold">Conferir na saída</span>{% else %}<span class="tg-chip good">Pronto</span>{% endif %}
+        {% if sequential and multiple and forloop.first %}
+        <button type="button" data-move="up" aria-label="Subir {{ row.target.name }}" {% if forloop.parentloop.first %}disabled{% endif %}><i class="bi bi-arrow-up"></i></button>
+        <button type="button" data-move="down" aria-label="Descer {{ row.target.name }}" {% if forloop.parentloop.last %}disabled{% endif %}><i class="bi bi-arrow-down"></i></button>
+        {% endif %}
+        <button type="button" data-remove aria-label="Tirar {{ row.target.name }} com {{ row.account.account }}" title="Tirar"><i class="bi bi-x-lg"></i></button>
       </div>
-      <small><i class="bi bi-clock"></i> {{ row.estimate }}</small>
-      {% if row.garrison.defense_changes %}<small>Estimativa após combate · {{ row.garrison.defense_changes }}. Pode haver reposição.</small>{% endif %}
-      {% if row.units %}
-      <small>{% if row.garrison %}Guarnição {% if row.garrison.empty %}vazia{% else %}defendida{% endif %} · {{ row.garrison.date }}{% else %}Guarnição sem confirmação{% endif %} · Muralha {{ row.wall }} ({{ row.wall_source }})</small>
-      {% endif %}
-      <div class="rr-line">
-        <select class="filter-select" name="origin_{{ row.target.city_id }}" aria-label="Origem para {{ row.target.name }}">
+      <div class="rr-pick">
+        <select class="filter-select" data-account aria-label="Conta para {{ row.target.name }}{% if not forloop.first %} ({{ forloop.counter }}){% endif %}">
+          {% for a in row.target.accounts %}<option value="{{ a.ga_id }}:" {% if a.ga_id == row.account.ga_id %}selected{% elif a.ga_id in row.taken %}disabled{% endif %}>{{ a.account }} · {{ a.trip_human }}</option>{% endfor %}
+        </select>
+        <select class="filter-select" name="origin_{{ row.target.city_id }}" aria-label="Origem para {{ row.target.name }}{% if not forloop.first %} ({{ forloop.counter }}){% endif %}">
           {% for c in row.account.cities %}<option value="{{ row.account.ga_id }}:{{ c.city_id }}" {% if c.city_id == row.source %}selected{% endif %}>{{ c.city }} · {{ c.trip_human }}</option>{% endfor %}
         </select>
-        {% for unit in row.units %}<span title="{{ unit.name }}"><img src="{% static unit.icon %}" alt="{{ unit.name }}"> × {{ unit.qty }}</span>{% empty %}<small>Composição automática do agente</small>{% endfor %}
       </div>
-      {% if row.replenish %}<small>{{ row.replenish }} · {{ row.shortage }}</small>{% endif %}
-      {% if row.missing %}<p class="issue">Pendência na origem · {{ row.missing|join:", " }}</p>{% endif %}
-      {% if row.waiting_units %}<small>Faltam agora · {{ row.waiting_units|join:", " }}. A regra de falta de tropas será aplicada na saída.</small>{% endif %}
-      {% if row.alternative %}<small>Origem alternativa possível · {{ row.alternative }}. O agente verificará as cidades na partida. O tempo de viagem pode mudar.</small>{% endif %}
-      <a class="link-sea text-sm" href="{% url 'combat:raid-settings' %}?ga={{ row.account.ga_id }}" target="_blank" rel="noopener">Ajustar tropas e regras <i class="bi bi-box-arrow-up-right"></i></a>
+      <div class="rr-line">
+        {% for unit in row.units %}<span title="{{ unit.name }}"><img src="{% static unit.icon %}" alt="{{ unit.name }}"> × {{ unit.qty }}</span>{% empty %}<a class="link-sea text-sm" title="Definir as tropas" href="{% url 'combat:raid-settings' %}?ga={{ row.account.ga_id }}" target="_blank" rel="noopener"><i class="bi bi-magic"></i> Tropas automáticas</a>{% endfor %}
+      </div>
+      <div class="rr-facts">
+        <span class="tg-chip" title="Pelo estoque espionado e pelos mercantes, sem combate, carga e esperas"><i class="bi bi-clock"></i> {{ row.estimate }}</span>
+        {% if row.units %}
+        {% if not row.garrison %}<span class="tg-chip gold"><i class="bi bi-question-circle"></i> guarnição não lida</span>
+        {% elif row.garrison.empty %}<span class="tg-chip good"><i class="bi bi-shield-slash"></i> sem tropas · {{ row.garrison.date }}</span>
+        {% else %}<span class="tg-chip bad"><i class="bi bi-shield-fill"></i> defendida · {{ row.garrison.date }}</span>{% endif %}
+        <span class="tg-chip" title="{{ row.wall_source }}"><i class="bi bi-bricks"></i> muralha {{ row.wall }}</span>
+        {% endif %}
+        {% if row.garrison.defense_changes %}<span class="tg-chip sea" title="Baixas depois da espionagem; pode ter reposto"><i class="bi bi-shield-check"></i> após combate · {{ row.garrison.defense_changes }}</span>{% endif %}
+      </div>
+      {% if row.missing %}<p class="issue">Falta na origem · {{ row.missing|join:", " }}</p>{% endif %}
+      {% if row.waiting_units %}<small><i class="bi bi-hourglass-split"></i> Faltam agora · {{ row.waiting_units|join:", " }}</small>{% endif %}
+      {% if row.alternative %}<small><i class="bi bi-geo-alt"></i> Pode sair de {{ row.alternative }}</small>{% endif %}
+      {% if row.replenish %}<div class="rr-line"><small><i class="bi bi-arrow-repeat"></i> {{ row.replenish }} &nbsp;<i class="bi bi-signpost-split"></i> {{ row.shortage }}</small>
+        <a class="link-sea text-sm" style="margin-left:auto" href="{% url 'combat:raid-settings' %}?ga={{ row.account.ga_id }}" target="_blank" rel="noopener"><i class="bi bi-sliders"></i> Tropas</a></div>{% endif %}
+      {% if forloop.last and row.spare %}<button type="button" class="link-sea text-sm rr-add" data-add="{{ row.spare }}:"><i class="bi bi-plus-lg"></i> Outra conta</button>{% endif %}
     </section>
     {% endfor %}
     </div>
     {% endfor %}
-    <small>Estimativa pelo estoque espionado e pelos mercantes. Ida e volta sem combate, carga ou esperas. O mínimo para partir é configurado por personagem em Tropas para saque (padrão de 90% da cota), salvo se a carga e as tropas couberem em menos.</small>
+    {% for item in unassigned %}
+    <div data-raid-group="{{ item.target.city_id }}">
+      <input type="hidden" name="pending" value="{{ item.target.city_id }}:{{ item.target.island_id }}:{{ item.target.owner_id|default:'' }}">
+      <section>
+        <div class="rr-line rr-tools"><b>{{ item.target.name }}</b><span class="tg-chip gold">Sem conta</span>
+          <button type="button" data-remove aria-label="Tirar {{ item.target.name }}" title="Tirar"><i class="bi bi-x-lg"></i></button></div>
+        <div class="rr-pick">
+          <select class="filter-select" name="origin_{{ item.target.city_id }}" aria-label="Conta para {{ item.target.name }}">
+            <option value="">Escolher conta</option>
+            {% for a in item.target.accounts %}<option value="{{ a.ga_id }}:">{{ a.account }} · {{ a.trip_human }}</option>{% endfor %}
+          </select>
+        </div>
+        <small>{{ item.reason }}</small>
+      </section>
+    </div>
+    {% endfor %}
   </article>
-  <footer><button type="button" data-refresh class="link-sea text-sm">Atualizar</button><button type="button" data-dismiss class="btn btn-secondary">Voltar</button><button type="submit" class="btn btn-primary" {% if blocked %}disabled{% endif %}>Confirmar {{ rows|length }} saque{{ rows|length|pluralize }}</button></footer>
+  <footer><button type="button" data-refresh class="link-sea text-sm">Atualizar</button><button type="button" data-dismiss class="btn btn-secondary">Voltar</button><button type="submit" class="btn btn-primary" {% if blocked %}disabled{% endif %}>Confirmar{% if rows %} {{ rows|length }} saque{{ rows|length|pluralize }}{% endif %}</button></footer>
 </form>

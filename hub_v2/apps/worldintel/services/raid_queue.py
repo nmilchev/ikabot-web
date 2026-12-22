@@ -1,6 +1,7 @@
 """One active target per character in a confirmed batch. Waiting targets own no ships."""
 import json
 import math
+import unicodedata
 
 from django.db import transaction
 from django.utils import timezone
@@ -53,7 +54,45 @@ def reserve_workflow(ga, item):
     return wf
 
 
-def edit_pending(job, data, city, action):
+def voyage(job, data, trip, now):
+    """Where the current raid is: ``at`` goes from 0 (home port) to 100 (target), ``eta`` is when it gets there."""
+    def number(key):
+        try:
+            return int(data.get(key) or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    def place(share):
+        return round(min(1, max(0, share)) * 100)
+
+    phase = data.get("_phase") or "send"
+    if data.get("_return_pending"):
+        if data.get("_loading"):
+            return {"stage": "loading", "label": "Carregando", "at": 100}
+        eta = number("_return_eta")
+        if eta > now and trip:
+            return {"stage": "back", "label": "Voltando", "at": place((eta - now) / trip), "eta": eta}
+        return {"stage": "back", "label": "Voltando", "at": 50}
+    if phase == "check_battle":
+        # The check is set for the arrival plus a margin; later checks are short battle cycles.
+        eta = number("_poseidon_eta")
+        if not eta and job.scheduled_for and trip and (job.scheduled_for - job.created_at).total_seconds() >= trip:
+            eta = int(job.scheduled_for.timestamp()) - 120
+        if eta > now and trip:
+            return {"stage": "out", "label": "Indo", "at": place(1 - (eta - now) / trip), "eta": eta}
+        return {"stage": "fight", "label": "No alvo", "at": 100}
+    if phase == "wait_blockade":
+        return {"stage": "fight", "label": "Abrindo o porto", "at": 100}
+    if phase == "recall_fleet":
+        return {"stage": "back", "label": "Recolhendo a frota", "at": 50}
+    return {"stage": "port", "label": "No porto", "at": 0}
+
+
+STAGE_ICONS = {"port": "bi-house-door-fill", "out": "bi-arrow-right", "fight": "bi-fire",
+               "loading": "bi-box-seam-fill", "back": "bi-arrow-left"}
+
+
+def edit_pending(job, data, city, action, to=None):
     queue = data["raid_queue"]
     i = next((i for i, item in enumerate(queue) if item["city"] == city), None)
     if i is None:
@@ -65,7 +104,10 @@ def edit_pending(job, data, city, action):
                                     root_job_id__isnull=True, status="waiting").update(
                 status="cancelled", finished_at=timezone.now())
     else:
-        index = {"up": i - 1, "down": i + 1, "next": 0}[action]
+        if action == "move":
+            index = int(to) if str(to).isdigit() else -1
+        else:
+            index = {"up": i - 1, "down": i + 1, "next": 0}[action]
         if not 0 <= index < len(queue):
             return False
         queue.insert(index, queue.pop(i))
@@ -151,8 +193,10 @@ def queue_panel(jobs):
         for city, name in reports.order_by("created_at").values_list("target_city_id", "target_city_name"):
             names[str(city)] = name
     panels = []
+    now = timezone.now().timestamp()
     for key, (job, data) in entries:
         pos = data.get("raid_position") or 1
+        trip_state = None
         first = data.get("raid_target") or standalone_item(data, cities.get(key, {}), names)
         actual = str(data.get("_source_city_id") or "")
         if actual and actual in cities.get(key, {}):
@@ -162,14 +206,30 @@ def queue_panel(jobs):
             done = int(data.get("_trips_done", 0)) if not idx else 0
             collected = int(data.get("_looted_total", 0)) if not idx else 0
             trip = (data.get("_travel_seconds") if not idx else None) or item.get("trip")
+            if not idx:
+                trip_state = voyage(job, data, trip, now)
+                trip_state["icon"] = STAGE_ICONS[trip_state["stage"]]
+                trip_state["rank"] = list(STAGE_ICONS).index(trip_state["stage"])
             rows.append({**item, "position": pos + idx, "done": done, "collected": collected,
-                "returning": not idx and data.get("_return_pending") and not data.get("_loading"),
-                "loading": not idx and data.get("_loading"),
+                "voyage": None if idx else trip_state,
+                "looted_percent": min(100, round(100 * collected / item["total"])) if item.get("total") else 0,
                 "workflow": item.get("workflow") if idx else str(job.workflow_id or ""),
                 "estimate": estimate(item.get("total"), trip, capacity.get(key), done, collected)})
-        panels.append({"job": job, "rows": rows, "paused": data.get("raid_paused"), "skip": data.get("raid_skip"),
+        panels.append({"job": job, "rows": rows, "current": rows[0], "waiting": rows[1:],
+                       "ships": data.get("_transporters_sent"), "paused": data.get("raid_paused"), "skip": data.get("raid_skip"),
                        "single": not data.get("raid_position"), "parallel": key not in heads})
-    return panels
+    # "Ícaro" goes with the I's, not after Z.
+    return sorted(panels, key=lambda p: unicodedata.normalize("NFKD", p["job"].game_account.name.casefold()))
+
+
+def queue_totals(panels):
+    """How many characters are in each step, in the order of a trip."""
+    count = {}
+    for panel in panels:
+        label = "Pausada" if panel["paused"] else panel["current"]["voyage"]["label"]
+        count[label] = count.get(label, 0) + 1
+    order = ["No porto", "Indo", "Abrindo o porto", "No alvo", "Carregando", "Voltando", "Recolhendo a frota", "Pausada"]
+    return [(label, count[label]) for label in order if label in count]
 
 
 @transaction.atomic

@@ -67,11 +67,6 @@
 #army .sum #notice:empty{display:none}
 }
 
-@media(min-width:941px){#army #mobileWho{display:none}
-}
-
-
-
 #army .army-main{width:100%;min-width:0}
 #army #policies{margin-top:16px;scroll-margin:88px 0 18px}
 
@@ -95,40 +90,40 @@
 
 #army .rulecols small{display:block;margin-top:4px;line-height:1.3;color:#655d53}
 
-#case383{margin-top:16px;background:#fbf4e6;border:1px solid #ecdbba;border-radius:12px;padding:14px;font-size:14px;line-height:1.35}
-
-#case383 .facts{display:flex;flex-wrap:wrap;gap:5px 18px;margin:8px 0}
-
-#case383 .facts b{font-size:18px;color:#835619;margin-right:3px}
-
-#case383 p+p{margin-top:8px}
-#case383 p:last-child{margin-top:2px}
-
 #jump,.policybrief{display:grid;gap:6px;text-align:left;width:100%;font-size:14px}
 
 #jump{margin-top:12px;padding:12px 0;border-bottom:1px solid var(--ik-line)}
 
-#jump:hover span{color:#285586}
-#jump .nk i{float:right}
 .policybrief{background:#f8f1e3;padding:10px 12px;border-radius:10px;margin:10px 0}
 
 @media(max-width:1110px) and (min-width:941px),(max-width:650px){.rulecols{grid-template-columns:1fr}
 .rulecols label{flex:auto}
 }
 
-@media(max-width:940px){}
-
 
 #army .sum{max-height:calc(100dvh - 102px);overflow:auto}
-#army .sum #person{display:block}
 #army .sum label{display:block}
 #army .step input{max-width:100%;border-radius:0}
 #army .unit .step button{line-height:1}
-@media(max-width:940px){#army .sum{max-height:none}#army .sum #person,#army .sum label[for=person]{display:none}}
-#army .fleet-settings{margin-bottom:16px}
-#army .fleet-settings select{max-width:100%}
-#army .fleet-values{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:14px;align-items:end;margin:14px 0}
-#army .fleet-values label{font-size:14px;color:var(--ik-muted)}
-#army .fleet-values .filter-select{display:block;width:100%;margin-top:5px;background-image:none;padding-right:10px;appearance:auto}
-#army .fleet-values button{min-height:38px}
+@media(max-width:940px){#army .sum{max-height:none}}
+#army .who{display:flex;align-items:center;gap:10px;margin-bottom:16px}
+#army .who > i{font-size:22px;color:var(--ik-sea)}
+#army .who select{width:auto;min-width:260px;max-width:100%;font-weight:600}
+#army .who-tag{font-size:12px;font-weight:600;padding:3px 10px;border-radius:99px;border:1px solid var(--ik-line);color:var(--ik-muted);background:var(--ik-paper)}
+#army .fleet-settings{margin-top:16px}
+#army .fleet-settings h2{display:flex;align-items:center;gap:8px}
+#army .fleet-settings h2 img{width:32px;height:28px;object-fit:contain}
+#army .fleet-total{font-size:20px}
+#army .fleet-bar{display:flex;height:30px;border-radius:9px;overflow:hidden;margin:14px 0;font-size:13px;color:#fff}
+#army .fleet-bar span{display:flex;align-items:center;justify-content:center;gap:5px;min-width:34px;white-space:nowrap}
+#army .fleet-bar .raid{background:var(--ik-sea)}
+#army .fleet-bar .send{background:#b7893a}
+#army .fleet-values{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+#army .fleet-values label{display:flex;align-items:center;gap:10px;padding:10px 12px;border:1px solid var(--ik-line);border-radius:11px;font-weight:600;line-height:1.25}
+#army .fleet-values label > i{font-size:18px;color:var(--ik-sea)}
+#army .fleet-values label:first-child > i{color:#b7893a}
+#army .fleet-values small{display:block;font-weight:400}
+#army .fleet-values em{margin-left:auto;font-style:normal;display:flex;align-items:center;gap:3px;color:var(--ik-muted)}
+#army .fleet-values input{width:58px;height:34px;border:1px solid #d6c7ab;border-radius:9px;text-align:center;font-weight:700;background:#fff;color:var(--ik-ink)}
+@media(max-width:650px){#army .fleet-values{grid-template-columns:1fr}#army .who select{flex:1;min-width:0}}
 </style>

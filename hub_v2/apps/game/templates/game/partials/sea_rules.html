@@ -44,7 +44,7 @@
   <div class="sea-rules">
     <fieldset class="sr-panel" {% if not can_change_rules %}disabled{% endif %}>
       <div class="sr-row">
-        <div><h3>Ativação automática</h3><small>Todos os personagens</small></div>
+        <div><h3>Ativar em</h3></div>
         <div class="sr-god"><img src="{% static 'worldintel/poseidon.png' %}" alt="">Poseidon</div>
         <div class="sr-god"><img src="{% static 'worldintel/hermes.png' %}" alt="">Hermes</div>
       </div>
@@ -55,10 +55,9 @@
         <label class="sr-switch"><input type="checkbox" role="switch" name="{{ kind }}_hermes" aria-label="Hermes · {{ title }}" {% if "Templo de Hermes" in selected %}checked{% endif %}></label>
       </div>
       {% endfor %}
-      <small>Em ataques por mar, os milagres ligados são solicitados antes da partida.</small>
     </fieldset>
     <div class="sr-panel">
-      <header><div><h3>Limites do envio grande</h3><small>Somente para transporte de recursos</small></div></header>
+      <header><div><h3>O que é envio grande</h3></div></header>
     <fieldset {% if not can_change_rules %}disabled{% endif %} class="sr-fleet">
       <span class="sr-col" style="text-align:left">Transporte</span><span class="sr-col">% da frota</span><span class="sr-col">Mínimo</span>
       <div class="sr-line"><img src="{% static 'game/units/barco_mercante.png' %}" alt=""><b>Mercantes</b></div>
@@ -68,7 +67,6 @@
       <label class="sr-field"><input name="freighter_share" type="number" min="10" max="100" required value="{{ rules.freighter_share }}" aria-label="Percentual de cargueiros"><span>%</span></label>
       <label class="sr-field"><input name="min_freighters" type="number" min="1" max="100" required value="{{ rules.min_freighters }}" aria-label="Mínimo de cargueiros"></label>
     </fieldset>
-      <small>O envio precisa atingir os dois limites da linha. Eles não se aplicam a ataques.</small>
     </div>
   </div>
 </form>
