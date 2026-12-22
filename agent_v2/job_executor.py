@@ -75,13 +75,20 @@ def execute_job_payload(job: dict, sessions: SessionManager, proxy_url: str = ""
             heartbeat.stop()
 
             if result.reschedule_seconds:
-                hub.reschedule_job(
-                    job_id,
-                    result.reschedule_seconds,
-                    inputs=result.reschedule_inputs,
-                )
+                try:
+                    hub.reschedule_job(
+                        job_id,
+                        result.reschedule_seconds,
+                        inputs=result.reschedule_inputs,
+                    )
+                    hub.report_log(job_id, "info", f"Rescheduled in {result.reschedule_seconds}s")
+                except requests.HTTPError as exc:
+                    # N-403: the raid itself is over; the hub found no city left to raid in its queue
+                    if (getattr(exc.response, "status_code", 0) != 409
+                            or not (result.reschedule_inputs or {}).get("_advance_raid")):
+                        raise
+                    hub.report_log(job_id, "warn", "[Raid] A fila não tem outro alvo disponível. Saque encerrado.")
                 followup_committed = True
-                hub.report_log(job_id, "info", f"Rescheduled in {result.reschedule_seconds}s")
 
             try:
                 hub.report_status(

@@ -18,6 +18,9 @@ class FakeHub:
         return {"military": {"by_city": self.by_city}}
 
     def spawn_job(self, parent, action_code, inputs, **kwargs):
+        inputs = dict(inputs)
+        if action_code == 1202:
+            assert inputs.pop("from_maintain") is True   # N-403: the Manter itself tries again without ships
         self.spawned.append((action_code, inputs))
         return {"job_id": "x"}
 

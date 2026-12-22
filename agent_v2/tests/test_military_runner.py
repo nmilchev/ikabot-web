@@ -171,7 +171,7 @@ class TrainUnitsRunnerMaintainTests(unittest.TestCase):
         self.assertEqual(spawned[0]["kwargs"]["action_code"], 1202)
         self.assertEqual(
             spawned[0]["kwargs"]["inputs"],
-            {"from_city_id": 39272, "to_city_id": 39267, "units": {"216": 2}},
+            {"from_city_id": 39272, "to_city_id": 39267, "units": {"216": 2}, "from_maintain": True},
         )
         self.assertEqual(spawned[1]["kwargs"]["action_code"], 13)
         self.assertEqual(spawned[1]["kwargs"]["delay_seconds"], 45)

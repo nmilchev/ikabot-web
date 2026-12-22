@@ -81,10 +81,11 @@ def _accounts_by_trip(own, target) -> list[dict]:
 
 
 def raid_targets(organization, server_id: str, *, min_total: int, order: str = "", only_undefended: bool = False,
-                 city_ids=None) -> dict:
+                 city_ids=None, expired: bool = False) -> dict:
     """The cities with a valid stock reading at or above `min_total`, with their defense, the troops' trip from our
     nearest city, and alert and raid state; richest first (or by one resource, or nearest). Possible multi accounts
-    come marked and last. Everything is read in a few queries: the page shows hundreds of targets."""
+    come marked and last. `expired` also takes readings past their validity (a queue already confirmed).
+    Everything is read in a few queries: the page shows hundreds of targets."""
     import math
 
     from django.templatetags.static import static
@@ -102,7 +103,9 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
     now = timezone.now()
     latest = {}
     reports = SpyReport.objects.filter(shown_records(), mission_id=5, game_account__server_id=server_id,
-                                       game_account__account__organization=organization, expires_at__gt=now)
+                                       game_account__account__organization=organization)
+    if not expired:
+        reports = reports.filter(expires_at__gt=now)
     if city_ids is not None:
         reports = reports.filter(target_city_id__in=city_ids)
     for report in (reports

@@ -174,9 +174,31 @@ class RaidSelectionTests(TestCase):
         self.assertNotIn("_looted_total", next_order)
         self.assertNotIn("_trips_done", next_order)
         self.assertEqual(next_order["raid_queue"], [])
+        # N-403: the reading expires while a long queue works; the confirmed target is still raided
+        SpyReport.objects.filter(target_city_id="99").update(expires_at=timezone.now()-timedelta(hours=1))
+        self.assertEqual(advance(job, first)["target_city_id"], "99")
         SpyReport.objects.filter(target_city_id="99").delete()
         with self.assertRaises(ValueError):
             advance(job, first)
+
+    def test_a_city_that_cannot_be_raided_gives_its_place_to_the_next(self):
+        import json
+        from apps.jobs.models import Workflow
+        from .models import PlayerMark
+        from .services.raid_queue import advance, reserve_workflow
+        first, bad, good = ({"city": c, "island": "32", "owner": o, "name": n, "source": "44", "origin": "Longe",
+                             "total": 1, "trip": 60} for c, o, n in (("1", "42", "A"), ("88", "42", "B"), ("99", "42", "C")))
+        wf = reserve_workflow(self.ga, bad)
+        reserve_workflow(self.ga, good)
+        PlayerMark.objects.create(organization=self.account.organization, server_id="s78-br", owner_id="88",
+                                  owner_name="88", kind=PlayerMark.KIND_IGNORE_CITY)
+        data = {"target_city_id": "1", "raid_position": 1, "raid_target": first, "raid_queue": [bad, good]}
+        job = Job.objects.create(account=self.account, game_account=self.ga, node=self.node, action_code=1008,
+                                 status="running", inputs_json=json.dumps(data))
+        order = advance(job, data)
+        self.assertEqual((order["target_city_id"], order["raid_position"], order["raid_queue"]), ("99", 3, []))
+        self.assertEqual(Workflow.objects.get(pk=wf.pk).status, "cancelled")
+        self.assertTrue(JobLog.objects.filter(job=job, message__contains="B saiu da fila: alvo ignorado").exists())
 
     def test_queue_preview_does_not_dispatch_or_allow_old_agent(self):
         self.submit(raid_mode="queue", pick=self.pick+":44")

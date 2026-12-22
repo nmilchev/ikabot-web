@@ -1472,7 +1472,7 @@ class TrainUnitsRunner(BaseRunner):
             donor_name = city_names.get(donor_id, str(donor_id))
             if gather:
                 try:
-                    self.hub.spawn_job(jid, action_code=1202, inputs={"from_city_id": donor_id, "to_city_id": main, "units": gather})
+                    self.hub.spawn_job(jid, action_code=1202, inputs={"from_city_id": donor_id, "to_city_id": main, "units": gather, "from_maintain": True})
                     summary = ", ".join(f"{catalog.get(_to_int(uid), uid)} x{qty}" for uid, qty in gather.items())
                     self.log(jid, "info", f"Excedente: {donor_name} -> exército principal {main_name} | {summary}")
                     moves.append({"from": donor_id, "to": main, "units": gather})
@@ -1698,6 +1698,7 @@ class TrainUnitsRunner(BaseRunner):
                                 'from_city_id': donor_id,
                                 'to_city_id': recv_id,
                                 'units': to_move,
+                                'from_maintain': True,
                             },
                         )
                         for uid_str, move_qty in to_move.items():
@@ -1955,6 +1956,33 @@ class StationUnitsRunner(BaseRunner):
         except Exception as exc:
             self.log(job_id, "warn", f"Snapshot militar nao atualizado apos movimentacao: {exc}")
 
+    SHIPS_RETRY_SECONDS = 15 * 60
+
+    def _wait_ships(self, jid: str, inputs: dict[str, Any], reason: str) -> RunnerResult:
+        """N-403: no merchant ship for the troops is a wait, not an error. The Manter sends its own again at its next
+        check (a retry here would send them twice); any other move tries again by itself."""
+        if inputs.get("from_maintain"):
+            self.log(jid, "info", f"{reason} O Manter confere de novo na próxima verificação.")
+            return RunnerResult(success=True, data={"status": "waiting_ships"})
+        self.log(jid, "info", f"{reason} Nova tentativa em {_duration_human(self.SHIPS_RETRY_SECONDS)}.")
+        return RunnerResult(success=True, reschedule_seconds=self.SHIPS_RETRY_SECONDS, reschedule_inputs=dict(inputs),
+                            data={"status": "waiting_ships"})
+
+    def _ships_short(self, jid: str, ga_id: str | None, snap: dict | None, units: dict[int, int],
+                     from_city: int, to_city: int) -> str:
+        """Why the troops cannot load now: the ships the raids keep are not theirs (same island needs none)."""
+        from game_client.actions.barbarians import calculate_transporters
+        islands = {_to_int(c.get("id")): _to_int(c.get("island_id")) for c in (snap or {}).get("cities") or []}
+        if islands.get(from_city) and islands.get(from_city) == islands.get(to_city):
+            return ""
+        held = self.ships_held(jid, ga_id)
+        if not held:
+            return ""
+        free = _to_int(((snap or {}).get("base_snapshot") or {}).get("free_transporters"))
+        need = calculate_transporters(units)
+        usable = max(0, free - held)
+        return "" if usable >= need else f"Tropas precisam de {need} mercante(s) e há {usable} fora da reserva dos saques."
+
     def execute(self, job: dict[str, Any]) -> RunnerResult:
         jid = job["job_id"]
         aid = job["account_id"]
@@ -1982,6 +2010,7 @@ class StationUnitsRunner(BaseRunner):
         try:
             # Get destination island_id from snapshot (required for deployArmy)
             to_island_id = 0
+            snap = None
             try:
                 snap = self.hub.get_snapshot(game_account_id=ga_id)
                 for city in (snap or {}).get('cities') or []:
@@ -2009,6 +2038,10 @@ class StationUnitsRunner(BaseRunner):
             catalog = unit_names_by_id()
 
             if troop_units:
+                short = self._ships_short(jid, ga_id, snap, troop_units, from_city, to_city)
+                if short:
+                    self.save_game_client(ga_id or aid, client)
+                    return self._wait_ships(jid, inputs, short)
                 summary = ', '.join(f'{catalog.get(uid, uid)} x{qty}' for uid, qty in troop_units.items())
                 self.log(jid, 'info', f'Estacionando tropas [{summary}] de {from_city} -> {to_city}')
                 result = client.station_units(from_city, to_city, troop_units, scope='troops', to_island_id=to_island_id)
@@ -2071,6 +2104,9 @@ class StationUnitsRunner(BaseRunner):
                 wait = self.interaction_refused(jid, ga_id, str(exc), city_id=str(inputs.get("to_city_id") or ""))
                 self.save_game_client(ga_id or aid, client)
                 return RunnerResult(success=True, reschedule_seconds=wait, reschedule_inputs=dict(inputs))
+            if "não têm espaço suficiente" in str(exc):
+                self.save_game_client(ga_id or aid, client)
+                return self._wait_ships(jid, inputs, "Sem mercantes livres para levar as tropas.")
             self.log(jid, "error", f"Estacionamento falhou: {exc}")
             self.save_game_client(ga_id or aid, client)
             return RunnerResult(success=False, data={"error": str(exc)})

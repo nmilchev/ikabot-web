@@ -240,30 +240,54 @@ def start_queues(rows, organization, *, insert_next=False):
     return created, []
 
 
-def advance(job, current):
-    """Rebuild an order from the stored confirmation, never from the agent's proposed target."""
-    from apps.telegram.api.webhook import _prepare_raid
+def _drop_reason(ga, item):
+    """Why a confirmed city can no longer be raided ("" when it can). The stock reading may have expired while the
+    queue worked: the target was already confirmed, and the raid stops by itself when the city has little left."""
     from .targets import raid_targets
+    result = raid_targets(ga.account.organization, ga.server_id, min_total=0, city_ids=[item["city"]], expired=True)
+    target = next((t for t in result["targets"] if str(t["city_id"]) == item["city"]), None)
+    if not target:
+        return "sem relatório de estoque"
+    if str(target["island_id"]) != item["island"] or str(target["owner_id"] or "") != item["owner"]:
+        return "a cidade mudou de dono ou de ilha"
+    if target["multi"]:
+        return "jogador marcado como multi conta"
+    if target["ignore_reasons"]:
+        return "alvo ignorado"
+    if not any(a["ga_id"] == str(ga.pk) and any(c["city_id"] == item["source"] for c in a["cities"])
+               for a in target["accounts"]):
+        return "a cidade de origem não está mais disponível"
+    return ""
+
+
+def advance(job, current):
+    """Rebuild an order from the stored confirmation, never from the agent's proposed target. A city that can no
+    longer be raided leaves the queue and the next one takes its place (N-403)."""
+    from apps.jobs.models import JobLog
+    from apps.telegram.api.webhook import _prepare_raid
     ga = job.game_account
-    queue = current.get("raid_queue") or []
+    queue = list(current.get("raid_queue") or [])
     if not queue or not ga:
         raise ValueError("Fila sem próximo alvo.")
-    item = queue[0]
-    result = raid_targets(ga.account.organization, ga.server_id, min_total=0, city_ids=[item["city"]])
-    target = next((t for t in result["targets"] if str(t["city_id"]) == item["city"]), None)
-    if (not target or target["multi"] or target["ignore_reasons"]
-            or str(target["island_id"]) != item["island"] or str(target["owner_id"] or "") != item["owner"]
-            or not any(a["ga_id"] == str(ga.pk) and any(c["city_id"] == item["source"] for c in a["cities"])
-                       for a in target["accounts"])):
-        raise ValueError("Fila interrompida. Confira o relatório, o alvo e a origem antes de continuar.")
-    ok, prepared = _prepare_raid(item["city"], item["island"], str(ga.pk), item["source"])
-    if not ok:
-        raise ValueError(prepared)
-    data = prepared[1]
-    if current.get("raid_policy"):
-        data["raid_policy"] = current["raid_policy"]
-    return {**data, "raid_queue": queue[1:], "raid_position": current["raid_position"] + 1,
-            "raid_target": item}
+    position = current["raid_position"]
+    while queue:
+        item = queue.pop(0)
+        position += 1
+        reason, prepared = _drop_reason(ga, item), None
+        if not reason:
+            ok, prepared = _prepare_raid(item["city"], item["island"], str(ga.pk), item["source"])
+            if not ok:
+                raise ValueError(prepared)
+            data = prepared[1]
+            if current.get("raid_policy"):
+                data["raid_policy"] = current["raid_policy"]
+            return {**data, "raid_queue": queue, "raid_position": position, "raid_target": item}
+        if item.get("workflow"):
+            Workflow.objects.filter(pk=item["workflow"], game_account=ga, root_job_id__isnull=True,
+                                    status="waiting").update(status="cancelled", finished_at=timezone.now())
+        JobLog.objects.create(job=job, level="warn",
+                              message=f"[Raid] {item.get('name') or item['city']} saiu da fila: {reason}.")
+    raise ValueError("Fila encerrada: nenhum dos alvos restantes pode ser saqueado.")
 
 
 def next_workflow(job, order):
