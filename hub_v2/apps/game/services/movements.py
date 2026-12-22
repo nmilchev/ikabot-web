@@ -174,6 +174,8 @@ def account_movements(movements: dict | None, own_city_ids=(), now=None) -> dict
         row = {
             "id": str(item.get("event_id") or ""), "kind": kind, "label": label, "icon": icon, "state": state, "tone": tone,
             "returning": returning, "origin": origin, "target": target, "arrives_at": arrives_at, "left": left,
+            "loot_incoming": (kind == "plunder" and returning and item.get("is_own") is True
+                              and origin["city_id"] in own and tone != "load" and not sailed and bool(cargo)),
             "ships": ships, "troops": troops, "cargo": cargo, "cargo_total": sum(c["amount"] for c in cargo),
             "ship_count": sum(s["amount"] for s in ships) or _int(item.get("fleet_amount")),
             "troop_count": sum(t["amount"] for t in troops) or _int(item.get("army_amount")),
@@ -265,7 +267,13 @@ def movement_routes(moves: dict) -> dict:
     """{city id: {resource: [{"from_name", "amount", "arrival_ts"}]}} — the cargo on its way to each city, in the shape
     of the panel's resource cell (the "↑" under the stock and the list in its tooltip)."""
     out: dict = {}
-    for row in moves.get("transports") or []:
+    seen = set()
+    routes = list(moves.get("transports") or [])
+    for row in moves.get("military") or []:
+        if row.get("loot_incoming") and (not row.get("id") or row["id"] not in seen):
+            routes.append(row)
+            seen.add(row.get("id"))
+    for row in routes:
         # a returning transport lands at its origin, with whatever it brings back (a purchase on the market)
         dest, source = (row["origin"], row["target"]) if row["returning"] else (row["target"], row["origin"])
         if not dest["city_id"]:
@@ -273,6 +281,9 @@ def movement_routes(moves: dict) -> dict:
         # the cell renders the routes as a JS literal inside an HTML attribute: a foreign city name never brings quotes or tags
         origin = re.sub(r"[\"'<>\&`]", "", source["name"])
         name = origin + (" (zarpou)" if row["sailed"] else " (carregando)" if row["tone"] == "load" else "")
+        if row.get("loot_incoming"):
+            name += " (saque)"
+            origin = name
         for res in row["cargo"]:
             key = PANEL_RESOURCE.get(res["key"])
             if not key:

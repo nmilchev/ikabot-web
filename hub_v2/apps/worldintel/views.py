@@ -674,19 +674,36 @@ class RaidQueueView(WorldIntelBaseView):
         action = request.POST.get("action")
         allowed = self._game_accounts().filter(account__organization=org, server_id=server)
         with transaction.atomic():
+            if action == "adopt":
+                candidate = get_object_or_404(Job.objects.only("game_account_id"), pk=pk, action_code=1008,
+                                              game_account__in=allowed)
+                get_object_or_404(allowed.select_related(None).select_for_update(), pk=candidate.game_account_id)
             job = get_object_or_404(Job.objects.select_for_update(), pk=pk, action_code=1008,
                                     account__organization=org, game_account__in=allowed)
             data = json.loads(job.inputs_json)
-            if not data.get("raid_position"):
+            if not data.get("raid_position") and action != "adopt":
                 raise Http404
-            moving = action in ("up", "down", "next")
+            moving = action in ("up", "down", "next", "move")
             if data.get("_queue_successor") or (job.status not in ("scheduled", "queued") and
                                                  not (moving and job.status == "running")):
                 messages.warning(request, "A fila mudou ou está executando. Confira a etapa atual e tente novamente.")
             else:
-                if moving or action == "remove":
+                if action == "adopt":
+                    from apps.accounts.services.agent_versions import parse_version
+                    from apps.jobs.services.raid_ships import ACTIVE
+                    from .services.raid_queue import attach_head
+                    if not city or city != str(data.get("target_city_id")) or data.get("raid_position"):
+                        raise Http404
+                    if (parse_version(job.node.agent_version) or ()) < (0, 10, 0):
+                        messages.warning(request, "Atualize o agente para usar a fila.")
+                    elif Job.objects.filter(game_account_id=job.game_account_id, action_code=1008,
+                            status__in=ACTIVE, inputs_json__contains='"raid_position"').exists():
+                        messages.warning(request, "Já existe uma fila para esse personagem.")
+                    else:
+                        attach_head(data)
+                elif moving or action == "remove":
                     from .services.raid_queue import edit_pending
-                    if not edit_pending(job, data, city, action):
+                    if not edit_pending(job, data, city, action, request.POST.get("to")):
                         messages.warning(request, "A posição mudou. Confira a fila atual.")
                 elif city == str(data["target_city_id"]) and action in ("pause", "resume", "skip"):
                     if action == "skip":
@@ -793,24 +810,26 @@ class WorldTargetsView(WorldIntelBaseView):
                 min_total = max(0, int(self.request.GET.get("min") or setting("spy_rich_threshold")))
             except ValueError:
                 min_total = setting("spy_rich_threshold")
-            orders = {r[0] for r in RESOURCES} | {"near"}
-            resource = self.request.GET.get("res") if self.request.GET.get("res") in orders else ""
+            from .services.targets import SORTS, sort_targets
+            resource = self.request.GET.get("res") if self.request.GET.get("res") in dict(SORTS) else ""
+            reverse = self.request.GET.get("dir") == "rev"
             undefended = self.request.GET.get("undefended") == "1"
             try:
                 tmax = int(self.request.GET.get("tmax") or 0)
             except ValueError:
                 tmax = 0
             only_ignored = self.request.GET.get("ignored") == "1"
-            from .services.raid_queue import queue_jobs, queue_panel
+            from .services.raid_queue import queue_jobs, queue_panel, queue_totals
             ctx["raid_queues"] = queue_panel(queue_jobs(organization, server_id).order_by("-created_at"))
+            ctx["raid_totals"] = queue_totals(ctx["raid_queues"])
             hide_raided = self.request.GET.get("hide_raided") == "1"
             # N-382: a raid sent from here renews the list (the version goes up), so it shows as raided at once
             version = cache.get(_targets_version_key(organization)) or 0
-            key = (f"targets_raid388b:{getattr(organization, 'pk', '-')}:{version}:{server_id}:{min_total}:{resource}:"
+            key = (f"targets_raid403:{getattr(organization, 'pk', '-')}:{version}:{server_id}:{min_total}::"
                    f"{int(undefended)}")
             found = cache.get(key)
             if found is None:
-                found = raid_targets(organization, server_id, min_total=min_total, order=resource, only_undefended=undefended)
+                found = raid_targets(organization, server_id, min_total=min_total, only_undefended=undefended)
                 cache.set(key, found, 5 * 60)
             targets = [t for t in found["targets"]
                        if (not tmax or (t["trip"] and t["trip"] <= tmax * 3600))
@@ -824,25 +843,18 @@ class WorldTargetsView(WorldIntelBaseView):
             owners = {str(t.get("owner_id") or t.get("owner") or ""): t.get("owner") for t in found["targets"]}
             ctx["who_chips"] = [{"value": w, "label": f"[{w[4:]}]" if w.startswith("tag:") else (owners.get(w[7:]) or w[7:])}
                                 for w in who]
-            targets = [t for t in targets if target_matches(t, who)]
+            targets = sort_targets([t for t in targets if target_matches(t, who)], resource, reverse)
             query = self.request.GET.copy()
             query.pop("page", None)
             query.pop("q", None)
             page_obj = Paginator(targets, 60).get_page(self.request.GET.get("page"))
             back = self.request.GET.copy()
             back.pop("q", None)
-            # N-382: the accounts that may raid, with every city, for choosing on many targets at once
-            from .services.targets import _own_cities
-            grouped: dict[str, dict] = {}
-            for _x, _y, city_name, account, ga_id, city_id in _own_cities(organization, server_id):
-                grouped.setdefault(ga_id, {"ga_id": ga_id, "account": account, "cities": []})["cities"].append(
-                    {"city_id": city_id, "city": city_name})
             ctx["ignore_rules"] = only_ignored and PlayerMark.objects.filter(
                 organization=organization, server_id=server_id,
                 kind__in=(PlayerMark.KIND_IGNORE_PLAYER, PlayerMark.KIND_IGNORE_TAG, PlayerMark.KIND_IGNORE_CITY))
-            ctx["own_accounts"] = sorted(grouped.values(), key=lambda a: a["account"].casefold())
             ctx.update({"targets": list(page_obj.object_list), "page_obj": page_obj, "qs": query.urlencode(),
-                        "min_total": min_total, "res": resource, "undefended": undefended, "tmax": tmax,
+                        "min_total": min_total, "res": resource, "sorts": SORTS, "reverse": reverse, "undefended": undefended, "tmax": tmax,
                         "only_ignored": only_ignored, "hide_raided": hide_raided, "back": back.urlencode(),
                         "trip_options": (1, 2, 3, 4, 6, 8, 12, 24)})
         elif view == "pirate":
@@ -889,7 +901,8 @@ class WorldTargetRaidView(WorldIntelBaseView):
             return HttpResponseRedirect(done_url)
 
         requested = {}
-        values = request.POST.getlist("target") or [
+        # "pending": targets still without an account in the review; a confirmation leaves them out.
+        values = request.POST.getlist("target") + (request.POST.getlist("pending") if self.preview else []) or [
             f"{request.POST.get('city_id', '')}:{request.POST.get('island_id', '')}:{request.POST.get('owner_id', '')}"
         ]
         if not server_id or len(values) > 60:
@@ -915,7 +928,7 @@ class WorldTargetRaidView(WorldIntelBaseView):
             raise Http404
         sequential = mode in ("queue", "next")
         plan = RaidReview({a["ga_id"] for t in targets.values() for a in t["accounts"]}, sequential=sequential)
-        created, failed = [], []
+        created, failed, unassigned = [], [], []
         for city, (island, owner_id) in requested.items():
             target = targets.get(city)
             if (not target or target["multi"] or target["ignore_reasons"] or target["state"] == "raiding"
@@ -926,7 +939,8 @@ class WorldTargetRaidView(WorldIntelBaseView):
             picks = {}
             for value in request.POST.getlist(f"origin_{city}"):
                 ga_id, _, src = value.partition(":")
-                picks[ga_id] = src
+                if ga_id:
+                    picks[ga_id] = src
             picks = picks or defaults
             if picks:
                 accounts = {a["ga_id"]: a for a in target["accounts"]}
@@ -947,6 +961,9 @@ class WorldTargetRaidView(WorldIntelBaseView):
             owner = target["owner"]
             intel = _parse_enemy_intel(city, owner_id, server_id, owner, organization=organization)
             choices = _choose_raid_account(city, owner_id, server_id, top_n=1, enemy_intel=intel)
+            if not choices and self.preview:
+                unassigned.append({"target": target, "reason": "Nenhuma conta vence agora, ou todas sem mercantes"})
+                continue
             if not choices:
                 failed.append(f"Nenhuma conta vence {owner or 'o alvo'} [{city}] agora (ou todas sem mercantes).")
                 continue
@@ -970,7 +987,10 @@ class WorldTargetRaidView(WorldIntelBaseView):
                 created, failed = start_queues(plan.rows, organization, insert_next=mode == "next")
         if self.preview:
             from django.shortcuts import render
+
+            from .services.raid_review import origin_choices
             return render(request, "worldintel/partials/raid_review.html", {
+                "unassigned": unassigned, "shared": origin_choices(plan.rows, unassigned),
                 "rows": plan.rows, "failed": failed, "blocked": plan.blocked or not plan.rows or (sequential and failed),
                 "sequential": sequential, "insert_next": mode == "next", "multiple": len(requested) > 1,
                 "server": server_id, "back": back.urlencode(),

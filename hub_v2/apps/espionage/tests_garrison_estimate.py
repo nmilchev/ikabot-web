@@ -46,6 +46,16 @@ class EstimateTests(TestCase):
         self.assertTrue(ok, result)
         return result[1]
 
+    def test_units_are_listed_by_side_and_an_unspied_city_is_not_undefended(self):
+        row = self.row()
+        self.assertEqual([(u["name"], u["count"], u["naval"]) for u in row["units"]],
+                         [("Hoplita", 24, False), ("Morteiro", 7, False), ("Trireme", 3, True)])
+        self.assertTrue(row["units"][0]["icon"].endswith("hoplita.png"))
+        self.report.delete()
+        self.assertIsNone(self.row()["garrison_at"])
+        only = raid_targets(self.org, self.ga.server_id, min_total=1, only_undefended=True)["targets"]
+        self.assertEqual(only, [])
+
     def test_mary_jane_naval_result_keeps_land_defenders(self):
         self.assertTrue(self.plan()["needs_blockade"])
         self.battle()

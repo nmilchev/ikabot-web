@@ -119,6 +119,21 @@ class MovementsTabTests(TestCase):
                                "sent_resources": {"crystal": 21418}, "sent_at_ts": now - 600, "eta_total_seconds": 4200,
                                "to_city": "1", "to_city_name": "Atenas", "from_city": "3", "from_city_name": "Delfos"}))
 
+    def test_city_arrow_for_raid_return_and_military_entry(self):
+        now = int(time.time())
+        trip = dict(event_id=7078967, mission_key=7, mission="plunder", mission_text="Roubar (Voltar)",
+                    origin={"name":"Corinto","cityId":2}, target={"name":"Vilhena Up","cityId":95562},
+                    is_own=True, is_returning=True, event_time=now+1200,
+                    fleet={"transport": 173}, troops={"hoplite":30},
+                    cargo={"wood":21566,"marble":644,"glass":61485,"sulfur":2527})
+        AccountSnapshot.objects.filter(game_account=self.ga).update(movements={
+            "time_now":now,"captured_at":now,"movement_details":[trip]})
+        html = self.client.get("/game/").content.decode()
+        for amount in ("21.566","644","61.485","2.527"):
+            self.assertEqual(html.count("↑ "+amount+"<"),1)
+        self.assertIn("Vilhena Up (saque)",html)
+        self.assertIn("Voltando",html)
+
     def test_the_tab_shows_every_group_and_the_city_markers(self):
         html = self.client.get("/game/").content.decode()
         if os.environ.get("N294_PREVIEW"):          # a look at the real page with the real CSS (hub_v2/.tmp_n294/real.html)
@@ -176,6 +191,24 @@ class MovementsTabTests(TestCase):
 
 
 class ResourceCellTests(TestCase):
+    def test_inbound_loot_stays_military_and_counts_once_for_home(self):
+        from apps.game.services.movements import merge_routes, movement_routes
+        now = int(time.time())
+        raid = dict(event_id=7078967, mission="plunder", mission_text="Roubar (Voltar)",
+                    origin={"name":"Acinonyx","cityId":98002},target={"name":"Vilhena Up","cityId":95562},
+                    is_own=True,is_returning=True,event_time=now+1200,cargo={"wood":21566,"glass":61485})
+        items = [raid,raid,dict(raid,event_id=2,is_own=False),dict(raid,event_id=3,is_returning=False),
+                 dict(raid,event_id=4,mission_text="Roubar (A carregar)"),dict(raid,event_id=5,event_time=now-1),
+                 dict(raid,event_id=6,is_hostile=True),dict(raid,event_id=7,origin={"cityId":777})]
+        moves = account_movements({"movement_details":items},[98002])
+        self.assertTrue(moves["military"])
+        self.assertFalse(moves["transports"])
+        routes = movement_routes(moves)
+        self.assertEqual(set(routes),{"98002"})
+        self.assertEqual([r["amount"] for r in routes["98002"]["wood"]],[21566])
+        self.assertEqual(merge_routes(routes["98002"]["crystal"],[]),
+                         [{"amount":61485,"arrival_ts":now+1200,"from_name":"Vilhena Up (saque)"}])
+
     def test_the_cell_gets_the_cargo_on_its_way_with_safe_names(self):
         from apps.game.services.movements import merge_routes, movement_routes
 

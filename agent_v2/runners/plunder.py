@@ -227,7 +227,7 @@ class RaidCityRunner(BaseRunner):
         rule = inputs["raid_policy"]
         minimum = _parse_units(rule["units"])
         choices = [source] if source else []
-        if not source or (trips and rule["shortage"] == "other"):
+        if not source or rule["shortage"] == "other":
             for city in snap.get("cities") or []:
                 cid = str(city.get("id") or "")
                 if cid.isdigit() and cid not in choices and not city.get("city_occupied"):
@@ -235,6 +235,7 @@ class RaidCityRunner(BaseRunner):
         if not minimum:
             raise ValueError("Configuração de tropas vazia")
         unreadable = False
+        names = {str(c.get("id")): c.get("name") or str(c.get("id")) for c in snap.get("cities") or []}
         for cid in choices:
             try:
                 stationed = client.fetch_stationed_units(int(cid), "troops")
@@ -262,9 +263,11 @@ class RaidCityRunner(BaseRunner):
             missing = [f"{qty - available.get(uid, 0)} × {UNIT_STATS.get(uid, {}).get('name', uid)}"
                        for uid, qty in force.items() if available.get(uid, 0) < qty]
             if not missing:
+                if source and cid != source:
+                    self.log(jid, "info", f"[Raid] Origem alternativa: {names.get(cid, cid)} em vez de {names.get(source, source)}.")
                 self.log(jid, "info", f"[Raid] {garrison_text(inputs)}. Origem {cid}, composição validada: {force}")
                 return cid, force
-            self.log(jid, "warn", f"[Raid] Faltam em {cid}: {', '.join(missing)}.")
+            self.log(jid, "warn", f"[Raid] Faltam em {names.get(cid, cid)}: {', '.join(missing)}.")
         if unreadable:
             raise ValueError("Guarnição não confirmada")
         return None

@@ -105,7 +105,7 @@
 
   /* N-294: Movimentos — one row per movement: what, route, load, when */
   .gm-mvs { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 540px), 1fr)); gap: 6px 10px; align-items: stretch; }
-  .gm-mv { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto auto; align-items: center; gap: 10px; padding: 8px 12px;
+  .gm-mv { display: grid; grid-template-columns: 34px minmax(190px, 1fr) minmax(0, max-content) auto; align-items: center; gap: 10px; padding: 8px 12px;
     border-radius: 12px; border: 1px solid var(--ik-line); border-left: 4px solid var(--ik-sea); background: rgba(255,253,248,.94); transition: background .15s; }
   .gm-mv:hover { background: var(--ik-sand-light); }
   .gm-mv.load { border-left-color: #d97706; }
@@ -128,7 +128,7 @@
   .gm-mv-tag.bad { background: #fee2e2; color: #b91c1c; }
   .gm-mv-link { font-weight: 600; color: #b91c1c; text-decoration: underline; text-decoration-style: dotted; text-underline-offset: 2px; }
   .gm-mv-link:hover { color: #7f1d1d; }
-  .gm-mv-load { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+  .gm-mv-load { min-width: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
   .gm-mv-chips { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 4px; }
   .gm-mv-sum { font-size: 10px; color: var(--ik-muted); font-variant-numeric: tabular-nums; }
   .gm-mv-sum b { color: var(--ik-ink); font-weight: 600; }
@@ -153,6 +153,10 @@
     font-size: 12px; font-weight: 700; color: var(--ik-ink); white-space: nowrap; }
   .gm-mv-eta small { font-family: inherit; font-size: 10px; font-weight: 400; color: var(--ik-muted); }
   .gm-mv-eta.bad { color: var(--ik-bad); }
+  .gm-split { display: flex; gap: 2px; height: 6px; margin: 4px 0; border-radius: 9px; overflow: hidden; }
+  .gm-split i { background: var(--ik-bad); }
+  .gm-split i.sea { background: var(--ik-sea); }
+  .gm-split i.free { background: var(--ik-gold-dark, #b7893a); }
   .gm-mv-res { display: flex; flex-wrap: wrap; gap: 2px 8px; }
   .gm-mv-res span { display: inline-flex; align-items: center; gap: 2px; }
   .gm-mv-res img { width: 13px; height: 13px; object-fit: contain; }

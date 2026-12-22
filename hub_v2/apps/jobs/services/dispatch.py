@@ -68,6 +68,15 @@ def build_payload(job: Job) -> dict:
         "progress": _serialize_progress(job),
         "timeout_sec": job.timeout_sec,
     }
+    if job.action_code == 1008 and job.game_account_id:
+        inputs = payload["inputs"]
+        policy = inputs.get("raid_policy")
+        if policy and (inputs.get("_phase") or "send") == "send":
+            # Update the shortage decision only. Preserve the approved composition,
+            # training receipts and any manual order without an automatic policy.
+            from apps.combat.models import RaidPolicy
+            current = RaidPolicy.objects.filter(game_account_id=job.game_account_id).values_list("shortage", flat=True).first()
+            inputs["raid_policy"] = {**policy, "shortage": current or "wait"}
     if job.action_code == 1005 and payload["inputs"].get("mode") == "maintain":
         # Only coordinate training while an automatic replenishment could overlap this loop.
         from .raid_ships import ACTIVE, _inputs

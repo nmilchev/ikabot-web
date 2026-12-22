@@ -18,7 +18,7 @@ class RaidReview:
             from apps.jobs.models import Job
             from apps.jobs.services.raid_ships import ACTIVE
             self.queued = {str(pk) for pk in Job.objects.filter(game_account_id__in=accounts, action_code=1008,
-                status__in=ACTIVE, inputs_json__contains='"raid_position"').values_list("game_account_id", flat=True)}
+                status__in=ACTIVE, inputs_json__contains='"target_city_id"').values_list("game_account_id", flat=True)}
         self.profiles = {str(p.game_account_id): p for p in
                          RaidPolicy.objects.select_related("game_account__account__node").filter(game_account_id__in=accounts)}
         self.stock = {}
@@ -67,7 +67,16 @@ class RaidReview:
                 lack = required[uid] - stock.get(uid, 0)
                 if lack > 0:
                     shortages.append(f'{unit["name"]} × {lack}')
-        if self.sequential and (row["position"] > 1 or ga in self.queued):
+        pending = self.sequential and (row["position"] > 1 or ga in self.queued)
+        if shortages and not pending and p.shortage == "other" and (
+                parse_version(p.game_account.account.node.agent_version) or ()) >= (0, 12, 1):
+            for city in account["cities"]:
+                alternative = self.stock.get((ga, city["city_id"]), {})
+                if all(alternative.get(uid, 0) >= qty for uid, qty in required.items()):
+                    row["alternative"] = city["city"]
+                    stock = alternative
+                    break
+        if pending or row.get("alternative"):
             row["waiting_units"] = shortages
         else:
             row["missing"].extend(shortages)
@@ -78,3 +87,23 @@ class RaidReview:
             for uid, qty in required.items():
                 stock[uid] -= qty
         return True
+
+
+def origin_choices(rows, unassigned):
+    """Accounts each row may switch to (one row per account on a target), and the origin shared by the whole batch."""
+    used = {}
+    for row in rows:
+        used.setdefault(row["target"]["city_id"], set()).add(row["account"]["ga_id"])
+    for row in rows:
+        row["taken"] = used[row["target"]["city_id"]]
+        row["spare"] = next((a["ga_id"] for a in row["target"]["accounts"] if a["ga_id"] not in row["taken"]), "")
+    first = next((item["target"] for item in [*rows, *unassigned]), None)
+    if not first:
+        return {}
+    shared = {"accounts": sorted(first["accounts"], key=lambda a: a["account"].casefold())}
+    accounts = {row["account"]["ga_id"] for row in rows}
+    if len(accounts) == 1 and not unassigned:
+        sources = {row["source"] for row in rows}
+        shared.update(ga_id=accounts.pop(), source=sources.pop() if len(sources) == 1 else "",
+                      cities=sorted(rows[0]["account"]["cities"], key=lambda c: c["city"].casefold()))
+    return shared

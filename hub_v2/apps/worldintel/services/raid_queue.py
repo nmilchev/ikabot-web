@@ -1,6 +1,7 @@
 """One active target per character in a confirmed batch. Waiting targets own no ships."""
 import json
 import math
+import unicodedata
 
 from django.db import transaction
 from django.utils import timezone
@@ -53,7 +54,45 @@ def reserve_workflow(ga, item):
     return wf
 
 
-def edit_pending(job, data, city, action):
+def voyage(job, data, trip, now):
+    """Where the current raid is: ``at`` goes from 0 (home port) to 100 (target), ``eta`` is when it gets there."""
+    def number(key):
+        try:
+            return int(data.get(key) or 0)
+        except (TypeError, ValueError):
+            return 0
+
+    def place(share):
+        return round(min(1, max(0, share)) * 100)
+
+    phase = data.get("_phase") or "send"
+    if data.get("_return_pending"):
+        if data.get("_loading"):
+            return {"stage": "loading", "label": "Carregando", "at": 100}
+        eta = number("_return_eta")
+        if eta > now and trip:
+            return {"stage": "back", "label": "Voltando", "at": place((eta - now) / trip), "eta": eta}
+        return {"stage": "back", "label": "Voltando", "at": 50}
+    if phase == "check_battle":
+        # The check is set for the arrival plus a margin; later checks are short battle cycles.
+        eta = number("_poseidon_eta")
+        if not eta and job.scheduled_for and trip and (job.scheduled_for - job.created_at).total_seconds() >= trip:
+            eta = int(job.scheduled_for.timestamp()) - 120
+        if eta > now and trip:
+            return {"stage": "out", "label": "Indo", "at": place(1 - (eta - now) / trip), "eta": eta}
+        return {"stage": "fight", "label": "No alvo", "at": 100}
+    if phase == "wait_blockade":
+        return {"stage": "fight", "label": "Abrindo o porto", "at": 100}
+    if phase == "recall_fleet":
+        return {"stage": "back", "label": "Recolhendo a frota", "at": 50}
+    return {"stage": "port", "label": "No porto", "at": 0}
+
+
+STAGE_ICONS = {"port": "bi-house-door-fill", "out": "bi-arrow-right", "fight": "bi-fire",
+               "loading": "bi-box-seam-fill", "back": "bi-arrow-left"}
+
+
+def edit_pending(job, data, city, action, to=None):
     queue = data["raid_queue"]
     i = next((i for i, item in enumerate(queue) if item["city"] == city), None)
     if i is None:
@@ -65,11 +104,26 @@ def edit_pending(job, data, city, action):
                                     root_job_id__isnull=True, status="waiting").update(
                 status="cancelled", finished_at=timezone.now())
     else:
-        index = {"up": i - 1, "down": i + 1, "next": 0}[action]
+        if action == "move":
+            index = int(to) if str(to).isdigit() else -1
+        else:
+            index = {"up": i - 1, "down": i + 1, "next": 0}[action]
         if not 0 <= index < len(queue):
             return False
         queue.insert(index, queue.pop(i))
     return True
+
+
+def standalone_item(data, cities, names):
+    target = str(data["target_city_id"])
+    origin = str(data.get("_source_city_id") or data.get("source_city_id") or "")
+    return {"city": target, "name": names.get(target) or f"Cidade {target}",
+            "source": origin, "origin": cities.get(origin, origin)}
+
+
+def attach_head(data):
+    """Called only inside the locked confirmation, never while rendering the list."""
+    data.update(raid_position=1, raid_queue=[])
 
 
 def queue_errors(rows, organization, *, insert_next=False):
@@ -82,11 +136,20 @@ def queue_errors(rows, organization, *, insert_next=False):
         if (parse_version(ga.account.node.agent_version) or ()) < (0, 10, 0):
             errors.append(f"{ga.name} precisa do agente 0.10.0 para executar em fila.")
     offsets = {}
+    singles = {}
     for ga_id, raw in Job.objects.filter(game_account_id__in=ids, account__organization=organization,
             action_code=1008, status__in=ACTIVE).order_by("-created_at").values_list("game_account_id", "inputs_json"):
         data = _inputs(raw)
         if data.get("raid_position") and not data.get("_queue_successor"):
-            offsets.setdefault(str(ga_id), data["raid_position"] + (0 if insert_next else len(data["raid_queue"])))
+            offsets.setdefault(str(ga_id), data["raid_position"] + (0 if insert_next else len(data.get("raid_queue") or [])))
+        elif data.get("target_city_id") and not data.get("_queue_successor"):
+            singles[str(ga_id)] = singles.get(str(ga_id), 0) + 1
+    for ga in chars:
+        key = str(ga.pk)
+        if key in singles and key not in offsets:
+            if singles[key] > 1:
+                errors.append(f"{ga.name} tem saques paralelos. Escolha qual inicia a fila em Alvos.")
+            offsets[key] = 1
     for row in rows:
         row["position"] += offsets.get(row["account"]["ga_id"], 0)
     return errors
@@ -94,32 +157,79 @@ def queue_errors(rows, organization, *, insert_next=False):
 
 def queue_jobs(organization, server):
     return Job.objects.filter(account__organization=organization, game_account__server_id=server,
-        action_code=1008, status__in=ACTIVE, inputs_json__contains='"raid_position"').select_related("game_account")
+        action_code=1008, status__in=ACTIVE).select_related("game_account", "account", "node")
 
 
 def queue_panel(jobs):
+    from apps.espionage.models import SpyReport
     heads = {}
+    singles = {}
     for job in jobs:
         data = _inputs(job.inputs_json)
-        if data.get("raid_position") and not data.get("_queue_successor"):
-            heads.setdefault(str(job.game_account_id), (job, data))
-    if not heads:
+        if not data.get("target_city_id") or data.get("_queue_successor"):
+            continue
+        key = str(job.game_account_id)
+        if data.get("raid_position"):
+            heads.setdefault(key, (job, data))
+        else:
+            singles.setdefault(key, []).append((job, data))
+    for key, candidates in singles.items():
+        if key not in heads and len(candidates) == 1:
+            heads[key] = candidates[0]
+    extra = [(key, pair) for key, candidates in singles.items() if key not in heads for pair in candidates]
+    if not heads and not extra:
         return []
-    capacity = capacities(list(heads))
+    entries = [*heads.items(), *extra]
+    capacity = capacities(list(set(heads) | set(singles)))
+    cities, names = {}, {}
+    unknown = [data["target_city_id"] for _, (_, data) in entries if not data.get("raid_target")]
+    if unknown or any(data.get("_source_city_id") for _, (_, data) in entries):
+        for pk, places in AccountSnapshot.objects.filter(game_account_id__in=capacity).values_list("game_account_id", "cities"):
+            cities[str(pk)] = {str(c["id"]): c.get("name") for c in places or [] if c.get("id")}
+    if unknown:
+        first_job = entries[0][1][0]
+        reports = SpyReport.objects.filter(game_account__account__organization_id=first_job.account.organization_id,
+            game_account__server_id=first_job.game_account.server_id, target_city_id__in=unknown).exclude(target_city_name="")
+        for city, name in reports.order_by("created_at").values_list("target_city_id", "target_city_name"):
+            names[str(city)] = name
     panels = []
-    for key, (job, data) in heads.items():
-        pos = data["raid_position"]
-        first = data.get("raid_target") or {"city": str(data["target_city_id"]), "name": str(data["target_city_id"])}
+    now = timezone.now().timestamp()
+    for key, (job, data) in entries:
+        pos = data.get("raid_position") or 1
+        trip_state = None
+        first = data.get("raid_target") or standalone_item(data, cities.get(key, {}), names)
+        actual = str(data.get("_source_city_id") or "")
+        if actual and actual in cities.get(key, {}):
+            first = {**first, "origin": cities[key][actual]}
         rows = []
         for idx, item in enumerate([first, *data.get("raid_queue", [])]):
             done = int(data.get("_trips_done", 0)) if not idx else 0
             collected = int(data.get("_looted_total", 0)) if not idx else 0
             trip = (data.get("_travel_seconds") if not idx else None) or item.get("trip")
-            rows.append({**item, "position": pos + idx, "done": done,
-                "workflow": item.get("workflow") if idx else str(job.workflow_id),
+            if not idx:
+                trip_state = voyage(job, data, trip, now)
+                trip_state["icon"] = STAGE_ICONS[trip_state["stage"]]
+                trip_state["rank"] = list(STAGE_ICONS).index(trip_state["stage"])
+            rows.append({**item, "position": pos + idx, "done": done, "collected": collected,
+                "voyage": None if idx else trip_state,
+                "looted_percent": min(100, round(100 * collected / item["total"])) if item.get("total") else 0,
+                "workflow": item.get("workflow") if idx else str(job.workflow_id or ""),
                 "estimate": estimate(item.get("total"), trip, capacity.get(key), done, collected)})
-        panels.append({"job": job, "rows": rows, "paused": data.get("raid_paused"), "skip": data.get("raid_skip")})
-    return panels
+        panels.append({"job": job, "rows": rows, "current": rows[0], "waiting": rows[1:],
+                       "ships": data.get("_transporters_sent"), "paused": data.get("raid_paused"), "skip": data.get("raid_skip"),
+                       "single": not data.get("raid_position"), "parallel": key not in heads})
+    # "Ícaro" goes with the I's, not after Z.
+    return sorted(panels, key=lambda p: unicodedata.normalize("NFKD", p["job"].game_account.name.casefold()))
+
+
+def queue_totals(panels):
+    """How many characters are in each step, in the order of a trip."""
+    count = {}
+    for panel in panels:
+        label = "Pausada" if panel["paused"] else panel["current"]["voyage"]["label"]
+        count[label] = count.get(label, 0) + 1
+    order = ["No porto", "Indo", "Abrindo o porto", "No alvo", "Carregando", "Voltando", "Recolhendo a frota", "Pausada"]
+    return [(label, count[label]) for label in order if label in count]
 
 
 @transaction.atomic
@@ -134,6 +244,7 @@ def start_queues(rows, organization, *, insert_next=False):
     if len(locked) != len(groups):
         return [], ["Personagem indisponível."]
     heads = {}
+    singles = {}
     for job in Job.objects.select_for_update().filter(game_account_id__in=groups, action_code=1008,
                                                       status__in=ACTIVE).order_by("pk"):
         key = str(job.game_account_id)
@@ -147,6 +258,18 @@ def start_queues(rows, organization, *, insert_next=False):
             if key in heads or (job.status == "running" and not data.get("raid_queue")):
                 return [], ["A fila está trocando de etapa. Atualize e tente novamente."]
             heads[key] = job, data
+        elif data.get("target_city_id"):
+            singles.setdefault(key, []).append((job, data))
+    for key, candidates in singles.items():
+        if key in heads:
+            continue
+        if len(candidates) != 1:
+            return [], ["Há saques paralelos. Escolha qual inicia a fila em Alvos."]
+        job, data = candidates[0]
+        if job.status == "running":
+            return [], ["Etapa em execução. Aguarde o próximo agendamento para incluir alvos."]
+        attach_head(data)
+        heads[key] = job, data
     created = []
     for key, targets in groups.items():
         ga = locked[key]
@@ -177,30 +300,54 @@ def start_queues(rows, organization, *, insert_next=False):
     return created, []
 
 
-def advance(job, current):
-    """Rebuild an order from the stored confirmation, never from the agent's proposed target."""
-    from apps.telegram.api.webhook import _prepare_raid
+def _drop_reason(ga, item):
+    """Why a confirmed city can no longer be raided ("" when it can). The stock reading may have expired while the
+    queue worked: the target was already confirmed, and the raid stops by itself when the city has little left."""
     from .targets import raid_targets
+    result = raid_targets(ga.account.organization, ga.server_id, min_total=0, city_ids=[item["city"]], expired=True)
+    target = next((t for t in result["targets"] if str(t["city_id"]) == item["city"]), None)
+    if not target:
+        return "sem relatório de estoque"
+    if str(target["island_id"]) != item["island"] or str(target["owner_id"] or "") != item["owner"]:
+        return "a cidade mudou de dono ou de ilha"
+    if target["multi"]:
+        return "jogador marcado como multi conta"
+    if target["ignore_reasons"]:
+        return "alvo ignorado"
+    if not any(a["ga_id"] == str(ga.pk) and any(c["city_id"] == item["source"] for c in a["cities"])
+               for a in target["accounts"]):
+        return "a cidade de origem não está mais disponível"
+    return ""
+
+
+def advance(job, current):
+    """Rebuild an order from the stored confirmation, never from the agent's proposed target. A city that can no
+    longer be raided leaves the queue and the next one takes its place (N-403)."""
+    from apps.jobs.models import JobLog
+    from apps.telegram.api.webhook import _prepare_raid
     ga = job.game_account
-    queue = current.get("raid_queue") or []
+    queue = list(current.get("raid_queue") or [])
     if not queue or not ga:
         raise ValueError("Fila sem próximo alvo.")
-    item = queue[0]
-    result = raid_targets(ga.account.organization, ga.server_id, min_total=0, city_ids=[item["city"]])
-    target = next((t for t in result["targets"] if str(t["city_id"]) == item["city"]), None)
-    if (not target or target["multi"] or target["ignore_reasons"]
-            or str(target["island_id"]) != item["island"] or str(target["owner_id"] or "") != item["owner"]
-            or not any(a["ga_id"] == str(ga.pk) and any(c["city_id"] == item["source"] for c in a["cities"])
-                       for a in target["accounts"])):
-        raise ValueError("Fila interrompida. Confira o relatório, o alvo e a origem antes de continuar.")
-    ok, prepared = _prepare_raid(item["city"], item["island"], str(ga.pk), item["source"])
-    if not ok:
-        raise ValueError(prepared)
-    data = prepared[1]
-    if current.get("raid_policy"):
-        data["raid_policy"] = current["raid_policy"]
-    return {**data, "raid_queue": queue[1:], "raid_position": current["raid_position"] + 1,
-            "raid_target": item}
+    position = current["raid_position"]
+    while queue:
+        item = queue.pop(0)
+        position += 1
+        reason, prepared = _drop_reason(ga, item), None
+        if not reason:
+            ok, prepared = _prepare_raid(item["city"], item["island"], str(ga.pk), item["source"])
+            if not ok:
+                raise ValueError(prepared)
+            data = prepared[1]
+            if current.get("raid_policy"):
+                data["raid_policy"] = current["raid_policy"]
+            return {**data, "raid_queue": queue, "raid_position": position, "raid_target": item}
+        if item.get("workflow"):
+            Workflow.objects.filter(pk=item["workflow"], game_account=ga, root_job_id__isnull=True,
+                                    status="waiting").update(status="cancelled", finished_at=timezone.now())
+        JobLog.objects.create(job=job, level="warn",
+                              message=f"[Raid] {item.get('name') or item['city']} saiu da fila: {reason}.")
+    raise ValueError("Fila encerrada: nenhum dos alvos restantes pode ser saqueado.")
 
 
 def next_workflow(job, order):

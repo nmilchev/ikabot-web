@@ -18,12 +18,15 @@ def _success_q():
     return Q(result_status__icontains="sucesso") | Q(result_status__icontains="success")
 
 
-def _defense(data_json) -> tuple[int, int, str]:
-    """(troops, ships, fleet text) from a garrison report: the game lists units by category (naval or not)."""
+def _defense(data_json) -> tuple[int, int, list]:
+    """(troops, ships, units) from a garrison report: the game lists units by category (naval or not)."""
+    from django.templatetags.static import static
+
+    from apps.combat.services.report_parser import unit_icon
     from apps.espionage.api.views import _ID_TO_NAME, _NAME_TO_ID
 
     troops = ships = 0
-    fleet = []
+    units = []
     for cat in (data_json or {}).get("troops_data") or []:
         if not isinstance(cat, dict):
             continue
@@ -33,12 +36,15 @@ def _defense(data_json) -> tuple[int, int, str]:
             uid = _NAME_TO_ID.get(str(unit.get("name") or "").strip())
             if count <= 0:
                 continue
-            if naval or (uid and 200 <= uid < 300):
+            at_sea = bool(naval or (uid and 200 <= uid < 300))
+            if at_sea:
                 ships += count
-                fleet.append(f"{count}× {_ID_TO_NAME.get(uid, unit.get('name'))}")
             else:
                 troops += count
-    return troops, ships, ", ".join(fleet)
+            icon = unit_icon(uid) if uid else ""
+            units.append({"name": _ID_TO_NAME.get(uid, unit.get("name")), "count": count, "naval": at_sea,
+                          "icon": static(icon) if icon else ""})
+    return troops, ships, sorted(units, key=lambda u: (u["naval"], -u["count"]))
 
 
 def _own_cities(organization, server_id: str) -> list[tuple[int, int, str, str, str, str]]:
@@ -81,10 +87,11 @@ def _accounts_by_trip(own, target) -> list[dict]:
 
 
 def raid_targets(organization, server_id: str, *, min_total: int, order: str = "", only_undefended: bool = False,
-                 city_ids=None) -> dict:
+                 city_ids=None, expired: bool = False) -> dict:
     """The cities with a valid stock reading at or above `min_total`, with their defense, the troops' trip from our
     nearest city, and alert and raid state; richest first (or by one resource, or nearest). Possible multi accounts
-    come marked and last. Everything is read in a few queries: the page shows hundreds of targets."""
+    come marked and last. `expired` also takes readings past their validity (a queue already confirmed).
+    Everything is read in a few queries: the page shows hundreds of targets."""
     import math
 
     from django.templatetags.static import static
@@ -102,7 +109,9 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
     now = timezone.now()
     latest = {}
     reports = SpyReport.objects.filter(shown_records(), mission_id=5, game_account__server_id=server_id,
-                                       game_account__account__organization=organization, expires_at__gt=now)
+                                       game_account__account__organization=organization)
+    if not expired:
+        reports = reports.filter(expires_at__gt=now)
     if city_ids is not None:
         reports = reports.filter(target_city_id__in=city_ids)
     for report in (reports
@@ -115,7 +124,8 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
     ids = [row[0] for row in rows]
 
     from apps.espionage.services.garrison import adjusted_garrisons, latest_garrisons
-    garrison = adjusted_garrisons(organization, server_id, latest_garrisons(organization, server_id, ids))
+    spied = latest_garrisons(organization, server_id, ids)
+    garrison = adjusted_garrisons(organization, server_id, spied)
     dump_city = {cid: (island, level, ally) for cid, island, level, ally in WorldDumpCity.objects.filter(
         game_city_id__in=ids, dump__game_account__server_id=server_id, dump__account__organization=organization).order_by("dump__captured_at")
         .values_list("game_city_id", "island__island_id", "level", "ally_tag")}
@@ -170,8 +180,9 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
     out = []
     for city_id, report, total, data in rows:
         defense, changes = garrison.get(city_id, ({}, ""))
-        troops, ships, fleet = _defense(defense)
-        if only_undefended and (troops or ships):
+        troops, ships, units = _defense(defense)
+        # A city whose garrison was never spied is unknown, not undefended.
+        if only_undefended and (troops or ships or city_id not in spied):
             continue
         accounts = _accounts_by_trip(own, (report.target_x, report.target_y)) if own and None not in (report.target_x, report.target_y) else []
         trip = accounts[0]["trip"] if accounts else 0
@@ -201,7 +212,8 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
             "resources": [{"key": key, "label": label, "icon": static(icon), "amount": int(data.get(key) or 0),
                            "share": round(100 * int(data.get(key) or 0) / total) if total else 0}
                           for key, label, icon in RESOURCES],
-            "troops": troops, "ships": ships, "fleet": fleet,
+            "troops": troops, "ships": ships, "units": units,
+            "garrison_at": spied[city_id].created_at if city_id in spied else None,
             "defense_changes": changes,
             "wall": _guess_wall_level_from_city_level(level) if level else None,
             "trip": trip, "trip_human": travel.human(trip) if trip else "", "origin": origin, "accounts": accounts,
@@ -217,6 +229,35 @@ def raid_targets(organization, server_id: str, *, min_total: int, order: str = "
     else:
         out.sort(key=lambda t: (t["multi"], -t["total"]))
     return {"targets": out, "count": len(out)}
+
+
+# what the list can be sorted by, with the direction each one starts in
+SORTS = [("", "Estoque total"), *((key, label) for key, label, _icon in RESOURCES), ("near", "Distância"),
+         ("weak", "Defesa"), ("read", "Data da espionagem"), ("expires", "Validade"), ("owner", "Jogador"), ("ally", "Aliança")]
+
+
+def sort_targets(targets: list, by: str = "", reverse: bool = False) -> list:
+    """Best to raid first (richest, nearest, weakest, freshest, soonest to expire, A to Z); ``reverse`` flips it.
+    What is unknown and the multi accounts stay at the end either way. Ties go to the richest."""
+    def value(t):
+        if by == "near":
+            return t["trip"] or None
+        if by == "weak":
+            return t["troops"] + t["ships"] if t["garrison_at"] else None
+        if by == "read":
+            return -t["read_at"].timestamp()
+        if by == "expires":
+            return t["expires_at"].timestamp() if t["expires_at"] else None
+        if by in ("owner", "ally"):
+            return (t[by] or "").strip().casefold() or None
+        if by:
+            return -next(r["amount"] for r in t["resources"] if r["key"] == by)
+        return -t["total"]
+
+    rows = sorted(targets, key=lambda t: -t["total"])
+    known = sorted((t for t in rows if value(t) is not None), key=value, reverse=reverse)
+    ordered = known + [t for t in rows if value(t) is None]
+    return [t for t in ordered if not t["multi"]] + [t for t in ordered if t["multi"]]
 
 
 def piracy_overview(organization, server_id: str) -> dict:

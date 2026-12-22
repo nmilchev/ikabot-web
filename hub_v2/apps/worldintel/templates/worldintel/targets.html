@@ -23,23 +23,128 @@
   .tg-card.is-ignored {border:1px dashed #be995c;background:linear-gradient(135deg,#bc8c3520,transparent),var(--ik-paper)}
   .tg-card.is-ignored .tg-ignore {border-top:1px solid var(--ik-line);padding-top:10px;margin-top:auto}
   .tg-card.is-ignored .tg-ignore button {color:var(--ik-sea);background:var(--ik-paper);font-weight:600}
+  .tg-more {position:relative;flex-shrink:0}
+  .tg-more > summary {list-style:none;cursor:pointer}
+  .tg-more > summary::-webkit-details-marker {display:none}
+  .tg-card .tg-more > summary {width:26px;height:24px;margin-right:-8px;display:grid;place-items:center;border-radius:8px;color:var(--ik-muted)}
+  .tg-card .tg-more > summary:hover,.tg-card .tg-more[open] > summary {background:#3999cd14;color:var(--ik-sea)}
+  .tg-menu {position:absolute;right:0;top:calc(100% + 4px);z-index:25;padding:5px;border:1px solid var(--ik-line);border-radius:11px;background:var(--ik-paper);box-shadow:0 8px 24px #0002}
+  .tg-card .tg-menu button {display:flex;gap:8px;align-items:center;width:100%;padding:7px 12px 7px 9px;border-radius:7px;font-size:12px;white-space:nowrap;color:var(--ik-ink)}
+  .tg-card .tg-menu button:hover {background:#c99c4e1f}
+  .tg-menu.tg-ignore {padding:10px}
   .tg-card.multi { opacity: .6; background: var(--ik-sand-light); }
-  .rq {background:var(--ik-paper);border:1px solid var(--ik-line);border-radius:14px;overflow:hidden}
-  .rq summary {padding:12px 16px;font-weight:700;cursor:pointer;background:linear-gradient(105deg,#3999cd16,transparent)}
-  .rq summary span {margin-left:8px}
-  .rq-row,.rq-tools {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-  .rq-row {padding:12px 16px;border-top:1px solid var(--ik-line);font-size:14px}
-  .rq-n {display:grid;place-items:center;border-radius:50%;width:28px;height:28px;color:var(--ik-sea);background:#3999cd19;font-weight:700}
-  .rq-row:first-of-type .rq-n {background:var(--ik-sea);color:white}
-  .rq-route {flex:1 1 200px;overflow-wrap:anywhere}
-  .rq small,.rq p {color:var(--ik-muted);font-size:12px;display:block}
-  .rq p {border-top:1px solid var(--ik-line);padding:10px 16px}
-  .rq-tools {font-size:13px;margin-left:auto;gap:5px}
-  .rq-tools a {padding-right:6px}
-  .rq-tools button {border:1px solid var(--ik-line);border-radius:8px;min-width:34px;min-height:34px;padding:4px 8px;color:var(--ik-sea)}
-  .rq-tools button:disabled {opacity:.35}
-  .rq-tools button:enabled:hover {background:#3999cd14;border-color:currentColor}
-  .rq-tools button[value=remove]:hover {color:#af3721}
+  .tg-def {position:relative;display:inline-flex;flex-wrap:wrap;gap:6px;cursor:help;outline-offset:3px;border-radius:99px}
+  .tg-units {display:none;position:absolute;left:0;bottom:calc(100% + 7px);z-index:30;width:max-content;max-width:250px;padding:9px 11px;border:1px solid var(--ik-line);border-radius:12px;background:var(--ik-paper);box-shadow:0 8px 24px #0003;font-size:11px;color:var(--ik-ink)}
+  .tg-def:hover .tg-units,.tg-def:focus .tg-units {display:block}
+  .tg-units > b {display:block;font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--ik-muted)}
+  .tg-units-row {display:flex;flex-wrap:wrap;gap:6px 4px;margin:4px 0 8px}
+  .tg-units-row > span {display:grid;justify-items:center;width:52px;text-align:center}
+  .tg-units-row img {height:34px;width:34px;object-fit:contain}
+  .tg-units-row strong {font-size:12px}
+  .tg-units-row small {font-size:9px;line-height:1.15;color:var(--ik-muted)}
+  .tg-units em {display:block;font-style:normal;font-size:10px;color:var(--ik-muted)}
+  .tg-sort {display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--ik-muted)}
+  .tg-sort select {width:auto;height:32px;padding-top:0;padding-bottom:0;font-size:12px}
+  .tg-sort > button {width:32px;height:32px;display:grid;place-items:center;border:1px solid var(--ik-line);border-radius:8px;background:var(--ik-paper);color:var(--ik-sea);font-size:15px}
+  .tg-sort > button:hover {border-color:currentColor}
+  .rq-box {position:relative}
+  .rq-sort {position:absolute;right:0;top:-4px;display:inline-flex;gap:2px;padding:2px;border-radius:99px;border:1px solid var(--ik-line);background:var(--ik-sand-light)}
+  .rq-sort button {padding:3px 11px;border-radius:99px;font-size:11px;font-weight:600;color:var(--ik-muted)}
+  .rq-sort button.on {background:var(--ik-sea);color:#fff}
+  .rq-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,440px),1fr));gap:12px;align-items:start}
+  .rq {position:relative;container-type:inline-size;background:var(--ik-paper);border:1px solid var(--ik-line);border-radius:14px;box-shadow:0 1px 3px #5b432012}
+  .rq:has(.tg-more[open]) {z-index:20}
+  .rq > summary,.rq-all > summary {list-style:none;cursor:pointer}
+  .rq > summary::-webkit-details-marker,.rq-all > summary::-webkit-details-marker {display:none}
+  .rq-all > summary {font-size:14px;margin-bottom:8px}
+  .rq-all > summary::before {content:"\F285";font-family:"bootstrap-icons";font-size:11px;margin-right:6px;display:inline-block;transition:transform .15s}
+  .rq-all[open] > summary::before {transform:rotate(90deg)}
+  .rq-all > summary span {color:var(--ik-muted);font-size:12px;margin-left:8px}
+  .rq-all[data-few] > summary {display:none}
+  .rq > summary {display:flex;align-items:center;gap:10px;padding:0 14px;height:46px;font-size:14px;border-radius:14px}
+  .rq > summary:hover {background:#c99c4e12}
+  .rq-who {flex:0 1 112px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rq > summary .rq-stage {flex-shrink:0;min-width:84px;text-align:center}
+  .rq-to {flex:0 1 112px;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rq-when {flex:0 0 46px;text-align:right;font-size:12px;font-variant-numeric:tabular-nums}
+  .rq-more {flex:0 0 22px;text-align:right;font-size:12px;font-weight:700;color:var(--ik-sea)}
+  .rq-chev {margin-left:auto;font-size:11px;color:var(--ik-muted);transition:transform .15s}
+  .rq[open] > summary .rq-who {flex:0 1 auto}
+  .rq[open] > summary .rq-stage {min-width:0}
+  .rq[open] > summary .rq-chev {transform:rotate(180deg)}
+  .rq[open] > summary {height:40px;padding-top:6px}
+  .rq[open] > summary :is(.rq-mini,.rq-to,.rq-when,.rq-more) {display:none}
+  /* three or more characters: one panel with a line each, and the open one takes the whole width */
+  .rq-all:not([data-few]) .rq-grid {gap:0 1px;grid-auto-flow:dense;background:var(--ik-paper);border:1px solid var(--ik-line);border-radius:14px;padding:4px}
+  .rq-all:not([data-few]) .rq {border:0;box-shadow:none;border-radius:10px}
+  .rq-all:not([data-few]) .rq > summary {height:38px;border-radius:9px;font-size:13px}
+  .rq-all:not([data-few]) .rq[open] {grid-column:1/-1;background:#c99c4e0f;box-shadow:inset 0 0 0 1px var(--ik-line);margin:4px 0}
+  .rq-all:not([data-few]) .rq[open] > summary {height:40px;font-size:14px}
+  [data-few] .rq > summary {pointer-events:none}
+  [data-few] .rq-chev {display:none}
+  .rq-now {padding:0 16px 14px}
+  .rq {overflow:visible;display:flow-root}
+  .rq-head {display:flex;align-items:center;gap:8px;position:absolute;right:38px;top:5px;pointer-events:none}
+  .rq-head > * {pointer-events:auto}
+  [data-few] .rq-head {right:10px}
+  .rq-stage {border-radius:99px;padding:2px 10px;font-size:11px;font-weight:700;background:#8b5e3414;color:var(--ik-muted)}
+  .rq-stage.out,.rq-stage.back,.rq-stage.loading {background:#4f86b91c;color:var(--ik-sea-dark)}
+  .rq-stage.fight {background:#bb514318;color:var(--ik-bad)}
+  .is-paused .rq-stage:first-of-type {background:#c99c4e26;color:var(--ik-gold-dark)}
+  .rq-acts {display:flex;gap:2px;margin-left:auto}
+  .rq-acts :is(button,a) {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:32px;height:32px;padding:0 8px;border-radius:8px;color:var(--ik-sea);font-size:13px;font-weight:600}
+  .rq-acts :is(button,a):hover {background:#4f86b91c}
+  .rq-sea {display:grid;grid-template-columns:minmax(64px,auto) 1fr minmax(64px,auto);align-items:end;gap:10px;margin-top:6px}
+  .rq-port {display:grid;justify-items:center;gap:2px;font-size:13px;text-align:center;max-width:130px}
+  .rq-port img {height:46px;width:auto;object-fit:contain}
+  .rq-lane {position:relative;height:66px}
+  .rq-lane {--c:var(--ik-sea)}
+  .rq-sea.fight .rq-lane {--c:var(--ik-bad)}
+  .rq-lane > i {position:absolute;left:0;right:0;bottom:33px;height:4px;border-radius:9px;background:linear-gradient(90deg,var(--c) calc(var(--at)*1%),#4f86b930 0)}
+  .rq-sea.back .rq-lane > i {background:linear-gradient(90deg,#4f86b930 calc(var(--at)*1%),var(--c) 0)}
+  .rq-lane > em {position:absolute;bottom:22px;left:calc(var(--at)*1%);transform:translateX(calc(var(--at)*-1%));display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--c);color:#fff;font-size:13px;font-style:normal;box-shadow:0 0 0 3px var(--ik-paper)}
+  .rq-mini.rq-sea {flex:1;min-width:40px;display:block;margin:0;height:28px}
+  .rq-mini .rq-lane {display:block;height:28px}
+  .rq-mini .rq-lane > i {bottom:12px;height:3px}
+  .rq-mini .rq-lane > em {bottom:5px;width:17px;height:17px;font-size:9px;box-shadow:0 0 0 2px var(--ik-paper)}
+  .is-paused .rq-lane {filter:grayscale(.9);opacity:.7}
+  .rq-eta {position:absolute;bottom:0;left:0;right:0;text-align:center;font-size:12px;color:var(--ik-muted);font-variant-numeric:tabular-nums}
+  .rq-loot {height:8px;border-radius:99px;overflow:hidden;background:#c99c4e26;margin-top:12px}
+  .rq-loot i {display:block;height:100%;background:var(--ik-gold);border-radius:inherit}
+  .rq-facts {display:flex;flex-wrap:wrap;gap:2px 16px;margin-top:6px;font-size:12px;color:var(--ik-muted)}
+  .rq-facts b {color:var(--ik-ink)}
+  .rq-next {border-top:1px solid var(--ik-line);padding:4px 8px 6px;margin:0;list-style:none}
+  .rq-next form {display:flex;align-items:center;gap:10px;padding:6px 4px 6px 8px;border-radius:9px;font-size:13px}
+  .rq-next li[draggable] form {cursor:grab}
+  .rq-next form:hover {background:#c99c4e14}
+  .rq-next li.is-drag {opacity:.4}
+  .rq-next li.is-over form {box-shadow:inset 0 2px var(--ik-sea)}
+  .rq-next li.is-over.is-below form {box-shadow:inset 0 -2px var(--ik-sea)}
+  .rq-n {width:20px;text-align:center;color:var(--ik-muted);font-weight:700;flex-shrink:0}
+  .rq-city {flex:1;min-width:0}
+  .rq-city b,.rq-city small {display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .rq-est {text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .rq-next small {display:block;color:var(--ik-muted);font-size:11px}
+  .rq-next .tg-more > summary {width:28px;height:28px;display:grid;place-items:center;border-radius:8px;color:var(--ik-muted)}
+  .rq-next .tg-more > summary:hover,.rq-next .tg-more[open] > summary {background:#3999cd14;color:var(--ik-sea)}
+  .rq-next .tg-menu :is(button,a) {display:flex;gap:8px;align-items:center;width:100%;padding:7px 14px 7px 9px;border-radius:7px;font-size:12px;white-space:nowrap;color:var(--ik-ink)}
+  .rq-next .tg-menu :is(button,a):hover {background:#c99c4e1f}
+  .rq-next .tg-menu .is-bad {color:var(--ik-bad)}
+  .rq-drop {display:none}
+  @media (max-width:520px) {
+    .rq > summary {gap:8px;padding:0 12px}
+    .rq-who {flex-basis:84px}
+    .rq-to {flex:1 1 80px}
+    .rq > summary .rq-stage {min-width:0;padding:2px 7px}
+    .rq:not([open]) > summary .rq-mini {display:none}
+    .rq-all > summary span {display:block;margin:2px 0 0 18px}
+    .rq-sort {position:static;margin-bottom:8px}
+  }
+  @container (min-width:760px) {
+    .rq-now {float:left;width:54%}
+    .rq-next {margin:0 0 10px 54%;border-top:0;border-left:1px solid var(--ik-line)}
+    .rq-now + .rq-next {min-height:120px}
+  }
   .tg-bar { display: flex; height: 8px; border-radius: 99px; overflow: hidden; background: var(--ik-sand-light); }
   .tg-res { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
   .tg-res div { text-align: center; font-size: 10px; color: var(--ik-muted); }
@@ -76,20 +181,11 @@
   .tg-sel { appearance:none; margin-top:1px; width:19px; height:19px; border:1.5px solid var(--ik-line); border-radius:50%; flex-shrink:0; cursor:pointer; background:var(--ik-paper); display:grid; place-content:center; }
   .tg-sel:checked { background:var(--ik-sea); border-color:var(--ik-sea); }
   .tg-sel:checked::after { content:""; width:10px; height:6px; border:solid white; border-width:0 0 2px 2px; transform:translateY(-1px) rotate(-45deg); }
-  .tg-origin,.tg-custom-help,.tg-card:has(.tg-sel:checked) :is(.tg-individual,.tg-single-label) { display:none; }
-  .tg-card:has(.tg-sel:checked) summary { list-style:none; }
-  .tg-card:has(.tg-sel:checked) .tg-origin { display:flex; align-items:center; gap:6px; padding:7px 9px; background:#4289ba12; border:1px solid #4289ba55; border-radius:9px; font-weight:600; font-size:12px; }
-  .tg-origin span { flex:1; overflow-wrap:anywhere; }
-  .tg-card:has(.tg-sel:checked) .tg-custom-help { display:block; margin-top:8px; }
-  .tg-card:has(.tg-sel:checked) details { margin-bottom:0; }
+  .tg-card:has(.tg-sel:checked) .tg-individual { visibility:hidden; }
   .tg-card form { cursor:default; }
   .tg-bulk { position: sticky; bottom: 12px; z-index: 20; margin-top: 12px; }
   .tg-bulk-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 14px; border: 1px solid var(--ik-line); border-left: 4px solid var(--ik-sea); background: rgba(255,253,248,.97); box-shadow: 0 8px 24px #0002; }
   .tg-bulk-row > [data-tg-review] { margin-left: auto; }
-  .tg-bulk-pick { position: static; }
-  .tg-bulk-pick summary { list-style: none; }
-  .tg-bulk-pick summary::-webkit-details-marker { display: none; }
-  .tg-bulk-menu { position: absolute; bottom: calc(100% + 6px); left: 0; width: min(420px, 86vw); max-height: min(320px, 48vh); overflow: auto; padding: 8px; display: grid; gap: 4px; background: var(--ik-paper, #fffdf7); border: 1px solid var(--ik-line); border-radius: 12px; box-shadow: 0 8px 24px #0002; }
 </style>
 
 <div class="space-y-4">
@@ -112,9 +208,11 @@
   </div>
 
   {% if view == 'raid' %}
-  <form method="get" class="card !p-3 flex flex-wrap items-end gap-3"
+  <form method="get" id="tgFilters" class="card !p-3 flex flex-wrap items-end gap-3"
         hx-get="{% url 'worldintel:targets' %}" hx-trigger="change" hx-target="#tg-list" hx-swap="innerHTML" hx-push-url="true">
     <input type="hidden" name="view" value="raid">
+    <input type="hidden" name="res" value="{{ res }}">
+    <input type="hidden" name="dir" value="{% if reverse %}rev{% endif %}">
     <div class="flex-shrink-0">
       <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Estoque</label>
       <select name="min" class="filter-select" style="width:auto; min-width:140px;">
@@ -130,14 +228,6 @@
       <select name="tmax" class="filter-select" style="width:auto; min-width:150px;">
         <option value="">Qualquer distância</option>
         {% for h in trip_options %}<option value="{{ h }}" {% if tmax == h %}selected{% endif %}>até {{ h }} h</option>{% endfor %}
-      </select>
-    </div>
-    <div class="flex-shrink-0">
-      <label class="block text-[10px] font-semibold uppercase tracking-wider text-muted mb-1">Ordem</label>
-      <select name="res" class="filter-select" style="width:auto; min-width:160px;">
-        <option value="">Mais ricos no total</option>
-        <option value="near" {% if res == 'near' %}selected{% endif %}>Mais perto</option>
-        {% for key, label, icon in resources %}<option value="{{ key }}" {% if res == key %}selected{% endif %}>Mais {{ label|lower }}</option>{% endfor %}
       </select>
     </div>
     <div class="tg-who" id="tgWho">
@@ -218,17 +308,26 @@
       #raid-preview article{padding:0 20px 14px;max-height:62dvh;overflow:auto}
       #raid-preview section{display:grid;gap:7px;padding:14px 0;border-bottom:1px solid var(--ik-line)}
       #raid-preview small{color:var(--ik-muted);font-size:13px}
-      #raid-preview .rr-line select{width:auto;max-width:100%;font-size:14px;margin-right:auto}
+      #raid-preview .rr-pick{display:flex;align-items:center;gap:8px}
+      #raid-preview .rr-pick select{flex:1 1 0;min-width:0;width:auto;font-size:14px;text-overflow:ellipsis}
+      #raid-preview .rr-all{margin-top:12px;padding:8px 10px;border-radius:12px;background:var(--ik-sand-light)}
+      #raid-preview .rr-all span{font-size:13px;font-weight:600;white-space:nowrap}
+      #raid-preview .rr-add{justify-self:start}
       #raid-preview img{display:inline-block;width:30px;height:30px;object-fit:contain}
       #raid-preview .issue{background:#fcecdf;color:#943d20;padding:8px 10px;border-radius:9px;font-size:14px}
       #raid-preview footer{border-top:1px solid var(--ik-line);padding:14px;justify-content:flex-end}
       #raid-preview [data-refresh]{margin-right:auto}
-      #raid-preview .rr-mode{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:14px 0;border-bottom:1px solid var(--ik-line)}
-      #raid-preview .rr-mode label{font-size:14px;font-weight:700;margin-right:auto}
-      #raid-preview .rr-mode select{width:auto;max-width:100%}
-      #raid-preview .rr-tools{padding-top:12px;color:var(--ik-sea);gap:6px}
-      #raid-preview .rr-tools b{margin-right:auto}
-      #raid-preview .rr-tools button{display:grid;place-items:center;width:32px;height:32px;border:1px solid var(--ik-line);border-radius:9px}
+      #raid-preview .rr-mode{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin-top:14px;padding:3px;border-radius:12px;border:1px solid var(--ik-line);background:var(--ik-sand-light)}
+      #raid-preview .rr-mode label{display:flex;align-items:center;justify-content:center;gap:6px;padding:8px 6px;border-radius:9px;font-size:13px;font-weight:600;color:var(--ik-muted);cursor:pointer}
+      #raid-preview .rr-mode label:has(:checked){background:var(--ik-sea);color:#fff}
+      #raid-preview .rr-mode label:has(:focus-visible){outline:2px solid var(--ik-sea);outline-offset:2px}
+      #raid-preview .rr-mode input{position:absolute;opacity:0;pointer-events:none}
+      #raid-preview .rr-facts{display:flex;flex-wrap:wrap;gap:6px}
+      #raid-preview .rr-facts .tg-chip{margin-left:0;font-size:12px}
+      #raid-preview .rr-tools{gap:6px;flex-wrap:nowrap}
+      #raid-preview .rr-tools b{margin-right:auto;min-width:0;overflow-wrap:anywhere}
+      #raid-preview .rr-tools .tg-chip{margin-left:0;white-space:nowrap}
+      #raid-preview .rr-tools button{display:grid;flex-shrink:0;color:var(--ik-sea);place-items:center;width:32px;height:32px;border:1px solid var(--ik-line);border-radius:9px}
       #raid-preview button:disabled{opacity:.5}
     </style>
     <dialog id="raid-preview" aria-label="Revisar saques" hx-boost="false"></dialog>
@@ -238,25 +337,7 @@
       <div class="tg-bulk-row">
         <span class="text-sm text-ink"><b data-tg-count></b></span>
         <button type="button" class="link-sea text-xs" data-tg-clear>Limpar</button>
-        <details class="tg-bulk-pick">
-          <summary class="btn btn-secondary btn-sm">Origem do lote</summary>
-          <div class="tg-bulk-menu">
-            <p class="text-xs text-muted">Aplica-se aos alvos sem origem própria.</p>
-            {% for a in own_accounts %}
-            <div class="flex items-center gap-2 rounded-lg border px-2 py-1 text-[11px]" style="border-color: var(--ik-line);">
-              <label class="flex items-center gap-2 min-w-0" style="cursor: pointer;">
-                <input type="checkbox" name="pick" data-account="{{ a.account }}" value="{{ a.ga_id }}" style="accent-color: var(--ik-sea);">
-                <b class="text-ink truncate">{{ a.account }}</b>
-              </label>
-              <select name="src_{{ a.ga_id }}" onchange="this.parentElement.querySelector('input[type=checkbox]').checked = true" class="filter-select" style="margin-left:auto; width:auto; max-width:60%; padding:2px 22px 2px 6px; font-size:11px;" aria-label="Cidade de onde saem os saques de {{ a.account }}">
-                <option value="">Mais perto de cada alvo</option>
-                {% for c in a.cities %}<option value="{{ c.city_id }}">{{ c.city }}</option>{% endfor %}
-              </select>
-            </div>
-            {% empty %}<p class="text-xs text-muted">Nenhuma conta ativa neste mundo.</p>{% endfor %}
-          </div>
-        </details>
-        <button type="button" data-tg-review class="btn btn-primary btn-sm"><i class="bi bi-gem"></i> <span data-tg-go>Roubar com a melhor conta</span></button>
+        <button type="button" data-tg-review class="btn btn-primary btn-sm"><i class="bi bi-gem"></i> <span data-tg-go></span></button>
       </div>
     </form>
     <script>
@@ -265,79 +346,112 @@
         if (!bulk || bulk.dataset.ready) return;
         bulk.dataset.ready = '1';
         const list = document.getElementById('tg-list');
-        function origins(form) {
-          return Array.from(form.querySelectorAll('input[name=pick]:checked'), box => {
-            const select = form.elements.namedItem('src_' + box.value);
-            const city = select.value ? select.selectedOptions[0].text.split(' · ')[0] : 'mais próxima';
-            return {ga: box.value, city:select.value, value: box.value + ':' + select.value, label: box.dataset.account + ' · ' + city};
-          });
-        }
+        let mode = '';
+        const choices = new Map();  // origins changed in the review, kept while the target is selected
         function count() {
-          bulk.querySelectorAll('[data-override]').forEach(input => input.remove());
-          const common = origins(bulk);
-          let total = 0, custom = 0;
-          const routes = [];
-          for (const field of list.querySelectorAll('[data-trip],[data-from]')) {
-            field.dataset.original ??= field.textContent;
-            field.textContent = field.dataset.original;
-          }
-          const checked = list.querySelectorAll('.tg-sel:checked');
-          for (const box of checked) {
-            const card = box.closest('.tg-card');
-            const own = origins(card.querySelector('form'));
-            const choices = own.length ? own : common;
-            const routesHere = choices.map(choice => {
-              const select = card.querySelector('form').elements.namedItem('src_' + choice.ga);
-              const option = select && Array.from(select.options).find(o => o.value === choice.city);
-              if (!option) return choice.label;
-              const city = option.dataset.city;
-              const account = select.parentElement.querySelector('[data-account]').dataset.account;
-              if (choices.length === 1 && card.querySelector('[data-trip]')) {
-                card.querySelector('[data-trip]').textContent = '~' + option.dataset.time;
-                card.querySelector('[data-from]').textContent = 'tropas, de ' + city + ' (' + account + ')';
-              }
-              return account + ' · ' + city;
-            });
-            if (choices.length > 1 && card.querySelector('[data-trip]')) {
-              card.querySelector('[data-trip]').textContent = choices.length + ' origens';
-              card.querySelector('[data-from]').textContent = 'Veja os tempos por cidade';
-            }
-            routes.push(box.dataset.name + ' ← ' + (routesHere.join(' / ') || 'melhor conta'));
-            total += choices.length || 1;
-            if (own.length) custom++;
-            const label = card.querySelector('[data-origin]');
-            if (label) label.textContent = (own.length ? '' : 'Lote · ') +
-              (routesHere.join(' / ') || 'Melhor conta');
-            for (const choice of own) {
-              const input = document.createElement('input');
-              input.type = 'hidden'; input.dataset.override = '1';
-              input.name = 'origin_' + box.dataset.city; input.value = choice.value;
-              bulk.appendChild(input);
-            }
-          }
-          const n = checked.length;
+          const n = list.querySelectorAll('.tg-sel:checked').length;
           bulk.hidden = !n;
           bulk.querySelector('[data-tg-count]').textContent = n === 1 ? '1 alvo selecionado' : n + ' alvos selecionados';
-          bulk.querySelector('[data-tg-go]').textContent = total === 1 ? 'Revisar 1 saque' : 'Revisar ' + total + ' saques';
-          return {n, total, custom, routes};
+          bulk.querySelector('[data-tg-go]').textContent = n === 1 ? 'Revisar 1 saque' : 'Revisar ' + n + ' saques';
+          return n;
         }
         list.addEventListener('change', count);
-        bulk.addEventListener('change', count);
+        document.addEventListener('click', e => list.querySelectorAll('.tg-more[open]').forEach(d => { if (!d.contains(e.target)) d.open = false; }));
         list.addEventListener('click', e => {
           if (e.target.closest('[data-tg-select-all]')) {
             list.querySelectorAll('.tg-sel').forEach(c => c.checked = true);
             count(); return;
           }
-          if (e.target.closest('a,button,form,input,label,select,summary') || window.getSelection().toString()) return;
+          if (e.target.closest('a,button,form,input,label,select,summary,.tg-def') || window.getSelection().toString()) return;
           e.target.closest('.tg-card')?.querySelector('.tg-sel')?.click();
         });
         function resetSelection() {
           bulk.reset();
-          list.querySelectorAll('.tg-card form').forEach(form => form.reset());
-          bulk.querySelector('details').open = false;
+          choices.clear();
+          mode = '';
           document.querySelectorAll('.tg-sel').forEach(c => c.checked = false);
           count();
         }
+        // Voyage clocks and drag to reorder the queue.
+        const clock = () => list.querySelectorAll('[data-rq-eta],[data-rq-clock]').forEach(el => {
+          const at = new Date((el.dataset.rqEta || el.dataset.rqClock) * 1000), left = Math.max(0, Math.round((at - Date.now()) / 60000));
+          const time = left >= 60 ? `${Math.floor(left / 60)}h${String(left % 60).padStart(2, '0')}` : `${left} min`;
+          if (el.dataset.rqClock) { el.textContent = time; return; }
+          el.textContent = `${time} · chega ${at.toLocaleTimeString('pt-BR', {hour:'2-digit', minute:'2-digit'})}`;
+        });
+        const opened = new Map(), folded = localStorage.getItem('raid-queues-open');
+        if (folded) opened.set('all', folded === '1');
+        else if (window.innerWidth < 700) opened.set('all', false);  // the targets come first on a phone
+        const restore = () => list.querySelectorAll('[data-rq],[data-rq-all]').forEach(d => {
+          const key = d.dataset.rq || 'all';
+          if (!d.closest('[data-few]') && opened.has(key)) d.open = opened.get(key);
+        });
+        list.addEventListener('toggle', e => {
+          if (e.target.matches?.('[data-rq],[data-rq-all]')) opened.set(e.target.dataset.rq || 'all', e.target.open);
+        }, true);
+        list.addEventListener('click', e => {
+          const all = e.target.closest('.rq-all > summary')?.parentElement;
+          if (all) localStorage.setItem('raid-queues-open', all.open ? '0' : '1');
+        });
+        // Sort: the targets on the server (with the filters), the queues right here.
+        const filters = document.getElementById('tgFilters');
+        const refilter = (name, value) => { filters.elements[name].value = value; htmx.trigger(filters, 'change'); };
+        list.addEventListener('change', e => { if (e.target.matches('[data-tg-sort]')) { filters.elements.dir.value = ''; refilter('res', e.target.value); } });
+        const sortQueues = () => {
+          const bar = list.querySelector('.rq-sort'), grid = list.querySelector('.rq-grid');
+          if (!bar || !grid) return;
+          const by = ['name', 'eta', 'stage'].find(k => k === localStorage.getItem('raid-queues-sort')) || 'name';
+          bar.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b.value === by); b.setAttribute('aria-pressed', b.value === by); });
+          const rank = d => by === 'name' ? 0 : by === 'eta' ? +d.dataset.eta || Infinity : +d.dataset.stage;
+          [...grid.children].sort((a, b) => { const x = rank(a), y = rank(b); return x === y ? a.dataset.n - b.dataset.n : x - y; }).forEach(d => grid.append(d));
+        };
+        list.addEventListener('click', e => {
+          if (e.target.closest('[data-tg-dir]')) refilter('dir', filters.elements.dir.value ? '' : 'rev');
+          const by = e.target.closest('.rq-sort button');
+          if (by) { localStorage.setItem('raid-queues-sort', by.value); sortQueues(); }
+        });
+        list.addEventListener('htmx:afterSwap', restore);
+        list.addEventListener('htmx:afterSwap', sortQueues);
+        restore();
+        sortQueues();
+        clock();
+        const ticking = setInterval(() => list.isConnected ? clock() : clearInterval(ticking), 30000);
+        list.addEventListener('htmx:afterSwap', clock);
+        let dragged = null;
+        const unmark = () => list.querySelectorAll('.is-over,.is-below').forEach(li => li.classList.remove('is-over', 'is-below'));
+        const over = e => {
+          const li = e.target.closest?.('[data-rq-list] > li');
+          return dragged && li && li !== dragged && li.parentElement === dragged.parentElement ? li : null;
+        };
+        const below = (e, li) => { const box = li.getBoundingClientRect(); return e.clientY > box.top + box.height / 2; };
+        list.addEventListener('dragstart', e => {
+          dragged = e.target.closest?.('[data-rq-list] > li');
+          if (!dragged) return;
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', '');
+          dragged.classList.add('is-drag');
+        });
+        list.addEventListener('dragover', e => {
+          const li = over(e);
+          unmark();
+          if (!li) return;
+          e.preventDefault();
+          li.classList.add('is-over');
+          li.classList.toggle('is-below', below(e, li));
+        });
+        list.addEventListener('drop', e => {
+          const li = over(e);
+          if (!li) return;
+          e.preventDefault();
+          const rows = [...li.parentElement.children], from = rows.indexOf(dragged);
+          let to = rows.indexOf(li) + (below(e, li) ? 1 : 0);
+          if (to > from) to -= 1;
+          if (to === from) return;
+          const form = dragged.querySelector('form');
+          form.elements.to.value = to;
+          form.querySelector('.rq-drop').click();  // htmx only sends the value of a clicked button
+        });
+        list.addEventListener('dragend', () => { dragged?.classList.remove('is-drag'); dragged = null; unmark(); });
         bulk.querySelector('[data-tg-clear]').addEventListener('click', resetSelection);
         list.addEventListener('htmx:afterSwap', resetSelection);
         count();
@@ -347,12 +461,19 @@
         async function preview(form) {
           const current = ++revision;
           const data = new FormData(form);
+          if (form.id !== 'raid-final') {
+            if (mode) data.set('raid_mode', mode);
+            const cities = data.getAll('target').map(value => value.split(':')[0]);
+            (cities.length ? cities : [data.get('city_id')]).forEach(city =>
+              choices.get(city)?.forEach(origin => data.append('origin_' + city, origin)));
+          }
+          const focused = dialog.contains(document.activeElement) && document.activeElement.getAttribute('aria-label');
           const scroll = dialog.querySelector('article')?.scrollTop || 0;
           if (!dialog.open) {
             dialog.innerHTML = '<article style="padding:24px">Conferindo origens e tropas…</article>';
             dialog.showModal();
           }
-          dialog.querySelectorAll('select,button[type=submit],[data-move]').forEach(el => el.disabled = true);
+          dialog.querySelectorAll('select,button[type=submit],[data-move],[data-remove],[data-add]').forEach(el => el.disabled = true);
           try {
             const response = await fetch("{% url 'worldintel:raid-review' %}", {method:'POST', body:data, redirect:'error'});
             if (!response.ok) throw Error();
@@ -360,13 +481,14 @@
             if (current !== revision || !dialog.open) return;
             dialog.innerHTML = html;
             dialog.querySelector('article').scrollTop = scroll;
+            if (focused) [...dialog.querySelectorAll('[aria-label]')].find(el => el.getAttribute('aria-label') === focused)?.focus({preventScroll:true});
           } catch {
             if (current === revision) dialog.innerHTML = '<article style="padding:24px">Não foi possível revisar os saques. Nenhum pedido foi enviado. <button type="button" data-dismiss class="btn btn-secondary">Voltar</button></article>';
           }
         }
         bulk.addEventListener('submit', e => e.preventDefault());
         bulk.querySelector('[data-tg-review]').addEventListener('click', () => {
-          if (count().n) preview(bulk);
+          if (count()) preview(bulk);
         });
         list.addEventListener('click', e => {
           const trigger = e.target.closest('.tg-individual');
@@ -384,11 +506,54 @@
             preview(move.form);
             return;
           }
+          const add = e.target.closest('[data-add]'), remove = e.target.closest('[data-remove]');
+          if (add) {
+            const group = add.closest('[data-raid-group]');
+            group.append(origin(group.dataset.raidGroup, add.dataset.add));
+            remember(add.form, group.dataset.raidGroup);
+            preview(add.form);
+            return;
+          }
+          if (remove) {
+            const form = remove.form, group = remove.closest('[data-raid-group]'), city = group.dataset.raidGroup;
+            remove.closest('section').remove();
+            if (group.querySelector('section')) remember(form, city);
+            else {
+              group.remove();
+              choices.delete(city);
+              const box = list.querySelector(`.tg-sel[data-city="${city}"]`);
+              if (box) box.checked = false;
+              count();
+            }
+            if (form.querySelector('[data-raid-group]')) preview(form); else dialog.close();
+            return;
+          }
           if (e.target.closest('[data-dismiss]')) dialog.close();
           if (e.target.closest('[data-refresh]')) preview(dialog.querySelector('form'));
         });
+        const origin = (city, value) => {
+          const input = document.createElement('input');
+          input.type = 'hidden'; input.name = 'origin_' + city; input.value = value;
+          return input;
+        };
+        const remember = (form, city) => choices.set(city, new FormData(form).getAll('origin_' + city).filter(Boolean));
         dialog.addEventListener('change', e => {
-          if (e.target.matches('select')) preview(e.target.form);
+          const field = e.target, form = field.form;
+          if (!field.matches('select,[name=raid_mode]')) return;
+          if (field.name === 'raid_mode') mode = field.value;
+          if (field.matches('[data-all]')) {
+            form.querySelectorAll('[data-raid-group]').forEach(group => {
+              const city = group.dataset.raidGroup;
+              group.querySelectorAll('[name^=origin_]').forEach(el => el.remove());
+              group.append(origin(city, field.value));
+              remember(form, city);
+            });
+          } else if (field.matches('select')) {
+            const city = field.closest('[data-raid-group]').dataset.raidGroup;
+            if (field.matches('[data-account]')) field.parentElement.querySelector('[name^=origin_]').replaceWith(origin(city, field.value));
+            remember(form, city);
+          }
+          preview(form);
         });
         dialog.addEventListener('submit', e => {
           e.preventDefault();
@@ -403,19 +568,6 @@
           e.target.submit();
         });
       })();
-    </script>
-    <script>
-    (function () {
-      if (window.__tgPick) return;
-      window.__tgPick = true;
-      document.addEventListener("change", (ev) => {
-        if (ev.target.name !== "pick" && !ev.target.name?.startsWith("src_")) return;
-        const form = ev.target.closest("form"), label = form && form.querySelector(".tg-go");
-        if (!label) return;
-        const n = form.querySelectorAll("input[name=pick]:checked").length;
-        label.textContent = n ? `Roubar com ${n} conta${n > 1 ? "s" : ""}` : "Roubar com a melhor conta";
-      });
-    })();
     </script>
 
   {% elif view == 'pirate' %}
