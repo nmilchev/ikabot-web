@@ -153,3 +153,24 @@ class HeldShipsTests(RaidShareTests):
         card = next(c for c in response.context["account_cards"] if str(c["game_account_id"]) == str(self.greed.pk))
         rs = card["moves"]["raid_ships"]
         self.assertEqual((rs["kept"], rs["share"], rs["reserve"], len(rs["rows"])), (214, 96, 22, 2))
+
+
+class PlanOfChainTests(RaidShareTests):
+    """The arrival of an ordinary transport must never sort the whole jobs table to find a plan it does not have."""
+
+    def test_the_plan_of_a_chain(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        from apps.jobs.services.plan_jobs import plan_of_chain
+        root = self.raid(self.greed, "1", code=3)
+        with CaptureQueriesContext(connection) as queries:
+            self.assertIsNone(plan_of_chain(root.pk))
+        self.assertFalse([q["sql"] for q in queries if "root_job_id\" = " in q["sql"] and "ORDER BY" in q["sql"]])
+        first = self.raid(self.greed, "2", code=1002)
+        second = self.raid(self.greed, "3", code=1002)
+        for job, hour in ((first, 1), (second, 2)):
+            Job.objects.filter(pk=job.pk).update(root_job_id=root.pk, created_at=timezone.now().replace(hour=hour))
+        first.refresh_from_db()
+        self.assertEqual(plan_of_chain(root.pk), first)
+        self.assertEqual(plan_of_chain(second.pk), second)

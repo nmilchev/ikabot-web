@@ -1024,11 +1024,8 @@ class ConstructionReservationSyncView(APIView):
         if str(job.action_code) == "1002" and str(job.pk) == str(root_id):
             return job
 
-        return (
-            Job.objects.filter(pk=root_id, action_code=1002)
-            .first()
-            or Job.objects.filter(root_job_id=root_id, action_code=1002).order_by("created_at").first()
-        )
+        from apps.jobs.services.plan_jobs import plan_of_chain
+        return plan_of_chain(root_id)
 
     @staticmethod
     def _window_cost(plan_job, city_id):

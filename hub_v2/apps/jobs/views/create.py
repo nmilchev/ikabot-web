@@ -902,9 +902,8 @@ def _construction_plan_job(job):
     root_id = job.root_job_id or job.pk
     if str(job.pk) == str(root_id):
         return job
-    return (Job.objects.filter(pk=root_id, action_code=1002).first()
-            or Job.objects.filter(root_job_id=root_id, action_code=1002).order_by("created_at").first()
-            or job)
+    from apps.jobs.services.plan_jobs import plan_of_chain
+    return plan_of_chain(root_id) or job
 
 
 def _reorder_construction_plan(steps, preview_steps):
