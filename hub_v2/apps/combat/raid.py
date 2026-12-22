@@ -87,5 +87,5 @@ class RaidSettingsView(LoginRequiredMixin, View):
                 "units": {k: v for k, v in units.items() if v},
                 "replenish": data["replenish"], "shortage": data["shortage"],
             })
-            messages.success(request, f"Configuração salva para os próximos saques de {ga.name}.")
+            messages.success(request, f"Configuração salva para {ga.name}. A regra de falta de tropas será consultada na próxima tentativa.")
         return redirect(reverse("combat:raid-settings") + f"?ga={ga.pk}")

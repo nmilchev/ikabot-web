@@ -38,6 +38,22 @@ class RaidTests(unittest.TestCase):
         self.assertEqual(self.send().reschedule_inputs["_phase"], "recall_fleet")
         self.client.plunder_land.assert_not_called()
 
+    def test_other_on_first_trip_of_second_target(self):
+        self.inp.update(raid_position=2, recommended_units={"308": 35, "305": 24})
+        self.inp["raid_policy"].update(shortage="other", units={"308":35, "305":24})
+        self.client.fetch_stationed_units.side_effect = [
+            {"counts": {308:1,305:6}}, {"counts": {308:50,305:24}}]
+        self.assertEqual(self.raid._configured_force("j", self.client, self.snap, "4", self.inp, 0),
+                         ("5", {308:35,305:24}))
+        self.assertEqual([x.args[0] for x in self.client.fetch_stationed_units.call_args_list], [4,5])
+
+    def test_other_skips_occupied_and_waits_if_no_city_has_the_whole_force(self):
+        self.inp["raid_policy"]["shortage"] = "other"
+        self.client.fetch_stationed_units.return_value = {"counts": {308:1}}
+        self.assertEqual(self.send().reschedule_seconds,300)
+        self.assertEqual([x.args[0] for x in self.client.fetch_stationed_units.call_args_list], [4,5])
+        self.client.plunder_land.assert_not_called()
+
     def test_unreadable_is_not_a_confirmed_shortage(self):
         self.inp["raid_policy"]["shortage"] = "stop"
         self.client.fetch_stationed_units.side_effect = TimeoutError()

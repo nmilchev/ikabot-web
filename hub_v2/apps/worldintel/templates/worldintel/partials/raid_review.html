@@ -45,6 +45,7 @@
       {% if row.replenish %}<small>{{ row.replenish }} · {{ row.shortage }}</small>{% endif %}
       {% if row.missing %}<p class="issue">Pendência na origem · {{ row.missing|join:", " }}</p>{% endif %}
       {% if row.waiting_units %}<small>Faltam agora · {{ row.waiting_units|join:", " }}. A regra de falta de tropas será aplicada na saída.</small>{% endif %}
+      {% if row.alternative %}<small>Origem alternativa possível · {{ row.alternative }}. O agente verificará as cidades na partida. O tempo de viagem pode mudar.</small>{% endif %}
       <a class="link-sea text-sm" href="{% url 'combat:raid-settings' %}?ga={{ row.account.ga_id }}" target="_blank" rel="noopener">Ajustar tropas e regras <i class="bi bi-box-arrow-up-right"></i></a>
     </section>
     {% endfor %}

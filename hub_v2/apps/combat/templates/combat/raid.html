@@ -62,7 +62,7 @@
           <fieldset><legend><i class="bi bi-arrow-repeat"></i> Reposição após combate</legend>
           {% for key,info in replenish.items %}<label><input type="radio" name="replenish" value="{{ key }}" x-model="rule.replenish"><span><b>{{ info.0 }}</b><small>{{ info.1 }}</small></span></label>{% endfor %}
           </fieldset>
-          <fieldset><legend><i class="bi bi-signpost-split"></i> Se faltar tropa na próxima viagem</legend>
+          <fieldset><legend><i class="bi bi-signpost-split"></i> Se faltar tropa antes de partir</legend>
           {% for key,info in shortage.items %}<label><input type="radio" name="shortage" value="{{ key }}" x-model="rule.shortage"><span><b>{{ info.0 }}</b><small>{{ info.1 }}</small></span></label>{% endfor %}
           </fieldset>
         </div>
@@ -88,7 +88,7 @@
         {% for key,info in replenish.items %}<span x-show="rule.replenish==='{{ key }}'"><i class="bi bi-arrow-repeat"></i> {{ info.0 }}</span>{% endfor %}
         {% for key,info in shortage.items %}<span x-show="rule.shortage==='{{ key }}'"><i class="bi bi-signpost-split"></i> {{ info.0 }}</span>{% endfor %}
       </button>
-      <div class="nhint"><b><i class="bi bi-shield-check"></i> Saque automático</b><br>Vale para novos saques no Hub e no Telegram. A simulação pode exigir mais tropas. A seleção manual continua livre.</div>
+      <div class="nhint"><b><i class="bi bi-shield-check"></i> Saque automático</b><br>Composição e reposição valem para novos saques. A regra de falta de tropas é revista a cada tentativa dos saques com composição configurada. A partir do agente 0.12.1, a busca por outra cidade também vale na primeira saída. A seleção manual continua livre.</div>
       <button class="btn btn-primary" type="submit" :disabled="!total">Salvar configuração</button>
       <button class="btn btn-secondary" type="button" @click="profiles[ga]=JSON.parse(document.getElementById('raid-profiles').textContent)[ga]">Descartar alterações</button>
       <button type="submit" name="reset" value="1" class="link-sea text-sm mt-3" formnovalidate>Voltar à regra do agente</button>

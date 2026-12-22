@@ -18,6 +18,49 @@ from .views import WorldTargetRaidView
 
 
 class RaidSelectionTests(TestCase):
+    def test_legacy_single_raid_is_visible_and_accepts_a_queue_without_restarting(self):
+        import json
+        self.login_admin()
+        self.node.agent_version = "0.12.0"
+        self.node.save()
+        self.submit(pick=self.pick+":44", target=["88:32:42"])
+        job = Job.objects.get(action_code=1008)
+        initial = dict(json.loads(job.inputs_json), _phase="wait_movements", _trips_done=4, _return_pending=True)
+        self.assertNotIn("raid_position",initial)
+        job.inputs_json = json.dumps(initial)
+        job.status = "scheduled"
+        job.save()
+        panel = self.client.get(reverse("worldintel:targets"), {"view":"raid"})
+        self.assertContains(panel, "Fila de A")
+        self.assertContains(panel, "4 saques")
+        self.assertContains(panel, "Voltando")
+        job.refresh_from_db()
+        self.assertEqual(json.loads(job.inputs_json),initial)
+        self.submit(raid_mode="queue",pick=self.pick+":55",target=["99:32:42"])
+        job.refresh_from_db()
+        self.assertEqual(Job.objects.filter(action_code=1008).count(),1)
+        data = json.loads(job.inputs_json)
+        self.assertEqual(data.pop("raid_position"),1)
+        self.assertEqual([i["city"] for i in data.pop("raid_queue")],["99"])
+        self.assertEqual(data,initial)
+
+    def test_parallel_raid_requires_selecting_a_head(self):
+        import json
+        self.login_admin()
+        self.node.agent_version="0.12.0"
+        self.node.save()
+        self.submit(pick=self.pick+":44")
+        jobs = list(Job.objects.filter(action_code=1008))
+        self.assertEqual(len(jobs),2)
+        panel = self.client.get(reverse("worldintel:targets"), {"view":"raid"})
+        self.assertContains(panel, "Usar como início da fila",count=2)
+        for job in jobs:
+            self.client.post(reverse("worldintel:raid-queue",args=[job.pk]),dict(server_id="s78-br",
+                action="adopt",city_id=json.loads(job.inputs_json)["target_city_id"]))
+            job.refresh_from_db()
+        self.assertEqual(json.loads(jobs[0].inputs_json)["raid_position"],1)
+        self.assertNotIn("raid_position",json.loads(jobs[1].inputs_json))
+
     def test_insert_and_reorder_during_trip_preserves_live_job_and_waiting_workflows(self):
         import json
         from apps.jobs.models import Workflow

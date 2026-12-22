@@ -50,6 +50,16 @@ class TestRaidPolicy(TestCase):
         self.assertEqual((policy.distribution_percent, policy.departure_percent), (20, 80))
         self.assertContains(self.client.get(url), "Salvar mercantes")
 
+    def test_shortage_reloaded_at_dispatch_only_for_automatic_departures(self):
+        from apps.jobs.services.dispatch import build_payload
+        RaidPolicy.objects.create(game_account=self.ga, units={"305": 6}, shortage="other")
+        old = {"units":{"308":35,"305":24},"shortage":"wait","replenish":"all"}
+        for phase in (None, "send", "wait_movements", "check_battle"):
+            job = self.create(1008, {"_phase":phase,"raid_policy":old})
+            dispatched = build_payload(job)["inputs"]["raid_policy"]
+            self.assertEqual(dispatched,dict(old,shortage="other") if phase in (None,"send") else old)
+        self.assertNotIn("raid_policy",build_payload(self.create(1008,{"units":{"303":5}}))["inputs"])
+
     def test_settings_and_telegram(self):
         url = reverse("combat:raid-settings")
         self.assertContains(self.client.get(url), "Reposição após combate")
@@ -120,6 +130,21 @@ class TestRaidPolicy(TestCase):
 
 
 class TestReview(TestCase):
+    def test_other_city_can_supply_the_whole_force_before_first_departure(self):
+        f = tests_n382.RaidSelectionTests("test_page_and_filtered_partial")
+        f.setUp()
+        f.node.agent_version = "0.12.1"
+        f.node.save()
+        AccountSnapshot.objects.update(military={"by_city": [
+            {"city_id":"55","troops":{"308":1,"305":6}},{"city_id":"44","troops":{"308":50,"305":24}}]})
+        RaidPolicy.objects.create(game_account=f.ga,units={"308":35,"305":24},shortage="other")
+        self.client.force_login(get_user_model().objects.create_superuser(username="admin", password="pw"))
+        data = dict(server_id="s78-br",target=["88:32:42"],pick=f.pick+":55")
+        result = self.client.post(reverse("worldintel:raid-review"),data)
+        self.assertContains(result,"Origem alternativa possível")
+        self.assertNotContains(result,"Bloqueado")
+        self.assertFalse(Job.objects.exists())
+
     def test_preview_and_reallocation(self):
         f = tests_n382.RaidSelectionTests("test_page_and_filtered_partial")
         f.setUp()

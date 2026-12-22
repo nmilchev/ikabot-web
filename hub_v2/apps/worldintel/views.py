@@ -674,17 +674,34 @@ class RaidQueueView(WorldIntelBaseView):
         action = request.POST.get("action")
         allowed = self._game_accounts().filter(account__organization=org, server_id=server)
         with transaction.atomic():
+            if action == "adopt":
+                candidate = get_object_or_404(Job.objects.only("game_account_id"), pk=pk, action_code=1008,
+                                              game_account__in=allowed)
+                get_object_or_404(allowed.select_related(None).select_for_update(), pk=candidate.game_account_id)
             job = get_object_or_404(Job.objects.select_for_update(), pk=pk, action_code=1008,
                                     account__organization=org, game_account__in=allowed)
             data = json.loads(job.inputs_json)
-            if not data.get("raid_position"):
+            if not data.get("raid_position") and action != "adopt":
                 raise Http404
             moving = action in ("up", "down", "next")
             if data.get("_queue_successor") or (job.status not in ("scheduled", "queued") and
                                                  not (moving and job.status == "running")):
                 messages.warning(request, "A fila mudou ou está executando. Confira a etapa atual e tente novamente.")
             else:
-                if moving or action == "remove":
+                if action == "adopt":
+                    from apps.accounts.services.agent_versions import parse_version
+                    from apps.jobs.services.raid_ships import ACTIVE
+                    from .services.raid_queue import attach_head
+                    if not city or city != str(data.get("target_city_id")) or data.get("raid_position"):
+                        raise Http404
+                    if (parse_version(job.node.agent_version) or ()) < (0, 10, 0):
+                        messages.warning(request, "Atualize o agente para usar a fila.")
+                    elif Job.objects.filter(game_account_id=job.game_account_id, action_code=1008,
+                            status__in=ACTIVE, inputs_json__contains='"raid_position"').exists():
+                        messages.warning(request, "Já existe uma fila para esse personagem.")
+                    else:
+                        attach_head(data)
+                elif moving or action == "remove":
                     from .services.raid_queue import edit_pending
                     if not edit_pending(job, data, city, action):
                         messages.warning(request, "A posição mudou. Confira a fila atual.")
