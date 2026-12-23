@@ -152,6 +152,14 @@ def provision(account, *, internal=False) -> None:
         if Account._base_manager.filter(organization_id=locked.organization_id,
                                         email__iexact=locked.email, platform_agent=True).exclude(pk=locked.pk).exists():
             raise RuntimeError('Este lobby ja possui um agente da plataforma nesta organizacao.')
+        if internal and not has_proxies(locked):
+            # Main/platform accounts do not use the customer proxy add-on.
+            # Reserve one healthy pool proxy before why_not() checks the
+            # account, so the Deploy button and automatic account creation
+            # really are one step.
+            from apps.proxy.services import attach_one
+
+            attach_one(locked)
         reason = why_not(locked)
         if reason:
             raise RuntimeError(reason)
@@ -275,14 +283,22 @@ def deleting_account(account):
 
 
 def _point_node_to_proxy(account, node) -> None:
-    from apps.proxy.models import ProxyProfile
+    from apps.proxy.models import AccountProxyReservation, ProxyProfile
 
     current = ProxyProfile._base_manager.filter(assigned_node=node).first()
     if current is not None:                       # N-207: the node the account was registered on already uses one
-        if node.proxy != current.proxy_url:
-            node.proxy = current.proxy_url
-            node.save(update_fields=["proxy"])
-        return
+        belongs_to_account = AccountProxyReservation._base_manager.filter(
+            account=account, proxy_profile=current,
+        ).exists()
+        if belongs_to_account and current.active and current.last_test_status is True:
+            if node.proxy != current.proxy_url:
+                node.proxy = current.proxy_url
+                node.save(update_fields=["proxy"])
+            return
+        # A waiting/reused platform node can still point at an old or unrelated
+        # proxy.  Do not let that proxy win over the account's own reservation.
+        current.assigned_node = None
+        current.save(update_fields=["assigned_node"])
     proxy = ProxyProfile._base_manager.filter(
         account_reservation__account=account, active=True, last_test_status=True, assigned_node__isnull=True).first()
     if proxy is None:                              # N-327: the new node is the demand for one more (up to 3)

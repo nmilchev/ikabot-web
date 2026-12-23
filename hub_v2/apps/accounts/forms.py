@@ -173,6 +173,10 @@ class AccountCreateForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        # A blank node means "use the platform agent".  AccountCreateView
+        # resolves it after the form is valid, so the user does not need to
+        # create a waiting node or reserve a proxy manually.
+        self.fields["node"].required = False
         # N-207: a platform node runs one account: once it has one, it is not offered again
         busy = Node.objects.filter(platform_managed=True).filter(
             models.Q(accounts__isnull=False) | models.Q(docker_host__isnull=False)

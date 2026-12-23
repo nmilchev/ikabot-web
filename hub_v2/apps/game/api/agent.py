@@ -776,6 +776,26 @@ class BlackboxTokenView(APIView):
                     params={"user_agent": user_agent},
                     timeout=(BLACKBOX_CONNECT_TIMEOUT, budget),
                 )
+            if resp.status_code in (400, 422):
+                # The official IkabotAPI accepts only the user-agent strings in
+                # its own SupportedUserAgents.json.  The agent can be newer
+                # than that list, so use the official API defaults instead of
+                # failing the whole login or restoring a local API override.
+                logger.warning(
+                    "ikabotapi rejected the requested user-agent; retrying with official API defaults"
+                )
+                resp = http_requests.get(
+                    f"{settings.IKABOTAPI_URL}/v1/token",
+                    params=context,
+                    timeout=(BLACKBOX_CONNECT_TIMEOUT, budget),
+                )
+                context_applied = bool(context)
+                if context and resp.status_code in (400, 422):
+                    context_applied = False
+                    resp = http_requests.get(
+                        f"{settings.IKABOTAPI_URL}/v1/token",
+                        timeout=(BLACKBOX_CONNECT_TIMEOUT, budget),
+                    )
             resp.raise_for_status()
             token_data = resp.json()
             # ikabotapi returns a raw string, normalize to {"token": "..."}

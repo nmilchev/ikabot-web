@@ -120,6 +120,7 @@ class AccountCreateView(LoginRequiredMixin, CreateView):
         ctx = super().get_context_data(**kwargs)
         nodes = list(ctx["form"].fields["node"].queryset)
         ctx["platform_offer"] = platform_agent.offer_for(self.request.user, getattr(self.request, "organization", None))
+        ctx["automatic_platform"] = platform_agent.host() is not None
         ctx["has_nodes"] = bool(nodes)
         ctx["platform_node_ids"] = [str(n.pk) for n in nodes if platform_agent.is_waiting(n)]
         return ctx
@@ -128,7 +129,17 @@ class AccountCreateView(LoginRequiredMixin, CreateView):
         from apps.accounts import platform_agent
 
         try:
-            if platform_agent.is_waiting(form.cleaned_data.get("node")):
+            node = form.cleaned_data.get("node")
+            if node is None:
+                # The simple path: adding a game account without choosing a
+                # node automatically creates a waiting platform node.  The
+                # platform proxy and agent are attached in _with_platform_agent.
+                if platform_agent.host() is None:
+                    form.add_error("node", "Choose a node or configure the platform host first.")
+                    return self.form_invalid(form)
+                form.instance.node = platform_agent.waiting_node(self.request.organization)
+                return self._with_platform_agent(form)
+            if platform_agent.is_waiting(node):
                 return self._with_platform_agent(form)
             return super().form_valid(form)
         except ValidationError as exc:
@@ -138,14 +149,27 @@ class AccountCreateView(LoginRequiredMixin, CreateView):
     def _with_platform_agent(self, form):
         """N-207: registered on the platform's node: the platform's proxies and agent go on (without charge in the trial),
         and the agent goes up on that same node."""
+        from apps.accounts import platform_agent
         from django.contrib import messages
         from django.shortcuts import redirect
 
+        from apps.orgs.services import DEFAULT_SLUG
         from apps.billing.services import account_for, set_agent_addon, set_proxy_addon
 
         organization = self.request.organization
         form.instance.organization = organization
         self.object = form.save()
+        if organization.slug == DEFAULT_SLUG:
+            # Main/platform accounts are not customer add-ons.  Provision
+            # them directly, while provision() still reserves and assigns a
+            # healthy proxy before creating the agent request.
+            try:
+                platform_agent.provision(self.object, internal=True)
+            except RuntimeError as exc:
+                messages.warning(self.request, f"Account {self.object.label} created, but the platform agent did not start: {exc}")
+            else:
+                messages.success(self.request, f"Account {self.object.label} created; the platform agent is starting.")
+            return redirect(self.get_success_url())
         billing = account_for(organization)
         outcome = set_proxy_addon(billing, self.object, True)
         if outcome.get("ok"):

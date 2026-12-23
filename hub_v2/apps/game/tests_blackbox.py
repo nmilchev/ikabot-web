@@ -262,13 +262,14 @@ class LoginContextTests(TestCase):
             self.assertNotIn(TOKEN, "\n".join(captured.output))
 
     @patch("apps.game.api.agent.http_requests.get")
-    def test_a_refusal_without_context_is_not_retried(self, ikabotapi):
-        ikabotapi.return_value = _answer(status=400)      # e.g. a user agent ikabotapi does not support
+    def test_unsupported_user_agent_falls_back_to_official_defaults(self, ikabotapi):
+        ikabotapi.side_effect = [_answer(status=400), _answer(payload=TOKEN)]
 
         response = self._token(wait=55)
 
-        self.assertEqual((response.status_code, response.json()["reason"]), (502, "unavailable"))
-        self.assertEqual(ikabotapi.call_count, 1)
+        self.assertEqual((response.status_code, response.json()), (200, {"token": TOKEN}))
+        self.assertEqual(ikabotapi.call_count, 2)
+        self.assertEqual(ikabotapi.call_args_list[1].kwargs["params"], {})
 
     # ── the settings page ──
 
